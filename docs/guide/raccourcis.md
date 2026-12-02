@@ -46,8 +46,8 @@ entre guillemets ; sans guillemets, le texte reste un texte ordinaire.
 | Touches | Effet |
 | --- | --- |
 | `Ctrl+K` | ouvrir la palette de toutes les commandes |
-| `/` dans le texte | ouvrir la palette système (après un blanc) |
-| `,,` dans le texte | ouvrir les balises et snippets insérables (après un blanc) |
+| `/` dans le texte | ouvrir la palette système après le premier caractère de la commande, en début de mot |
+| `,,` dans le texte | ouvrir les balises et snippets insérables, partout — même après un mot |
 | `↑` / `↓` | parcourir les résultats |
 | `Entrée` | insérer avec les valeurs par défaut |
 | `Tab` | ouvrir le formulaire de la balise sélectionnée |
@@ -63,8 +63,9 @@ plugins. Tape simplement le nom ou un alias après `Ctrl+K`.
 
 Dans une balise, `Entrée` insère avec les valeurs du formulaire ; `Échap`
 annule. Les balises ont des noms courts : `c` (couleur), `g` (glossaire),
-`d` (date), `b` (bible), `m` (métadonnée), `e` (encadré), `gr` (graphique),
-`t` (tableau), `s` (sommaire), `bib` (bibliographie), `gs` (glossaire de
+`d` (date), `b` (bible), `m` (métadonnée), `e` (encadré), `gr` (graphique simple), `ch` (graphique
+primaviz), `callout` (callout), `garde` (page de garde), `place` (groupe
+placé), `t` (tableau), `s` (sommaire), `bib` (bibliographie), `gs` (glossaire de
 section), `idx` (index biblique), `p` (personne citée) et `ip` (index des
 personnes). La balise personne ouvre un panneau : un champ filtre le
 registre, la fiche choisie remplit tous ses champs et l'insertion n'écrit

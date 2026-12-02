@@ -1261,11 +1261,9 @@ const ANCIEN_DEVOIR_COURT: &str = r#"// Métadonnées : les vôtres. Aucune inst
 #bibliography("references.bib", style: "chicago-notes", title: "Bibliographie")
 "#;
 
-pub const MAIN_TEMPLATE: &str = r#"#set page(margin: 2cm)
-#set text(font: "New Computer Modern", size: 11pt)
-
-// L'assemblage : les chapitres sont inclus ici, dans l'ordre.
+pub const MAIN_TEMPLATE: &str = r#"// L'assemblage : les chapitres sont inclus ici, dans l'ordre.
 // Ajouter un chapitre depuis le panneau de travail écrit la ligne pour vous.
+// La mise en page vient des normes du projet, jamais de cet assemblage.
 "#;
 
 pub const BIBLIOGRAPHY_TEMPLATE: &str = r#"% Une entrée par référence, au format BibTeX.
@@ -2429,7 +2427,7 @@ mod tests_modeles_visibles {
 
         let gabarit = crate::mise_en_page::gabarit::generer(&normes);
         assert!(
-            gabarit.contains("page(numbering: none, header: none, footer: none)"),
+            gabarit.contains("page(margin: 2cm, numbering: none, header: none, footer: none)"),
             "le gabarit compose la page de titre : {gabarit}"
         );
 

@@ -536,7 +536,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             .map(Message::Editor),
 
         // La référence au terme du glossaire : le dialecte du tampon
-        // décide de la forme — `{glo:clé}` en `.tw`, `#gls("clé")` en
+        // décide de la forme — `{{g clé}}` en `.tw`, `#gls("clé")` en
         // `.typ` (bug-report-8 : l'écrivain ne tape jamais le code).
         // Les sections de fin s'insèrent au curseur, dans le dialecte du
         // tampon (bug-report-9).
@@ -552,7 +552,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
 
         Message::BibleIndexInserer => {
             if sur_typst(&state.editor) {
-                // Dans un fichier Typst brut, le bloc `{{index}}` n'est pas
+                // Dans un fichier Typst brut, le bloc `{{idx}}` n'est pas
                 // interprété : on y pose la liste calculée, comme le ferait
                 // un index statique.
                 let mut texte = String::from("= Index des citations\n\n");

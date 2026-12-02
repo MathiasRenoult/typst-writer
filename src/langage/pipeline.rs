@@ -13,6 +13,33 @@ pub const GENERATED_FILE: &str = "document.generated.typ";
 /// Nom stable du fichier des pages de garde.
 pub const GARDE_FILE: &str = "document.garde.typ";
 
+/// Retire la règle de page que l'ancien modèle écrivait dans `main.typ`.
+///
+/// La mise en page appartient aux normes : `#set page(margin: 2cm)` resté
+/// dans un assemblage ancien masquait les marges personnalisées sur tout le
+/// corps, alors que la page de garde, composée avant lui, gardait les
+/// bonnes. La ligne est retirée **en mémoire** ; le fichier de l'auteur
+/// n'est jamais réécrit. Seule la ligne exacte du modèle est concernée.
+fn sans_les_reglages_de_page_herites(main: &str) -> String {
+    let mut sortie = String::with_capacity(main.len());
+
+    for ligne in main.split_inclusive('\n') {
+        let texte = ligne.trim();
+        // Les deux réglages du modèle ancien masquaient les normes : les
+        // marges pour le corps, la police pour tout le document. Ils sont
+        // retirés **en mémoire** ; le `main.typ` de l'auteur reste intact.
+        if texte == "#set page(margin: 2cm)"
+            || texte == "#set text(font: \"New Computer Modern\", size: 11pt)"
+        {
+            continue;
+        }
+
+        sortie.push_str(ligne);
+    }
+
+    sortie
+}
+
 /// Assemble l'en-tête existant et le corps généré, prêt pour le compilateur.
 ///
 /// Le fichier `.tw` reste la source sur disque ; le Typst est un override en
@@ -91,7 +118,7 @@ pub fn compilation_unit_document_avec_diagnostics(
 }
 
 /// La compilation d'un document `.tw` : la bibliographie n'existe que si le
-/// texte la demande explicitement par `{{bib}}` (ou `{bibliographie}`).
+/// texte la demande explicitement par `{{bib}}` (ou `{{bib}}`).
 ///
 /// Les directives `#bibliography(…)` restées dans `main.typ` — ancien
 /// assemblage, modèle d'une version précédente — ne sont pas une demande de
@@ -120,6 +147,8 @@ fn compilation_unit_document_interne(
     Vec<crate::langage::diagnostics::Diagnostic>,
 ) {
     let include = format!("#include \"{GENERATED_FILE}\"");
+    let main = sans_les_reglages_de_page_herites(main);
+    let main = main.as_str();
     let normes = crate::mise_en_page::charger(root);
     let demande_explicite = document_demande_la_bibliographie(document);
     let assemblee = if bibliographie_explicite {
@@ -202,7 +231,7 @@ fn compilation_unit_document_interne(
         normes.legende_prefixe.clone()
     };
     regles.callouts = normes.parametres_plugins.callouts.clone();
-    // Les mots de la balise `{date:...}` viennent des normes (2026-11-03).
+    // Les mots de la balise `{{d ...}}` viennent des normes (2026-11-03).
     regles.dates = crate::langage::dates::Regles {
         siecle: normes.dates.siecle.clone(),
         millenaire: normes.dates.millenaire.clone(),
@@ -262,8 +291,9 @@ fn compilation_unit_document_interne(
         // Les imports éventuels (graphiques, callouts) restent au niveau du
         // fichier : ils ne sont pas du contenu de page.
         let (imports, corps) = separer_les_imports(&front);
+        let marge = crate::mise_en_page::gabarit::MARGE_PAGE_DE_GARDE;
         let garde = format!(
-            "{imports}#let garde-corps = [\n  #set page(numbering: none, header: none, footer: none)\n  #set heading(numbering: none, outlined: false)\n{corps}  #pagebreak()\n  #counter(page).update(1)\n  #counter(heading).update(0)\n  #counter(figure).update(0)\n]\n"
+            "{imports}#let garde-corps = [\n  #set page(margin: {marge}, numbering: none, header: none, footer: none)\n  #set heading(numbering: none, outlined: false)\n{corps}  #pagebreak()\n  #counter(page).update(1)\n  #counter(heading).update(0)\n  #counter(figure).update(0)\n]\n"
         );
         corrections.push((root.join(GARDE_FILE), garde));
 
@@ -287,7 +317,7 @@ fn compilation_unit_document_interne(
     // conventionnelle existe déjà, et ses chemins sont vivants.
     corrections.extend(guerir_les_bibliographies(root, &entry, &corrections));
 
-    // La section `{bibliographie}` porte sa propre directive : elle se
+    // La section `{{bib}}` porte sa propre directive : elle se
     // branche aux bibliothèques du projet, comme celle du document
     // (bug-report-9).
     let generated = if generated.lines().any(is_bibliography_directive) {
@@ -392,9 +422,9 @@ fn sans_numero_de_la_page_de_titre(gabarit: &str) -> Option<String> {
 
 /// Retire un `#pagebreak()` au tout début du corps, après ses imports.
 ///
-/// Le corps d'un document qui commence par trois lignes vides commence par un
-/// saut de page ; quand une garde le précède, ce saut s'ajoute à celui de la
-/// garde et laisse une page blanche. Le corps ne perd que ce saut **initial** :
+/// Le corps d'un document qui commence par trois sauts de ligne (deux lignes
+/// vides) commence par un saut de page ; quand une garde le précède, ce saut
+/// s'ajoute à celui de la garde et laisse une page blanche. Le corps ne perd que ce saut **initial** :
 /// les suivants sont des choix de l'auteur.
 fn sans_le_saut_de_page_initial(generated: &str) -> String {
     let mut prefixe = 0;
@@ -969,7 +999,19 @@ fn plat(texte: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::plat;
+    use super::{plat, sans_les_reglages_de_page_herites};
+
+    /// La règle de page du vieux modèle est retirée de l'assemblage compilé ;
+    /// une règle écrite par l'auteur est conservée.
+    #[test]
+    fn les_anciennes_regles_de_page_ne_masquent_pas_les_normes() {
+        let main = "#import \"mise-en-page.typ\": mise-en-page\n#show: mise-en-page\n#set page(margin: 2cm)\n#set text(font: \"New Computer Modern\", size: 11pt)\n#set page(paper: \"a5\")\nTexte.\n";
+        let propre = sans_les_reglages_de_page_herites(main);
+        assert!(!propre.contains("#set page(margin: 2cm)"), "{propre:?}");
+        assert!(!propre.contains("#set text(font:"), "{propre:?}");
+        assert!(propre.contains("#set page(paper: \"a5\")"), "{propre:?}");
+        assert!(propre.contains("#show: mise-en-page"), "{propre:?}");
+    }
 
     /// La typographie des normes s'applique au texte composé — et le `\`
     /// de la syntaxe en exempte ce qu'il écrit.
@@ -988,7 +1030,7 @@ mod tests {
             &crate::mise_en_page::modele::Decor::default(),
         );
         assert!(
-            typst.contains("La foi~; l'espérance."),
+            typst.contains("La foi~; l’espérance."),
             "le français est strict : {typst}"
         );
 
@@ -998,7 +1040,7 @@ mod tests {
             &Regles::anglaise(),
             &crate::mise_en_page::modele::Decor::default(),
         );
-        assert!(typst.contains("La foi; l'espérance."), "{typst}");
+        assert!(typst.contains("La foi; l’espérance."), "{typst}");
 
         // Le `\` insère un caractère sans interprétation : la même phrase
         // avec un point-virgule échappé garde ses espaces telles quelles.
@@ -1009,7 +1051,7 @@ mod tests {
             &crate::mise_en_page::modele::Decor::default(),
         );
         assert!(
-            typst.contains("La foi ; l'espérance."),
+            typst.contains("La foi ; l’espérance."),
             "l'échappement exempte de la règle : {typst}"
         );
 
@@ -1084,7 +1126,7 @@ mod tests {
             super::compilation_unit_document(&root, "#show: mise-en-page\n", &document);
         let corps = &fichiers[0].1;
 
-        assert!(corps.contains("La foi~; l'espérance."), "{corps}");
+        assert!(corps.contains("La foi~; l’espérance."), "{corps}");
 
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -1131,7 +1173,7 @@ mod tests {
         assert_eq!(entry.matches("#bibliography").count(), 1, "{entry}");
     }
 
-    /// La section `{bibliographie}` se branche aux bibliothèques du
+    /// La section `{{bib}}` se branche aux bibliothèques du
     /// projet (bug-report-9).
     #[test]
     fn la_section_bibliographie_se_brance_au_projet() {
@@ -1150,7 +1192,7 @@ mod tests {
         let (_entry, corrections, _rapports) = super::compilation_unit_avec_diagnostics(
             &root,
             "#set page(paper: \"a6\")\n",
-            "Avant.\n\n{bibliographie}\n",
+            "Avant.\n\n{{bib}}\n",
         );
 
         let genere = corrections
@@ -2975,7 +3017,7 @@ fn assembler_le_glossaire(
     (injecter_le_salon(&entry), generated)
 }
 
-/// Les termes d'un document **sans liste** `{glossaire}` se composent
+/// Les termes d'un document **sans liste** `{{gs}}` se composent
 /// sans lien : glossarium pointe chaque terme vers son entrée imprimée,
 /// et sans liste il n'y a pas d'ancre où pointer — un lien mort est une
 /// erreur de compilation, jamais ça.
@@ -3627,7 +3669,7 @@ mod epreuves_de_mise_en_page {
             langue: normes.dates.langue.clone(),
         };
         let document = crate::langage::parse(
-            "= Le titre\n\nLe {date:1789.07.14 \"dddd d MMMM yyyy\"}, soit le {date:XIXs?}.\n",
+            "= Le titre\n\nLe {{d 1789.07.14 \"dddd d MMMM yyyy\"}}, soit le {{d XIXs?}}.\n",
         );
         let corps = crate::langage::generer::generer_avec(&document, &regles, &normes.decor);
         assert!(
@@ -4228,11 +4270,8 @@ description = "Un théologien du Moyen Âge."
         )
         .expect("gabarit");
 
-        let (entry, corrections, _) = super::compilation_unit_avec_diagnostics(
-            &root,
-            main,
-            "Les {glo:sdo} ici.\n\n{glossaire}\n",
-        );
+        let (entry, corrections, _) =
+            super::compilation_unit_avec_diagnostics(&root, main, "Les {{g sdo}} ici.\n\n{{gs}}\n");
 
         // Le salon, dans l'entrée — et **sous** la règle de mise en page :
         // les règles de figures d'abord, comme glossarium le veut.
@@ -4296,7 +4335,7 @@ description = "Un théologien du Moyen Âge."
         let (entry, corrections, rapports) = super::compilation_unit_avec_diagnostics(
             &root,
             "#import \"mise-en-page.typ\": mise-en-page\n#show: mise-en-page\n",
-            "Le {glo:inconnu} et le {glo:vivant} aussi.\n",
+            "Le {{g inconnu}} et le {{g vivant}} aussi.\n",
         );
 
         let genere = le_genere(&corrections);
@@ -4353,7 +4392,7 @@ description = "Un théologien du Moyen Âge."
         let (entry, corrections, _) = super::compilation_unit_avec_diagnostics(
             &root,
             "#import \"mise-en-page.typ\": mise-en-page\n#show: mise-en-page\n",
-            "Le {glo:sdo} d'abord, les {glo:sdo pluriel} ensuite.\n\n{glossaire: tout}\n",
+            "Le {{g sdo}} d'abord, les {{g sdo pluriel}} ensuite.\n\n{{gs tout}}\n",
         );
         for (chemin, contenu) in &corrections {
             std::fs::write(chemin, contenu).expect("fichier assemblé");
@@ -4718,6 +4757,124 @@ mod pages_de_garde {
         root
     }
 
+    /// L'abscisse d'un texte dans le document composé.
+    fn x_du_texte(document: &typst_layout::PagedDocument, texte: &str) -> Option<f64> {
+        fn marcher(
+            frame: &typst::layout::Frame,
+            offset: typst::layout::Point,
+            texte: &str,
+        ) -> Option<f64> {
+            for (point, item) in frame.items() {
+                let position = typst::layout::Point::new(offset.x + point.x, offset.y + point.y);
+                match item {
+                    typst::layout::FrameItem::Text(texte_compose) => {
+                        if texte_compose.text.as_str() == texte {
+                            return Some(position.x.to_pt());
+                        }
+                    }
+                    typst::layout::FrameItem::Group(group) => {
+                        if let Some(x) = marcher(&group.frame, position, texte) {
+                            return Some(x);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            None
+        }
+
+        for page in document.pages() {
+            if let Some(x) = marcher(&page.frame, typst::layout::Point::zero(), texte) {
+                return Some(x);
+            }
+        }
+        None
+    }
+
+    /// Un groupe placé peut contenir plusieurs blocs, dans la page de garde
+    /// comme ailleurs ; la composition entière doit rester valide.
+    #[test]
+    fn un_groupe_place_se_compose_dans_la_garde() {
+        let root = racine("place-garde");
+        let normes = crate::mise_en_page::modele::MiseEnPage {
+            page_de_titre: false,
+            ..crate::mise_en_page::modele::MiseEnPage::default()
+        };
+        std::fs::write(
+            root.join(crate::mise_en_page::REGLAGES),
+            normes.ecrire().expect("normes"),
+        )
+        .expect("normes");
+        std::fs::write(
+            root.join(crate::mise_en_page::gabarit::FICHIER),
+            crate::mise_en_page::gabarit::generer(&normes),
+        )
+        .expect("gabarit");
+
+        let main = "#import \"mise-en-page.typ\": mise-en-page\n#show: mise-en-page\n#include \"document.generated.typ\"\n";
+        let source = "{{garde}}\n{{place haut}}\n# Titre de garde\n\nUn paragraphe.\n{{/place}}\n\n{{place bas largeur=8cm}}\n2026\n{{/place}}\n{{/garde}}\n\n# Introduction\n\nLe corps.\n";
+        let (entry, corrections) = super::compilation_unit(&root, main, source);
+        let generated = corrections
+            .iter()
+            .find(|(chemin, _)| {
+                chemin.file_name().and_then(|nom| nom.to_str()) == Some(super::GARDE_FILE)
+            })
+            .map(|(_, contenu)| contenu.as_str())
+            .expect("page de garde générée");
+        assert!(generated.contains("#place("), "{generated}");
+        assert!(generated.contains("#block(width: 8cm)"), "{generated}");
+        let outcome = crate::typst::render::compile(&root, &entry, &corrections);
+        assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Les marges personnalisées gouvernent le corps ; la page de garde
+    /// garde sa marge propre de 2 cm. C'est l'inverse du défaut observé
+    /// avec l'ancien `#set page(margin: 2cm)` resté dans `main.typ`.
+    #[test]
+    fn les_marges_personnalisees_gouvernent_le_corps_et_pas_la_garde() {
+        let root = racine("marges-corps");
+        let normes = crate::mise_en_page::modele::MiseEnPage {
+            page_de_titre: false,
+            marges: crate::mise_en_page::modele::Marges {
+                gauche: "4cm".to_string(),
+                droite: "1cm".to_string(),
+                haut: "2.5cm".to_string(),
+                bas: "2.5cm".to_string(),
+            },
+            ..crate::mise_en_page::modele::MiseEnPage::default()
+        };
+        std::fs::write(
+            root.join(crate::mise_en_page::REGLAGES),
+            normes.ecrire().expect("normes"),
+        )
+        .expect("normes");
+        std::fs::write(
+            root.join(crate::mise_en_page::gabarit::FICHIER),
+            crate::mise_en_page::gabarit::generer(&normes),
+        )
+        .expect("gabarit");
+
+        let main = "#import \"mise-en-page.typ\": mise-en-page\n#show: mise-en-page\n#set page(margin: 2cm)\n#include \"document.generated.typ\"\n";
+        let source = "{{garde}}\nGarde.\n{{/garde}}\n\n# Introduction\n\nLe corps.\n";
+        let (entry, corrections) = super::compilation_unit(&root, main, source);
+        assert!(!entry.contains("#set page(margin: 2cm)"), "{entry}");
+        let outcome = crate::typst::render::compile(&root, &entry, &corrections);
+        assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+        let document = outcome.document.as_deref().expect("document");
+        let x_garde = x_du_texte(document, "Garde.").expect("texte de garde");
+        let x_corps = x_du_texte(document, "Le corps.").expect("texte du corps");
+        assert!(
+            (x_garde - 56.7).abs() < 2.0,
+            "la garde doit rester à 2 cm du bord : {x_garde:.1} pt"
+        );
+        assert!(
+            x_corps > 100.0,
+            "le corps doit suivre la marge de 4 cm : {x_corps:.1} pt"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn une_ancienne_page_de_titre_perd_son_numero() {
         let ancien =
@@ -4850,7 +5007,7 @@ mod pages_de_garde {
         )
         .expect("gabarit");
         let main = "#import \"mise-en-page.typ\": mise-en-page\n#show: mise-en-page\n#include \"document.generated.typ\"\n";
-        let source = "{{garde}}\n\n\n# La page de garde\n\nTexte de garde.\n{{/garde}}\n\n# Introduction\n\nLe corps.\n";
+        let source = "{{garde}}\n\n# La page de garde\n\nTexte de garde.\n{{/garde}}\n\n# Introduction\n\nLe corps.\n";
         let (entry, corrections) = super::compilation_unit(&racine, main, source);
         let outcome = crate::typst::render::compile(&racine, &entry, &corrections);
         assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
@@ -4912,7 +5069,7 @@ mod pages_de_garde {
         )
         .expect("gabarit");
         let main = "#import \"mise-en-page.typ\": mise-en-page\n#show: mise-en-page\n#include \"document.generated.typ\"\n";
-        let source = "{{garde}}\n{position=haut}\n# La page de garde\n\n{position=centre}\nLe centre.\n\n{position=bas}\nLe pied.\n{{/garde}}\n\n# Introduction\n\nLe corps.\n";
+        let source = "{{garde}}\n{{place haut}}\n# La page de garde\n{{/place}}\n\n{{place centre}}\nLe centre.\n{{/place}}\n\n{{place bas}}\nLe pied.\n{{/place}}\n{{/garde}}\n\n# Introduction\n\nLe corps.\n";
         let (entry, corrections) = super::compilation_unit(&root, main, source);
 
         let garde = corrections
@@ -5309,7 +5466,7 @@ dates = "354-430"
         )
         .expect("registre");
 
-        let document = parse("{{p augustin}} a écrit.\n\n{{index-personnes}}\n");
+        let document = parse("{{p augustin}} a écrit.\n\n{{ip}}\n");
         let (entry, corrections) =
             compilation_unit_document(&root, "#include \"document.generated.typ\"\n", &document);
         assert!(entry.contains("document.generated.typ"));

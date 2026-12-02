@@ -563,7 +563,7 @@ fn jeton_aide<'a>(palette: Palette, jeton: &'a str, aide: &'a str) -> Element<'a
 fn corps_graphiques(palette: Palette) -> iced::widget::Column<'static, Message> {
     column![
         palette
-            .label("Le panneau d'insertion choisit le type et écrit la balise `{chart …}`.")
+            .label("Le panneau d'insertion choisit le type et écrit la balise `{{ch …}`.")
             .size(theme::jetons::CORPS),
         palette
             .label(
@@ -617,7 +617,7 @@ fn corps_callouts<'a>(
             .size(theme::jetons::SAILLANT),
         palette
             .label(
-                "La source nomme un préréglage : `{callout attention \"Titre\"}`. \
+                "La source nomme un préréglage : `{{callout attention \"Titre\"}}`. \
                  Le panneau d'insertion peut ensuite changer son apparence pour une \
                  occurrence ; ces écarts restent dans la source."
             )

@@ -2,10 +2,10 @@
 
 > **Statut : implémenté dans l'application — catalogue, palette, formulaires
 > simples, métadonnées et formes canoniques des balises inline et des blocs.
-> Les balises ont des noms courts (`c`, `d`, `g`, `b`, `m`, `e`, `gr`, `t`,
-> `s`, `bib`, `gs`, `idx`) ; les noms longs restent lus comme alias. Les
-> panneaux complexes gardent leur état et leur panneau, mais les nouvelles
-> insertions écrivent la forme canonique quand elle existe.**
+> Les balises ont des noms courts (`c`, `d`, `g`, `b`, `m`, `e`, `gr`, `ch`,
+> `t`, `s`, `bib`, `gs`, `idx`, `p`, `ip`, `place`) et une seule enveloppe.
+> Les panneaux complexes gardent leur état et leur panneau ; les insertions
+> écrivent la forme canonique.**
 > Ce document part de l'état actuel de `typst-writer` et propose une
 > architecture pour unifier le langage, les commandes et l'insertion de
 > fragments de texte.
@@ -20,9 +20,9 @@ Le dépôt mélange aujourd'hui trois couches qui se ressemblent :
 2. **Les commandes utilisateur** : boutons de la barre d'outils, menus,
    raccourcis clavier, gestes du panneau. Ils sont souvent écrits à la main,
    chacun avec son libellé, son icône et son routage.
-3. **Les balises du langage** : `{couleur:…}`, `{glo:…}`, `{date:…}`,
-   `{{Jean 3:16}}`, `{chart …}`, `{callout …}`, `{encadré}`, `{glossaire}`,
-   `{bibliographie}`, `[[TOC]]`, `{{index}}`, les lignes de propriétés…
+3. **Les balises du langage** : `{{c …}}`, `{{g …}}`, `{{d …}}`,
+   `{{Jean 3:16}}`, `{{ch …}}`, `{{callout …}}`, `{{e …}}`, `{{gs}}`,
+   `{{bib}}`, `{{s}}`, `{{idx}}`, les lignes de propriétés…
 
 Chaque balise possède son propre lecteur dans `parse.rs`, son propre
 sérialiseur, son propre panneau et parfois ses propres alias. C'est cette
@@ -112,7 +112,7 @@ Chaque balise décrit sa grammaire, ses valeurs par défaut et son panneau :
 ```rust
 pub struct BaliseSpec {
     pub id: BaliseId,
-    pub noms: &'static [&'static str], // nom canonique + alias
+    pub noms: &'static [&'static str], // nom canonique
     pub placement: Placement,          // en ligne, bloc, les deux
     pub champs: &'static [ChampSpec],
     pub corps: CorpsSpec,              // aucun, bloc suivant, lignes, apparié…
@@ -232,20 +232,20 @@ Sud,70
 {{p augustin|complet}}
 {{p augustin|nom+dates}}
 {{ip}}
+
+{{place haut}}
+# Une épigraphe
+Un paragraphe.
+{{/place}}
 ```
 
 Les noms canoniques sont courts : `c` (couleur), `d` (date), `g`
 (glossaire), `b` (bible), `m` (métadonnée), `e` (encadré), `gr`
 (graphique simple), `ch` (graphique primaviz), `t` (tableau), `s`
 (sommaire), `bib` (bibliographie), `gs` (section de glossaire), `idx`
-(index biblique), `p` (personne citée), `ip` (index des personnes). Les noms
-longs (`couleur`, `date`, `glossaire`, `bible`,
-`meta`, `encadre`, `graphique`, `tableau`, `sommaire`, `bibliographie`,
-`glossaire-section`, `index-biblique`, `personne`, `index-personnes`,
-`index-nom`) restent
-lus comme alias, ainsi que les anciennes formes (`{couleur:…}`, `{glo:…}`,
-`{chart}`, `{callout}`, `{encadré}`, `[[TOC]]`, `{{index}}`,
-`{{Jean…}}`).
+(index biblique), `p` (personne citée), `ip` (index des personnes), `place`
+(groupe placé). Aucun nom long, aucune variante à une accolade, aucun alias
+de syntaxe : la forme canonique est la seule reconnue.
 
 Une personne ne retient que sa **clé** dans la balise. Sans expression, les
 formes de première mention et de reprise des normes s'appliquent (nom simple
@@ -272,21 +272,19 @@ son contenu accepte toutes les balises inline. Le parseur récursif actuel
 fait déjà cela ; le panneau de note doit simplement arrêter d'échapper le
 contenu.
 
-### 4.5 Compatibilité et migration
+### 4.5 Aucune compatibilité de syntaxe
 
-Le langage existant est gelé par `langage-intermediaire.md`. Une nouvelle
-syntaxe ne doit pas réécrire silencieusement les documents de l'auteur.
+Le langage a une seule forme, `{{…}}`. Le nettoyage de décembre 2026 a retiré
+les anciennes graphies : elles ne sont ni lues, ni converties, ni conservées
+dans l'AST.
 
-- Le parseur accepte la forme canonique et toutes les formes historiques.
-- L'AST conserve l'**origine de syntaxe** d'une balise (canonique ou
-  historique) pour que la sérialisation d'un document ancien reste fidèle.
-- Une nouvelle insertion utilise toujours la forme canonique.
-- Une commande explicite « Normaliser les balises » propose un diff, une
-  sauvegarde et une écriture atomique. Elle n'est jamais automatique.
-- Un diagnostic non bloquant signale les formes historiques et propose la
-  normalisation ligne par ligne.
-- Une balise inconnue n'est plus interprétée comme une couleur : elle reste
-  du texte et reçoit un diagnostic si elle ressemble à une directive.
+- Le parseur ne reconnaît que les noms courts canoniques.
+- Une ancienne graphie (`{…}`, nom long, `[[TOC]]`) reste du texte, sans être
+  avalée ni transformée en bloc.
+- Une nouvelle insertion et toute réécriture utilisent la forme canonique.
+- Aucune commande de normalisation, aucun diagnostic de migration : il n'y a
+  plus de seconde syntaxe à migrer.
+- Une balise inconnue reste du texte ; elle ne devient jamais une couleur.
 
 ## 5. Le menu de commandes
 
@@ -306,10 +304,12 @@ défaut changent.
 
 ### 5.2 Déclencheurs
 
-- `,,` ouvre le menu s'il est au début d'un mot (précédé d'un blanc ou du
-  début de ligne), suivi d'une lettre, hors code et hors littéral.
-- `/` ouvre le menu système au début de ligne ou après un blanc, suivi d'une
-  lettre. Un `/` collé à un mot (`et/ou`, URL) ne déclenche rien.
+- `,,` ouvre le menu **partout**, même après un mot ou une ponctuation, hors
+  code et hors littéral.
+- `/` ouvre le menu système au début d'un mot (début de ligne ou après un
+  blanc), une fois le premier caractère de la commande saisi. Un `/` collé à
+  un mot (`et/ou`, URL), un `/` seul ou un `/` suivi d'un blanc ne déclenche
+  rien.
 - `Ctrl+K` ouvre le menu système partout ; c'est le chemin de secours si un
   déclencheur est ambigu.
 - `Échap` ferme le menu sans toucher au texte déjà saisi.
@@ -392,7 +392,7 @@ src/langage/balises/
   mod.rs          BaliseId, BaliseSpec, registre
   grammaire.rs    un seul analyseur d'enveloppe et d'arguments
   schema.rs       champs, corps, validation
-  serialisation.rs forme canonique et formes historiques
+  serialisation.rs forme canonique unique
 
 src/ui/
   palette.rs      palette unique, modes balises/système
@@ -420,9 +420,8 @@ Les balises sans panneau s'insèrent directement ; les autres ouvrent leur
 panneau.
 
 **Phase 3 — Grammaire unifiée.**
-Introduire `BaliseSpec` et l'analyseur unique, avec adaptateurs historiques.
-Les nouvelles insertions produisent la forme canonique. Les documents
-existants restent lisibles et ne sont pas réécrits.
+Introduire `BaliseSpec` et l'analyseur unique. Toutes les insertions
+produisent la forme canonique ; aucune ancienne graphie n'est conservée.
 
 **Phase 4 — Formulaires générés.**
 Migrer d'abord les balises simples (`couleur`, `glossaire`, `date`), puis
@@ -430,7 +429,9 @@ Migrer d'abord les balises simples (`couleur`, `glossaire`, `date`), puis
 spécialisés du formulaire.
 
 **Phase 5 — Snippets, normalisation et finitions.**
-Commandes composées, favoris, historique, migration assistée, aide générée.
+Commandes composées, favoris, historique, aide générée. Les snippets
+préfabriqués couvrent les tons de callout, les placements, les types de
+graphique, les formes bibliques, les personnes, le glossaire et les dates.
 
 ## 8. Bonifications
 
@@ -464,9 +465,8 @@ Commandes composées, favoris, historique, migration assistée, aide générée.
    icône. Il n'ajoute pas de branche dans `parse.rs` ni de bouton dans la
    barre d'outils.
 
-8. **Normalisation assistée.** Une commande montre le diff entre formes
-   historiques et canoniques, avec sauvegarde préalable. Elle ne s'exécute
-   jamais à l'ouverture ni à la sauvegarde.
+8. **Réécriture canonique.** Toute insertion et toute réécriture utilisent la
+   forme courte ; aucune conversion d'ancienne syntaxe n'est proposée.
 
 9. **Répétition de commande.** Une touche ou une entrée de palette rejoue la
    dernière commande avec les mêmes paramètres, utile pour les insertions
@@ -480,12 +480,11 @@ Commandes composées, favoris, historique, migration assistée, aide générée.
 
 - Toute commande visible dans la barre d'outils, un menu ou un raccourci a
   une entrée de catalogue, un libellé, une icône et une portée.
-- Toute balise a un `BaliseSpec`, un nom canonique, des alias historiques,
-  des valeurs par défaut ou un formulaire.
-- `parse(serialiser(document)) == document` pour les documents canoniques,
-  les documents historiques et les documents mixtes.
-- Un document historique n'est pas modifié par une simple ouverture ou
-  sauvegarde.
+- Toute balise a un `BaliseSpec`, un nom canonique unique, des valeurs par
+  défaut ou un formulaire.
+- `parse(serialiser(document)) == document` pour tout document canonique.
+- Une ancienne graphie reste du texte : elle ne devient ni un bloc, ni une
+  balise, ni une couleur.
 - Insertion par défaut : le texte produit se relit comme la même balise.
 - Formulaire : chaque champ se valide, le curseur final est correct, une
   annulation ne laisse rien.
@@ -494,15 +493,16 @@ Commandes composées, favoris, historique, migration assistée, aide générée.
 - Les balises s'imbriquent dans une note et dans une autre balise.
 - Une balise inconnue ne devient jamais une couleur ou une commande Typst.
 
-## 10. Décisions à prendre
+## 10. Décisions prises
 
-1. **Compatibilité** : conserver les documents `.tw` existants (recommandé)
-   ou repartir sur un langage vert, sans adaptateurs.
-2. **Enveloppe** : `{{…}}` (recommandée) ou une autre enveloppe unique
-   (`::`, `…`).
-3. **Noms canoniques** : français (`couleur`, `glossaire`, `encadre`) avec
-   alias anglais, ou l'inverse.
-4. **Corps des blocs** : « jusqu'à la ligne vide », « bloc suivant », ou
-   balises appariées `{{nom}}…{{/nom}}`.
-5. **Périmètre initial** : catalogue et palette d'abord (livraison rapide),
-   ou grammaire unifiée d'abord (plus propre, plus long).
+1. **Pas de compatibilité** : une seule syntaxe, `{{…}}`. Les anciennes
+   formes restent du texte ; elles ne sont ni lues ni réécrites.
+2. **Enveloppe** : `{{…}}` est la seule enveloppe reconnue.
+3. **Noms canoniques** : noms courts français (`c`, `d`, `g`, `p`, `e`,
+   `gr`, `ch`, `t`, `s`, `bib`, `gs`, `idx`, `ip`, `place`) ; aucun nom long
+   ni alias de syntaxe.
+4. **Corps des blocs** : les directives de fin et les tableaux gardent leur
+   ligne ; un **groupe placé** utilise les balises appariées
+   `{{place …}}` … `{{/place}}`, car il porte plusieurs blocs.
+5. **Périmètre** : la grammaire unifiée et le groupe placé sont implémentés ;
+   la palette et les panneaux continuent d'écrire la forme canonique.

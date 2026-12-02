@@ -4,6 +4,53 @@ Les versions sont classées de la plus récente à la plus ancienne. Chaque
 entrée décrit les fonctionnalités et les corrections livrées avec la version
 correspondante.
 
+> **Note de lecture.** Les entrées antérieures à la refonte de la syntaxe
+> citent les formes de leur époque (`{…}`, noms longs, `[[TOC]]`). Le parseur
+> actuel ne les reconnaît plus : elles sont conservées ici comme histoire, pas
+> comme syntaxe disponible.
+
+## 0.6.4 — une syntaxe unique et la mise en page au document (2026-12-02)
+
+- **Syntaxe unifiée `{{…}}`** : toutes les balises, tous les blocs et toutes
+  les directives passent aux doubles accolades et aux noms courts (`c`, `d`,
+  `g`, `b`, `m`, `p`, `t`, `s`, `bib`, `gs`, `idx`, `ip`, `e`, `gr`, `ch`,
+  `place`, `callout`, `garde`). Les anciennes formes `{…}`, les noms longs et
+  `[[TOC]]` ne sont plus lus : ils restent du texte et ne produisent plus de
+  bloc. Aucune conversion automatique n'est proposée.
+- La palette d'insertion reçoit des variantes prêtes à remplir pour les cinq
+  callouts, les neuf placements, les cinq graphiques, les formes bibliques
+  longues et courtes, les formes de personnes, le glossaire et la date du
+  jour. Le clic droit rouvre une balise existante dans son formulaire et la
+  remplace.
+- **Marges** : les marges personnalisées gouvernent le corps et les pages
+  normales ; la page de garde et la page de titre gardent une marge propre de
+  2 cm. Les anciens `#set page(margin: 2cm)` et `#set text(...)` du modèle ne
+  masquent plus les normes.
+- **Placement** : `{{place haut}} … {{/place}}` encadre plusieurs blocs et
+  accepte les positions françaises, les quatre coins, `x=`, `y=` et
+  `largeur=`. Le groupe se déplace d'un seul geste, dans le corps comme dans
+  une page de garde.
+- **Paragraphes et listes** : une ligne est un paragraphe, une ligne vide une
+  respiration, deux lignes vides ou `===` un saut de page, et `---` un
+  séparateur horizontal. Les listes ont leur interligne et leurs espaces
+  avant/après ; les paragraphes ont leurs espaces avant/après.
+- **Typographie** : espace après les points de suspension, apostrophe
+  typographique entre deux lettres, aucune espace parasite après une citation
+  biblique, et interlignes Simple, 1,15, 1,5, Double ou libres.
+- Les titres suivent une priorité d'espacement explicite (niveau, global
+  nouveau, ancien par niveau, ancien global) ; modifier un réglage global
+  efface les surcharges qui le masqueraient.
+- **Normes** : appliquer une norme relance une compilation réelle, sans
+  devoir relancer l'application. L'onglet **Citations** a sa propre page et
+  ses propres champs.
+- **Documentation** : le guide est découpé par fonction (`ecrire/`), par
+  onglet des normes (`normes/`) et par plugin (`plugins/`) ; une référence
+  exhaustive des balises est ajoutée. Les liens, tableaux et blocs de code du
+  guide sont vérifiés.
+- Version livrée **en source uniquement** : aucun binaire, aucune archive de
+  test et aucune action GitHub. La compatibilité Windows et macOS n'est pas
+  revendiquée pour cette livraison.
+
 ## 0.6.3 — les personnes citées, une garde nette et des gestes d'édition (2026-11-25)
 
 - Le plugin **Personnes citées** tient un registre `personnes.toml` par
@@ -60,7 +107,7 @@ correspondante.
   défilement restaurée : le rendu utilise les mesures réelles de la vue et
   borne le défilement au contenu.
 - Le plugin **Personnes citées** tient un registre par projet
-  (`personnes.toml`), écrit `{{p clé}}` et compose `{{index-personnes}}`
+  (`personnes.toml`), écrit `{{p clé}}` et compose `{{ip}}`
   avec les pages, les initiales, les dates et la qualité. Aucun nom n'est
   deviné dans la prose ; le registre se gère dans sa fenêtre et son onglet
   de plugins. Les normes distinguent la forme de la première mention, des

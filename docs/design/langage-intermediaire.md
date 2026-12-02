@@ -1,8 +1,7 @@
 # Langage intermédiaire — conception
 
-> **Statut : syntaxe étendue par les formes canoniques `{{…}}` ; les balises
-> courantes ont un nom court, les noms longs restent des alias, et les blocs
-> (encadré, graphique simple, tableau, fin de document) ont leur forme
+> **Statut : syntaxe canonique `{{…}}` ; les balises ont un nom court unique,
+> et les blocs (callout, graphique, tableau, fin de document) ont leur forme
 > canonique. Le pipeline `.tw` reste raccordé au projet, au rendu et à
 > l'export.**
 > Ce document est la référence de `document.tw`, l'AST et les deux traductions
@@ -39,8 +38,10 @@ PDF. Il n'y a pas de second moteur de rendu.
    lisible.
 2. La syntaxe canonique est déterministe :
    `parse(serialiser(document)) == document`.
-3. Les lignes vides séparent les blocs et sont ignorées par le parseur. Une
-   ligne vide n'est jamais un bloc.
+3. Une ligne est un paragraphe. Une ligne vide entre deux paragraphes est un
+   `Bloc::LigneVide` ; trois sauts de ligne entre deux paragraphes sont un
+   `Bloc::SautDePage`. `===` est le saut explicite universel. Les autres lignes vides
+   ne sont jamais un bloc.
 4. Le même Document génère toujours le même corps Typst.
 5. Ce qui n'est pas reconnu lors de la migration reste un bloc Typst brut, sans
    réécriture approximative.
@@ -58,7 +59,9 @@ leur recette et leurs preuves.
 | Bloc | Syntaxe | Typst généré |
 |---|---|---|
 | Titre de niveau 1–6 | `# Titre`, `## Titre`, … | `= Titre`, `== Titre`, … |
-| Paragraphe | texte libre ; ligne vide entre les blocs | paragraphe Typst |
+| Paragraphe | une ligne de texte libre | paragraphe Typst |
+| Ligne vide | une ligne vide entre deux paragraphes | respiration Typst |
+| Saut de page | trois sauts de ligne entre deux paragraphes, trois lignes vides, ou `===` seul (`===` dans la forme canonique) | `#pagebreak()` |
 | Citation de bloc | `> texte` | `#quote(block: true)[texte]` |
 | Liste à puces | `- élément` | liste Typst à puces |
 | Liste numérotée | `1. élément`, `2. élément` | liste Typst numérotée |
@@ -68,10 +71,11 @@ leur recette et leurs preuves.
 | Graphique primaviz | `{{ch …}}` puis le CSV | `primaviz` |
 | Tableau explicite | `{{t}}` puis la grille Markdown | tableau Typst |
 | Bloc de fin | `{{s}}`, `{{bib}}`, `{{gs}}`, `{{idx}}` | sommaire, bibliographie, glossaire, index |
+| Groupe placé | `{{place haut}}` … `{{/place}}` | `#place(top + center)[…]` |
 
-Les lignes d'un paragraphe qui se suivent sont jointes par une espace. Les
-espaces de fin de ligne et les lignes blanches supplémentaires sont normalisés
-par la sérialisation. Si le contenu d'un bloc brut contient déjà un fence, le
+Chaque ligne est un paragraphe : deux lignes ne sont jamais jointes. Une
+ligne vide entre deux paragraphes est conservée ; les autres lignes blanches
+sont normalisées par la sérialisation. Si le contenu d'un bloc brut contient déjà un fence, le
 sérialiseur allonge son délimiteur pour préserver le round-trip.
 
 Les livres deutérocanoniques et les apocryphes (Tobie, Judith, Sagesse,
@@ -95,9 +99,9 @@ citations de bloc ; Entrée sur un marqueur vide quitte la structure.
 | Code | `` `texte` `` | ` `texte` `` |
 | Littéral | `\x` | le caractère nu, sans interprétation |
 | Formule en ligne | `$x^2$` | `$x^2$` — math Typst |
-| Couleur | `{{c couleur\|texte}}` (ou `{{couleur …}}`) | `#text(fill: couleur)[texte]` |
-| Date | `{{d …}}` (ou `{{date …}}`) | date composée par les normes |
-| Terme du glossaire | `{{g clé}}` (ou `{{glossaire clé}}`) | `#gls("clé")` |
+| Couleur | `{{c couleur\|texte}}` | `#text(fill: couleur)[texte]` |
+| Date | `{{d …}}` | date composée par les normes |
+| Terme du glossaire | `{{g clé}}` | `#gls("clé")` |
 | Métadonnée | `{{m clé}}` | `#sys.inputs.at("clé", default: "")` |
 | Référence biblique | `{{Jean 3:16}}` ou `{{b Jean 3:16}}` | référence rendue par le plugin biblique |
 | Citation bibliographique | `@clé`, `@clé[p. 45]`, `@clé; @autre` | une note, jamais deux |

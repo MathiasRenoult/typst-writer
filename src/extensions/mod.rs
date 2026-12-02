@@ -13,7 +13,7 @@
 //!    connaît que lui. Ajouter une extension = un type de plus dans le
 //!    registre.
 //!
-//! Le composeur générique reste le chemin rapide ; le panneau `{chart}`
+//! Le composeur générique reste le chemin rapide ; le panneau `{{ch}`
 //! (bouton de la barre d'outils) est le chemin complet, avec le CSV en
 //! plusieurs lignes et l'import de fichier.
 
@@ -131,7 +131,7 @@ mod tests {
         choix.insert("donnees".to_string(), "A,1;B,2".to_string());
         let code = Primaviz.inserer(&choix);
         assert!(
-            code.contains("{chart bar 12cm×6cm"),
+            code.contains("{{ch bar 12cm×6cm"),
             "la balise compacte est posée : {code}"
         );
         assert!(

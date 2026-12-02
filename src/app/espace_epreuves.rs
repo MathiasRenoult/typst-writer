@@ -2476,6 +2476,35 @@ fn un_projet_existant_garde_son_rendu() {
     );
 }
 
+/// Une norme appliquée doit lancer une compilation **réelle** : sinon
+/// `pending` reste levé, le tick s'arrête et le document semble compiler
+/// jusqu'au redémarrage.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn appliquer_les_normes_relance_une_compilation_reelle() {
+    let mut state = etat_isole();
+    let _ = update(&mut state, Message::MiseEnPageOuvrir);
+    let _ = update(
+        &mut state,
+        Message::MiseEnPageChamp(
+            crate::mise_en_page::modele::Champ::TexteInterligne,
+            "1.2em".to_string(),
+        ),
+    );
+
+    let _ = update(&mut state, Message::MiseEnPageAppliquer);
+
+    assert!(
+        state.render.pending,
+        "l'application des normes doit demander une compilation"
+    );
+    let cle = state.cle_document().expect("la vue courante a une clé");
+    assert!(
+        state.espace.compilations.contains(&cle),
+        "une tâche de compilation doit être enregistrée, pas seulement le drapeau"
+    );
+}
+
 #[test]
 #[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
 fn un_projet_relu_hors_ligne_conserve_son_style() {
@@ -3905,7 +3934,7 @@ fn le_composeur_ecrit_le_code_a_sa_place() {
     assert!(state.extension.is_none(), "le composeur se referme");
     let contenu = state.editor.content();
     assert!(
-        contenu.contains("{chart bar 12cm×6cm"),
+        contenu.contains("{{ch bar 12cm×6cm"),
         "le réglage devient une balise compacte : {contenu}"
     );
     assert!(
@@ -3991,12 +4020,12 @@ fn le_panneau_du_callout_encadre_la_citation_sous_le_curseur() {
     assert!(state.callout.is_none(), "le panneau se referme");
     assert_eq!(
         state.editor.content(),
-        "{callout attention \"Vigilance\"}\n> Une citation.",
+        "{{callout attention \"Vigilance\"}}\n> Une citation.",
         "la citation existante est encadrée, sans être recopiée"
     );
     assert_eq!(
         state.editor.cursor_offset(),
-        avant + "{callout attention \"Vigilance\"}\n".len(),
+        avant + "{{callout attention \"Vigilance\"}}\n".len(),
         "le curseur reste dans la citation, après la balise"
     );
 }
@@ -4011,7 +4040,7 @@ fn le_panneau_du_callout_insere_un_bloc_vide_quand_le_curseur_n_est_pas_dans_une
 
     assert_eq!(
         state.editor.content(),
-        "{callout note}\n> ",
+        "{{callout note}}\n> ",
         "le bloc et son curseur sont posés d'un seul geste"
     );
 }
@@ -5402,7 +5431,7 @@ fn basculer_normes_et_plugins_garde_la_copie_de_travail() {
     let mut state = etat_isole();
 
     let _ = update(&mut state, Message::MiseEnPageOuvrir);
-    let _ = update(&mut state, Message::MiseEnPagePanneau(9));
+    let _ = update(&mut state, Message::MiseEnPagePanneau(10));
     let _ = update(
         &mut state,
         Message::MiseEnPageChamp(
@@ -5421,7 +5450,7 @@ fn basculer_normes_et_plugins_garde_la_copie_de_travail() {
         dialogue.modifie,
         "la modification n'est pas perdue en basculant"
     );
-    assert_eq!(dialogue.panneau, 9, "l'onglet des normes est retenu");
+    assert_eq!(dialogue.panneau, 10, "l'onglet des normes est retenu");
     assert_eq!(
         dialogue.panneau_plugins, 0,
         "les plugins s'ouvrent sur leur premier onglet"
@@ -5438,7 +5467,7 @@ fn basculer_normes_et_plugins_garde_la_copie_de_travail() {
         .as_ref()
         .expect("le panneau reste ouvert");
     assert!(!dialogue.plugins, "le panneau des normes est revenu");
-    assert_eq!(dialogue.panneau, 9, "le dernier onglet des normes revient");
+    assert_eq!(dialogue.panneau, 10, "le dernier onglet des normes revient");
     assert_eq!(
         dialogue.reglages.parametres_plugins.biblique.tri, "canonique",
         "revenir aux normes ne recharge pas le fichier"
@@ -5992,11 +6021,11 @@ fn le_panneau_des_fichiers_de_normes_souvre_sans_toucher_au_document() {
         .unwrap_or_default();
 
     let _ = update(&mut state, Message::MiseEnPageOuvrir);
-    let _ = update(&mut state, Message::MiseEnPagePanneau(9));
+    let _ = update(&mut state, Message::MiseEnPagePanneau(10));
 
     assert_eq!(
         state.mise_en_page.as_ref().map(|dialogue| dialogue.panneau),
-        Some(9),
+        Some(10),
         "le panneau des fichiers est celui qui est montré"
     );
     let apres = std::fs::read_to_string(state.project.dir.join(crate::mise_en_page::REGLAGES))
@@ -6543,7 +6572,7 @@ fn un_registre_de_personnes_s_ecrit_et_s_insere() {
 
     let _ = update(&mut state, Message::PersonnesIndexInserer);
     assert!(
-        state.editor.content().contains("{{index-personnes}}"),
+        state.editor.content().contains("{{ip}}"),
         "l'index est posé au curseur : {:?}",
         state.editor.content()
     );

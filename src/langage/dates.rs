@@ -1,4 +1,4 @@
-//! La balise `{date:...}` — siècles, millénaires, dates pleines.
+//! La balise `{{d ...}}` — siècles, millénaires, dates pleines.
 //!
 //! Nouvelle méthode (2026-11-03), qui remplace la recherche hasardeuse :
 //! on **déclare** la date, l'appli la compose.
@@ -6,14 +6,14 @@
 //! ## Les deux formes
 //!
 //! - **Chiffres romains** — un romain (majuscules ou minuscules) suivi de
-//!   `s` (siècle) ou `m` (millénaire) : `{date:XIXs}`. La règle du
+//!   `s` (siècle) ou `m` (millénaire) : `{{d XIXs}}`. La règle du
 //!   **dernier caractère** : s'il est `m`, on parle de millénaire — compter
 //!   des millénaires en milliers ne se fait pas. Un `?` demande la
 //!   **forme longue** (le mot + l'époque) ; un `-` en tête indique
-//!   **av. J.-C.** : `{date:-IVs?}`. Le premier dit `er`, pas `e` :
-//!   `{date:Is}` → « I^er^ ».
+//!   **av. J.-C.** : `{{d -IVs?}}`. Le premier dit `er`, pas `e` :
+//!   `{{d Is}}` → « I^er^ ».
 //! - **Date pleine** — `yyyy.mm.dd`, suivi du **format d'affichage** en
-//!   guillemets : `{date:2026.11.03 "dd/MM/yyyy"}`. Sans format, celui
+//!   guillemets : `{{d 2026.11.03 "dd/MM/yyyy"}}`. Sans format, celui
 //!   des normes sert.
 //!
 //! ## Les normes
@@ -97,7 +97,7 @@ fn maintenant_local() -> time::OffsetDateTime {
     time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc())
 }
 
-/// Analyse le contenu d'une balise `{date:...}`.
+/// Analyse le contenu d'une balise `{{d ...}}`.
 pub fn analyser(spec: &str) -> Option<Date> {
     let spec = spec.trim();
     if spec.is_empty() {

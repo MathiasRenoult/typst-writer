@@ -38,7 +38,7 @@ use typst_syntax::{DiagSpan, FileId, RootedPath, Source, VirtualPath, VirtualRoo
 /// chapitre qu'on écrit. Sans lui, l'aperçu n'a aucun moyen de savoir où il se
 /// trouve dans l'assemblage, et s'ouvre donc toujours à la première page — ce
 /// qui revenait à voir le chapitre 1 en écrivant le chapitre 7.
-const CHAPTER_MARKER: &str = "#metadata(none) <tw-chapitre>";
+const CHAPTER_MARKER: &str = "#metadata(none)<tw-chapitre>";
 
 /// Nom du label du repère, tel qu'on le redemande à l'introspection.
 const CHAPTER_LABEL: &str = "tw-chapitre";
@@ -1468,7 +1468,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
 
         let document = crate::langage::parse(
-            "{callout important \"À retenir\"}\n> La distinction des deux sens.\n",
+            "{{callout important \"À retenir\"}}\n> La distinction des deux sens.\n",
         );
         let typst = crate::langage::generer::generer(&document);
         let outcome = compile(&dir, &typst, &[]);
@@ -1931,7 +1931,7 @@ mod tests {
         assert_eq!(
             marked,
             "#set page(margin: 2cm)\n\n#include \"chapitres/01-un.typ\"\n\n\
-             #metadata(none) <tw-chapitre>\n#include \"chapitres/02-deux.typ\"\n"
+             #metadata(none)<tw-chapitre>\n#include \"chapitres/02-deux.typ\"\n"
         );
 
         // Retirer le repère doit rendre l'assemblage exactement tel qu'il était :

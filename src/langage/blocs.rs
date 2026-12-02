@@ -7,9 +7,10 @@
 //!
 //! Le découpage est celui du parseur, ligne pour ligne : un titre est une
 //! ligne, une citation de bloc est une ligne, une liste groupe ses lignes,
-//! un bloc brut court de sa clôture, et un paragraphe s'arrête à la ligne
-//! vide ou à l'ouverture d'un autre bloc. La preuve en est un test : le
-//! nombre et la nature des blocs d'ici sont ceux de
+//! un bloc brut court de sa clôture, et **un paragraphe est une ligne** —
+//! une nouvelle ligne ouvre le paragraphe suivant. Les lignes vides et les
+//! sauts de page restent des séparateurs, hors des blocs de l'éditeur ; pour
+//! les blocs de texte, le nombre et la nature sont ceux de
 //! [`crate::langage::parse`].
 
 use std::ops::Range;
@@ -47,6 +48,10 @@ pub enum Genre {
 
     /// `$$ … $$` : la formule à part, sa forme est sa donnée.
     Formule,
+
+    /// `{{place …}}` … `{{/place}}` : le groupe entier se déplace avec son
+    /// contenu et son placement.
+    Place,
 }
 
 /// Un bloc du texte source : sa nature, et ses lignes.
@@ -129,6 +134,18 @@ pub fn blocs(source: &str) -> Vec<Bloc> {
             continue;
         }
 
+        // Un groupe placé est un bloc entier, plusieurs lignes comprises.
+        if !echappee && (ligne.trim() == "{{place}}" || ligne.trim_start().starts_with("{{place "))
+        {
+            let fin = fin_du_place(&lignes, index);
+            blocs.push(Bloc {
+                genre: Genre::Place,
+                lignes: index..fin,
+            });
+            index = fin;
+            continue;
+        }
+
         // Une ligne d'attributs habille le bloc qui suit : elle en fait
         // partie, pour qu'un déplacement emporte son manteau. La première
         // garde le début, les autres se fondent avec elle.
@@ -190,7 +207,7 @@ pub fn blocs(source: &str) -> Vec<Bloc> {
             continue;
         }
 
-        // Un paragraphe court jusqu'à la ligne vide ou un bloc qui s'ouvre.
+        // Un paragraphe est une ligne : la suivante commence le suivant.
         let fin = fin_du_paragraphe(&lignes, index);
         blocs.push(Bloc {
             genre: Genre::Paragraphe,
@@ -220,10 +237,9 @@ pub fn bloc_a(source: &str, ligne: usize) -> Option<usize> {
 /// Le bloc devient le genre demandé, et la source toute neuve s'ensuit.
 ///
 /// Redemander le genre du bloc le **retire** : c'est la bascule. Un titre
-/// de niveau différent change de niveau, sans se retirer. Les lignes du
-/// bloc se reprennent entièrement : le paragraphe devient un titre d'une
-/// ligne (ses lignes se joignent), la liste devient du texte nu (ses
-/// marqueurs partent).
+/// de niveau différent change de niveau, sans se retirer. Le bloc se
+/// reprend entièrement : un paragraphe est déjà une ligne, une liste devient
+/// du texte nu (ses marqueurs partent).
 /// Le genre qu'un bloc obtient : redemander le sien le rend paragraphe.
 pub fn genre_effectif(actuel: Genre, demande: Genre) -> Genre {
     if actuel == demande {
@@ -281,7 +297,7 @@ pub fn remplacement(source: &str, bloc: &Bloc, genre: Genre) -> Option<(Range<us
         // Une image ne change pas de nature : sa forme est sa donnée.
         // Un tableau non plus : sa grille est son contenu. Une formule
         // davantage encore : sa math est tout ce qu'elle est.
-        Genre::Image | Genre::Tableau | Genre::Formule => contenu,
+        Genre::Image | Genre::Tableau | Genre::Formule | Genre::Place => contenu,
         Genre::Paragraphe => contenu,
 
         Genre::Titre(niveau) => {
@@ -414,11 +430,14 @@ fn echanger(source: &str, bloc: &Bloc, vers_le_haut: bool) -> Option<(String, us
     );
 
     // Le bloc partage la place de son voisin : c'est sa première ligne qu'on
-    // rend, pour y ramener le curseur.
+    // rend, pour y ramener le curseur. En descendant, le bloc atterrit après
+    // le voisin **et** après les lignes qui séparaient les deux ; ce n'est
+    // donc pas forcément l'ancienne ligne du voisin quand un groupe occupe
+    // plusieurs lignes.
     let premiere_ligne = if vers_le_haut {
         premier.lignes.start
     } else {
-        second.lignes.start
+        premier.lignes.start + second.lignes.end - premier.lignes.end
     };
 
     Some((sortante.join("\n"), premiere_ligne))
@@ -463,10 +482,38 @@ pub fn sans_marque(ligne: &str, genre: Genre) -> String {
             }
         }
         // L'image garde sa forme entière : c'est sa donnée.
-        Genre::Brut | Genre::Paragraphe | Genre::Image | Genre::Tableau | Genre::Formule => None,
+        Genre::Brut
+        | Genre::Paragraphe
+        | Genre::Image
+        | Genre::Tableau
+        | Genre::Formule
+        | Genre::Place => None,
     };
 
     retire.unwrap_or(ligne).to_string()
+}
+
+/// La fin du groupe placé ouvert à `index` : la ligne après `{{/place}}`.
+fn fin_du_place(lignes: &[&str], index: usize) -> usize {
+    let mut suivant = index + 1;
+    let mut profondeur = 0usize;
+
+    while suivant < lignes.len() {
+        let ligne = lignes[suivant].trim();
+
+        if ligne == "{{/place}}" {
+            if profondeur == 0 {
+                return suivant + 1;
+            }
+            profondeur -= 1;
+        } else if ligne == "{{place}}" || ligne.starts_with("{{place ") {
+            profondeur += 1;
+        }
+
+        suivant += 1;
+    }
+
+    lignes.len()
 }
 
 /// La fin du bloc brut ouvert à `index` : la ligne après sa clôture.
@@ -508,36 +555,11 @@ fn fin_de_la_liste(lignes: &[&str], index: usize, puces: bool) -> usize {
 }
 
 /// La fin du paragraphe ouvert à `index`.
-fn fin_du_paragraphe(lignes: &[&str], index: usize) -> usize {
-    let mut suivant = index;
-
-    while suivant < lignes.len() {
-        let ligne = lignes[suivant];
-
-        if ligne.trim().is_empty() || (suivant > index && ouvre_un_bloc(ligne)) {
-            break;
-        }
-
-        suivant += 1;
-    }
-
-    suivant
-}
-
-/// La ligne ouvre-t-elle un bloc, dans le corps d'un paragraphe ?
 ///
-/// La même règle que le parseur : les lignes échappées sont du texte.
-fn ouvre_un_bloc(ligne: &str) -> bool {
-    let debut = ligne.trim_start();
-
-    !debut.starts_with('\\')
-        && (niveau_titre(ligne).is_some()
-            || debut.starts_with('>')
-            || debut.starts_with("- ")
-            || est_numero(ligne)
-            || debut.starts_with("```")
-            || ligne.trim() == "{{garde}}"
-            || ligne.trim() == "{{/garde}}")
+/// Une ligne, et une seule : le parseur a la même règle, et l'éditeur de
+/// blocs doit voir exactement les mêmes frontières.
+fn fin_du_paragraphe(_lignes: &[&str], index: usize) -> usize {
+    index + 1
 }
 
 #[cfg(test)]
@@ -577,11 +599,22 @@ mod tests {
             let vus = blocs(source);
 
             let genres: Vec<String> = vus.iter().map(|bloc| format!("{:?}", bloc.genre)).collect();
+            let attendus = attendu
+                .blocs
+                .iter()
+                .filter(|bloc| {
+                    !matches!(
+                        bloc,
+                        crate::langage::schema::Bloc::LigneVide
+                            | crate::langage::schema::Bloc::SautDePage
+                    )
+                })
+                .count();
 
             assert_eq!(
                 vus.len(),
-                attendu.blocs.len(),
-                "blocs de {source:?} : {genres:?} contre {:?}",
+                attendus,
+                "blocs de texte de {source:?} : {genres:?} contre {:?}",
                 attendu.blocs
             );
         }
@@ -612,19 +645,16 @@ mod tests {
     /// Une transformation touche le bloc entier, et la bascule le retire.
     #[test]
     fn un_bloc_se_transforme_entier() {
-        let source = "une phrase\ndeux phrases.\n\nLa suite.";
+        let source = "une phrase.\n\nLa suite.";
         let bloc = blocs(source)[0].clone();
 
-        // Le paragraphe devient une liste : chaque ligne, un élément.
         assert_eq!(
             transformer(source, &bloc, Genre::Puce).expect("transformation"),
-            "- une phrase\n- deux phrases.\n\nLa suite."
+            "- une phrase.\n\nLa suite."
         );
-
-        // Il devient un titre : ses lignes se joignent.
         assert_eq!(
             transformer(source, &bloc, Genre::Titre(2)).expect("transformation"),
-            "## une phrase deux phrases.\n\nLa suite."
+            "## une phrase.\n\nLa suite."
         );
 
         // Et redemander la puce la retire.
@@ -632,7 +662,7 @@ mod tests {
         let bloc = blocs(&en_puces)[0].clone();
         assert_eq!(
             transformer(&en_puces, &bloc, Genre::Puce).expect("bascule"),
-            "une phrase\ndeux phrases.\n\nLa suite."
+            "une phrase.\n\nLa suite."
         );
     }
 
@@ -682,6 +712,24 @@ mod tests {
         // Et il redescend.
         let (neuf, ligne) = descendre(&neuf, &blocs(&neuf)[0]).expect("descente");
         assert_eq!(neuf, source);
+        assert_eq!(ligne, 2);
+    }
+
+    /// Un groupe placé est un bloc entier : on le déplace avec ses lignes
+    /// d'ouverture, son contenu et sa fermeture.
+    #[test]
+    fn un_groupe_place_est_un_seul_bloc() {
+        let source = "{{place haut}}\n# Titre\n\nUn paragraphe.\n{{/place}}\n\nLa suite.";
+        let bloc = blocs(source)[0].clone();
+
+        assert_eq!(bloc.genre, Genre::Place);
+        assert_eq!(bloc.lignes, 0..5);
+
+        let (neuf, ligne) = descendre(source, &bloc).expect("descente");
+        assert_eq!(
+            neuf,
+            "La suite.\n\n{{place haut}}\n# Titre\n\nUn paragraphe.\n{{/place}}"
+        );
         assert_eq!(ligne, 2);
     }
 

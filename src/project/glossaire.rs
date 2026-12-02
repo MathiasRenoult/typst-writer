@@ -4,7 +4,7 @@
 //! les métadonnées, elles appartiennent à l'auteur et se lisent **dans son
 //! ordre**. À la compilation, elles deviennent le registre du paquet
 //! `glossarium` (voir [`crate::langage::pipeline`]) : la référence
-//! `{glo:clé}` du `.tw` et la liste finale `{glossaire}` s'y branchent.
+//! `{{g clé}}` du `.tw` et la liste finale `{{gs}}` s'y branchent.
 //!
 //! Une donnée jamais perdue : un fichier absent est un glossaire vide, un
 //! fichier abîmé est un glossaire vide **et une trace** — jamais un
@@ -25,7 +25,7 @@ pub const FICHIER: &str = "glossaire.toml";
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EntreeGlossaire {
-    /// La clé de référence : `{glo:clé}` l'appelle. Identifiant.
+    /// La clé de référence : `{{g clé}}` l'appelle. Identifiant.
     pub key: String,
     /// La forme courte : sigle, abréviation — celle des reprises.
     pub short: Option<String>,
@@ -52,7 +52,7 @@ impl EntreeGlossaire {
     }
 
     /// Une clé de glossaire est un **identifiant** : ni espace, ni signe
-    /// qui ferait écho à la syntaxe des balises (`{glo:clé majuscule}`
+    /// qui ferait écho à la syntaxe des balises (`{{g clé majuscule}}`
     /// lit « majuscule » comme un mot-clé — une clé qui s'y terminerait
     /// parlerait contre elle-même).
     pub fn cle_valide(cle: &str) -> bool {

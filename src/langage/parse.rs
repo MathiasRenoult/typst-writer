@@ -6,9 +6,12 @@
 //! # Titre de niveau 1
 //! ## Titre de niveau 2
 //!
-//! Un paragraphe avec du **gras**, de l'*italique*, du `code`,
-//! une citation @dupont2023, un [lien](https://exemple.fr) et
-//! du texte {rouge:...}.
+//! Un paragraphe avec du **gras**, de l'*italique*, du `code`, une citation
+//! @dupont2023, un [lien](https://exemple.fr) et du texte {{c rouge|...}}.
+//!
+//! Chaque ligne est un paragraphe ; une ligne vide entre deux paragraphes
+//! est une respiration, et deux lignes vides (trois sauts de ligne) sont un
+//! saut de page. `===` seul produit le même saut.
 //!
 //! > Une citation de bloc.
 //!
@@ -55,27 +58,62 @@ pub fn parse(texte: &str) -> Document {
     while index < lignes.len() {
         let ligne = lignes[index];
 
-        // Trois lignes vides consécutives font un saut de page (EDITOR-04).
-        if ligne.trim().is_empty()
-            && index + 2 < lignes.len()
-            && lignes[index + 1].trim().is_empty()
-            && lignes[index + 2].trim().is_empty()
-        {
-            blocs.push(habiller(Bloc::SautDePage, &mut en_attente));
-            index += 3;
-            continue;
-        }
-
-        // Les lignes vides séparent les blocs, sans être elles-mêmes un bloc.
-        // Ne pas avancer ici laisserait `lire_paragraphe` retourner le même
-        // index, et la boucle accumulerait des paragraphes vides sans fin.
+        // Les lignes vides ne sont pas un paragraphe : elles disent un
+        // espace volontaire entre deux paragraphes, ou une frontière de page.
+        //
+        // Une nouvelle ligne sépare déjà deux paragraphes (chaque ligne est
+        // un paragraphe). Une ligne vide en plus est un `LigneVide` entre
+        // deux paragraphes ; deux lignes vides — trois sauts de ligne — y
+        // sont un saut de page. Trois lignes vides restent une frontière de
+        // page historique partout.
         if ligne.trim().is_empty() {
-            index += 1;
+            let debut = index;
+
+            while index < lignes.len() && lignes[index].trim().is_empty() {
+                index += 1;
+            }
+
+            let vides = index - debut;
+            let suivant_est_paragraphe = index < lignes.len()
+                && lignes[index].trim() != "==="
+                && !ouvre_un_bloc(lignes[index]);
+            let precedent_est_paragraphe = blocs.last().is_some_and(est_paragraphe);
+
+            // Trois lignes vides restent un saut de page historique, quelle
+            // que soit la nature des blocs voisins. Deux lignes vides ne le
+            // sont qu'entre deux paragraphes : ailleurs, elles ne doivent
+            // pas transformer une simple aération de tableau ou de titre en
+            // page blanche. `===` reste le saut explicite universel.
+            let saut_de_page =
+                vides >= 3 || (vides == 2 && precedent_est_paragraphe && suivant_est_paragraphe);
+
+            if saut_de_page {
+                if !matches!(blocs.last(), Some(Bloc::SautDePage)) {
+                    blocs.push(Bloc::SautDePage);
+                }
+            } else if vides == 1
+                && precedent_est_paragraphe
+                && suivant_est_paragraphe
+                && !matches!(blocs.last(), Some(Bloc::LigneVide))
+            {
+                blocs.push(Bloc::LigneVide);
+            }
+
             continue;
         }
 
         // Une ligne échappée est du texte, quel que soit ce qu'elle annonce.
         let echappee = ligne.trim_start().starts_with('\\');
+
+        // `===` seul est une autre écriture du saut de page (demande de
+        // l'auteur) : la ligne entière, sans autre contenu.
+        if !echappee && ligne.trim() == "===" {
+            if !matches!(blocs.last(), Some(Bloc::SautDePage)) {
+                blocs.push(habiller(Bloc::SautDePage, &mut en_attente));
+            }
+            index += 1;
+            continue;
+        }
 
         // Une page de garde : `{{garde}}` … `{{/garde}}`. Son contenu est
         // composé avant le sommaire et reste hors de la table des matières.
@@ -86,6 +124,16 @@ pub fn parse(texte: &str) -> Document {
             // Une garde n'est jamais décorée : elle est extraite du corps
             // avant la composition, et un décor n'aurait pas de cible.
             blocs.push(Bloc::Garde(contenu));
+            index = suivant;
+            continue;
+        }
+
+        // Un groupe placé : `{{place …}}` … `{{/place}}`.
+        if !echappee
+            && (ligne.trim() == "{{place}}" || ligne.trim_start().starts_with("{{place "))
+            && let Some((place, suivant)) = lire_place(&lignes, index)
+        {
+            blocs.push(habiller(place, &mut en_attente));
             index = suivant;
             continue;
         }
@@ -130,59 +178,11 @@ pub fn parse(texte: &str) -> Document {
             continue;
         }
 
-        // Un graphique primaviz : `{chart pie "Titre" 10cm×6cm}` puis un CSV.
-        if !echappee
-            && ligne.trim_start().starts_with("{chart")
-            && let Some((chart, suivant)) = lire_chart(&lignes, index)
-        {
-            blocs.push(habiller(Bloc::Chart(chart), &mut en_attente));
-            index = suivant;
-            continue;
-        }
-
-        // Un graphique : `{graphique type=barre}` puis des lignes `label | valeur`.
-        if !echappee
-            && ligne.trim_start().starts_with("{graphique")
-            && let Some((graphique, suivant)) = lire_graphique(&lignes, index)
-        {
-            blocs.push(habiller(graphique, &mut en_attente));
-            index = suivant;
-            continue;
-        }
-
+        // Un graphique primaviz : `{{ch …}}` puis un CSV.
         // Un bloc dans la forme canonique unifiée.
         if !echappee && let Some((bloc, suivant)) = lire_bloc_canonique(&lignes, index) {
             blocs.push(habiller(bloc, &mut en_attente));
             index = suivant;
-            continue;
-        }
-
-        // La liste du glossaire : `{glossaire}`, ou `{glossaire: tout}`
-        // pour y montrer aussi les termes jamais référencés.
-        if !echappee && let Some(tout) = glossaire_ligne(ligne) {
-            blocs.push(habiller(Bloc::Glossaire { tout }, &mut en_attente));
-            index += 1;
-            continue;
-        }
-
-        // La section bibliographie : `{bibliographie}` (bug-report-9).
-        if !echappee && bibliographie_ligne(ligne) {
-            blocs.push(habiller(Bloc::Bibliographie, &mut en_attente));
-            index += 1;
-            continue;
-        }
-
-        // L'index des citations bibliques : `{{index}}`, recalculé au rendu.
-        if !echappee && ligne.trim() == "{{index}}" {
-            blocs.push(habiller(Bloc::IndexBiblique, &mut en_attente));
-            index += 1;
-            continue;
-        }
-
-        // La table des matières : `[[TOC]]` (bug-report-10, 1.3).
-        if !echappee && sommaire_ligne(ligne) {
-            blocs.push(habiller(Bloc::Sommaire, &mut en_attente));
-            index += 1;
             continue;
         }
 
@@ -343,6 +343,15 @@ pub fn titres_source(texte: &str, document: &Document) -> Vec<SourceHeading> {
         .collect()
 }
 
+/// Un bloc est-il un paragraphe, même habillé d'un décor ?
+fn est_paragraphe(bloc: &Bloc) -> bool {
+    match bloc {
+        Bloc::Paragraphe(_) => true,
+        Bloc::Décor { bloc, .. } | Bloc::Canonique(bloc) => est_paragraphe(bloc),
+        _ => false,
+    }
+}
+
 /// La ligne commence-t-elle un bloc, dans le corps d'un paragraphe ?
 fn ouvre_un_bloc(ligne: &str) -> bool {
     let debut = ligne.trim_start();
@@ -363,10 +372,24 @@ fn ouvre_un_bloc(ligne: &str) -> bool {
             || debut.starts_with("$$")
             // L'index des citations : une balise de bloc, jamais avalée par
             // le paragraphe qui la précède.
-            || ligne.trim() == "{{index}}"
-            // Une page de garde commence et finit un bloc.
+            || ligne.trim() == "{{idx}}"
+            // Une page de garde et un groupe placé commencent et finissent
+            // un bloc.
+            || ligne.trim() == "==="
             || ligne.trim() == "{{garde}}"
             || ligne.trim() == "{{/garde}}"
+            || ligne.trim() == "{{place}}"
+            || ligne.trim_start().starts_with("{{place ")
+            || ligne.trim() == "{{/place}}"
+            // Les blocs de fin : une ligne vide devant eux n'est pas une
+            // respiration entre paragraphes.
+            || matches!(
+                ligne.trim(),
+                "{{s}}" | "{{bib}}" | "{{idx}}" | "{{ip}}" | "{{gs}}" | "{{gs tout}}" | "---"
+            )
+            || ligne.trim_start().starts_with("{{e ")
+            || ligne.trim_start().starts_with("{{gr ")
+            || ligne.trim_start().starts_with("{{ch ")
             // Une ligne d'attributs trouvée — mais elle flotte jusqu'à son
             // bloc, et le parseur sait le reste.
             || crate::langage::parse::lire_proprietes_ligne(ligne).is_some()
@@ -440,13 +463,11 @@ fn un_bloc_suit(lignes: &[&str], index: usize) -> bool {
         .any(|ligne| !ligne.trim().is_empty() && lire_proprietes_ligne(ligne).is_none())
 }
 
-/// Lit la forme concise d'un callout : `{callout note "Titre"}` ou
-/// `{callout note "Titre" bordure=#3b6ea5 rupture=false}`.
+/// Lit la forme concise d'un callout : `{{callout note "Titre"}}` ou
+/// `{{callout note "Titre" bordure=#3b6ea5 rupture=false}}`.
 ///
-/// La forme `{callout note titre={Titre}}` reste lue par la grammaire
-/// ordinaire des propriétés. Une clé de style inconnue est conservée : c'est
-/// le générateur qui décide de ce qu'il sait appliquer, et une source ancienne
-/// ne doit jamais être réécrite en silence.
+/// Une clé de style inconnue est conservée : c'est le générateur qui décide
+/// de ce qu'il sait appliquer.
 fn lire_callout_compact(corps: &str) -> Option<crate::langage::schema::Proprietes> {
     let reste = corps.trim();
     let (premier, reste) = mot_au_debut(reste)?;
@@ -564,11 +585,15 @@ fn mot_au_debut(texte: &str) -> Option<(Mot, &str)> {
 /// Lit une ligne d'attributs : `{clé=valeur clé2={valeur à espace}}`.
 ///
 /// `None` si la ligne n'est pas une ligne d'attributs — c'est la grammaire
-/// des propriétés qui tranche, jamais l'apparence : `{rouge:texte}` n'en
+/// des propriétés qui tranche, jamais l'apparence : `{{c rouge|texte}}` n'en
 /// est pas une, et reste ce qu'il est.
 pub fn lire_proprietes_ligne(ligne: &str) -> Option<crate::langage::schema::Proprietes> {
-    let corps = ligne.trim();
-    let corps = corps.strip_prefix('{')?.strip_suffix('}')?;
+    // Une seule enveloppe canonique : `{{clé=valeur …}}`. Une balise inline
+    // connue (`{{c …}}`, `{{p …}}`, `{{b …}}`) n'est jamais une propriété.
+    let corps = ligne.trim().strip_prefix("{{")?.strip_suffix("}}")?;
+    if balise_canonique(corps).is_some() {
+        return None;
+    }
 
     if let Some(proprietes) = lire_callout_compact(corps) {
         return Some(proprietes);
@@ -578,37 +603,14 @@ pub fn lire_proprietes_ligne(ligne: &str) -> Option<crate::langage::schema::Prop
     let mut reste = corps.trim();
 
     while !reste.is_empty() {
-        // Un nom de style, sans égal : une intention, pas une mesure.
-        // C'est la forme courante — `{encadré}` — et c'est elle qui garde
-        // la source au markdown.
         let egal = match reste.find('=') {
             Some(egal) if !reste[..egal].contains(' ') => egal,
-            _ => {
-                // Le nom va jusqu'à la prochaine espace.
-                let fin = reste.find(' ').unwrap_or(reste.len());
-                let nom = reste[..fin].trim();
-
-                if nom.is_empty()
-                    || !nom
-                        .chars()
-                        .all(|c| c.is_alphabetic() || c == '-' || c == '_')
-                {
-                    return None;
-                }
-
-                if crate::langage::schema::Proprietes::position_compacte(nom) {
-                    proprietes.poser("position", nom.to_string());
-                } else {
-                    proprietes.noms.push(nom.to_string());
-                }
-                reste = reste[fin..].trim_start();
-                continue;
-            }
+            _ => return None,
         };
-
         let cle = reste[..egal].trim();
 
         if cle.is_empty()
+            || cle == "position"
             || !cle
                 .chars()
                 .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
@@ -617,7 +619,6 @@ pub fn lire_proprietes_ligne(ligne: &str) -> Option<crate::langage::schema::Prop
         }
 
         reste = reste[egal + 1..].trim_start();
-
         let valeur;
         if reste.starts_with('{') {
             let fin = reste.find('}')?;
@@ -671,8 +672,8 @@ fn lire_formule(lignes: &[&str], index: usize) -> (String, usize) {
     (contenu.join("\n"), suivant)
 }
 
-/// La ligne d'ouverture d'un tableau canonique : `{{t}}`, `{{tableau}}`, ou
-/// leur forme titrée `{{t "Tableau des taux"}}`.
+/// La ligne d'ouverture d'un tableau canonique : `{{t}}`, ou sa forme
+/// titrée `{{t "Tableau des taux"}}`.
 ///
 /// `None` quand la ligne n'est pas une ouverture de tableau ; `Some("")`
 /// quand elle l'est sans titre. Le titre est du texte, entre guillemets,
@@ -682,7 +683,7 @@ fn titre_de_tableau(ligne: &str) -> Option<String> {
     let corps = corps.strip_prefix("{{")?.strip_suffix("}}")?;
     let (mot, reste) = mot_au_debut(corps)?;
 
-    if mot.cite || !matches!(mot.texte.as_str(), "t" | "tableau") {
+    if mot.cite || mot.texte != "t" {
         return None;
     }
 
@@ -831,15 +832,15 @@ fn alignements(ligne: &str) -> Option<Vec<crate::langage::schema::Alignement>> {
     Some(alignements)
 }
 
-/// Lit un bloc `{chart …}` : ses paramètres inline, puis son CSV.
+/// Lit un bloc `{{ch …}` : ses paramètres inline, puis son CSV.
 ///
 /// Le CSV s'arrête à la première ligne vide. Une donnée invalide n'entre pas
 /// dans le document : la balise reste alors du texte, comme toute autre
 /// syntaxe non reconnue.
 pub fn lire_chart(lignes: &[&str], index: usize) -> Option<(crate::langage::schema::Chart, usize)> {
     let ligne = lignes.get(index)?;
-    let corps = ligne.trim().strip_prefix("{chart")?.trim();
-    let corps = corps.strip_suffix('}').unwrap_or(corps).trim();
+    let corps = ligne.trim().strip_prefix("{{ch")?.trim();
+    let corps = corps.strip_suffix("}}").unwrap_or(corps).trim();
 
     let mut chart = crate::langage::schema::Chart::default();
     let attributs = if debut_compact(corps) {
@@ -876,8 +877,7 @@ pub fn lire_chart(lignes: &[&str], index: usize) -> Option<(crate::langage::sche
         }
     }
 
-    // La forme concise : `{chart pie "Titre" 10cm×6cm gauche}`. Elle ne
-    // remplace pas l'ancienne, qui reste lue pour les documents existants.
+    // La forme concise : `{{ch pie "Titre" 10cm×6cm gauche}}`.
     if attributs.is_empty() {
         for mot in positionnels(corps) {
             let minuscule = mot.texte.to_lowercase();
@@ -1058,10 +1058,10 @@ fn est_mesure(token: &str) -> bool {
 /// Un placement compact ; `centre` par défaut.
 fn placement_compact(token: &str) -> Option<&'static str> {
     match token.trim().to_lowercase().as_str() {
-        "centre" | "center" => Some("centre"),
-        "gauche" | "left" => Some("gauche"),
-        "droite" | "right" => Some("droite"),
-        "pleine-largeur" | "pleine" | "full" => Some("pleine-largeur"),
+        "centre" => Some("centre"),
+        "gauche" => Some("gauche"),
+        "droite" => Some("droite"),
+        "pleine-largeur" | "pleine" => Some("pleine-largeur"),
         _ => None,
     }
 }
@@ -1127,59 +1127,6 @@ fn oui(valeur: &str) -> bool {
     )
 }
 
-/// Lit un bloc graphique : `{graphique type=barre titre="Titre"}` puis des
-/// lignes `label | valeur` jusqu'à une ligne vide ou non-conforme.
-pub fn lire_graphique(
-    lignes: &[&str],
-    index: usize,
-) -> Option<(crate::langage::schema::Bloc, usize)> {
-    let ligne = lignes.get(index)?;
-    let corps = ligne.trim().strip_prefix("{graphique")?.trim();
-    let corps = corps.trim_end_matches('}').trim();
-
-    // Les propriétés inline : `type=barre titre="Évolution"`.
-    let mut type_ = String::from("barre");
-    let mut titre = String::new();
-    for mot in corps.split_whitespace() {
-        if let Some(v) = mot.strip_prefix("type=") {
-            type_ = v.trim_matches('"').to_string();
-        } else if let Some(v) = mot.strip_prefix("titre=") {
-            titre = v.trim_matches('"').to_string();
-        }
-    }
-
-    // Les lignes de données : `label | valeur`.
-    let mut donnees = Vec::new();
-    let mut suivant = index + 1;
-    while let Some(ligne) = lignes.get(suivant) {
-        let ligne = ligne.trim();
-        if ligne.is_empty() {
-            break;
-        }
-        let Some((label, valeur)) = ligne.split_once('|') else {
-            break;
-        };
-        let Ok(v) = valeur.trim().replace(',', ".").parse::<f64>() else {
-            break;
-        };
-        donnees.push((label.trim().to_string(), v));
-        suivant += 1;
-    }
-
-    if donnees.is_empty() {
-        return None;
-    }
-
-    Some((
-        crate::langage::schema::Bloc::Graphique {
-            type_,
-            titre,
-            donnees,
-        },
-        suivant,
-    ))
-}
-
 /// Lit une image : `![légende](chemin)`. `None` si la forme n'y est pas.
 ///
 /// La forme est celle du lien, à l'`!` près : elle hérite donc de tout ce
@@ -1204,6 +1151,129 @@ pub fn lire_image(ligne: &str) -> Option<(Vec<crate::langage::schema::Inline>, S
     }
 
     Some((parse_inline(&texte), cible))
+}
+
+/// Lit un groupe placé : `{{place haut}}` … `{{/place}}`.
+///
+/// Le groupe est un document ordinaire : plusieurs blocs, des titres, des
+/// listes. La position est un mot (`haut`, `centre`, `bas`, `gauche`…), pas
+/// une propriété.
+fn lire_place(lignes: &[&str], index: usize) -> Option<(Bloc, usize)> {
+    let ligne = lignes.get(index)?.trim();
+    let corps = ligne.strip_prefix("{{place")?;
+
+    if !corps.starts_with(char::is_whitespace) && !corps.starts_with("}}") {
+        return None;
+    }
+
+    let corps = corps.strip_suffix("}}")?.trim();
+    let mut proprietes = crate::langage::schema::Proprietes::vide();
+    let mut vertical: Option<&'static str> = None;
+    let mut horizontal: Option<&'static str> = None;
+    let mut position_complete: Option<&'static str> = None;
+
+    for (cle, valeur) in attributs(corps) {
+        match cle.as_str() {
+            "x" | "y" | "largeur" => {
+                if valeur.trim().is_empty() {
+                    return None;
+                }
+                proprietes.poser(cle, valeur);
+            }
+            _ => return None,
+        }
+    }
+
+    for mot in positionnels(corps) {
+        if mot.texte.contains('=') {
+            continue;
+        }
+        let position = crate::langage::schema::Proprietes::position_canonique(&mot.texte)?;
+
+        match position {
+            "haut" | "bas" => {
+                if vertical.is_some() {
+                    return None;
+                }
+                vertical = Some(position);
+            }
+            "gauche" | "droite" => {
+                if horizontal.is_some() {
+                    return None;
+                }
+                horizontal = Some(position);
+            }
+            "centre" => {
+                if vertical.is_none() && horizontal.is_none() && position_complete.is_none() {
+                    position_complete = Some("centre");
+                }
+            }
+            "haut-gauche" | "haut-droite" | "bas-gauche" | "bas-droite" => {
+                if position_complete.is_some() || vertical.is_some() || horizontal.is_some() {
+                    return None;
+                }
+                position_complete = Some(position);
+            }
+            _ => return None,
+        }
+    }
+
+    let position = match (position_complete, vertical, horizontal) {
+        (Some(position), None, None) => position,
+        (None, Some(vertical), Some(horizontal)) => match (vertical, horizontal) {
+            ("haut", "gauche") => "haut-gauche",
+            ("haut", "droite") => "haut-droite",
+            ("bas", "gauche") => "bas-gauche",
+            ("bas", "droite") => "bas-droite",
+            _ => return None,
+        },
+        (None, Some(vertical), None) => vertical,
+        (None, None, Some(horizontal)) => horizontal,
+        (None, None, None) => {
+            if proprietes
+                .paires
+                .iter()
+                .any(|(cle, _)| cle == "x" || cle == "y")
+            {
+                "haut-gauche"
+            } else {
+                "centre"
+            }
+        }
+        _ => return None,
+    };
+    proprietes.poser("position", position);
+
+    let mut fin = index + 1;
+    let mut profondeur = 0usize;
+
+    while fin < lignes.len() {
+        let ligne = lignes[fin].trim();
+
+        if ligne == "{{/place}}" {
+            if profondeur == 0 {
+                break;
+            }
+            profondeur -= 1;
+        } else if ligne == "{{place}}" || ligne.starts_with("{{place ") {
+            profondeur += 1;
+        }
+
+        fin += 1;
+    }
+
+    if fin >= lignes.len() {
+        return None;
+    }
+
+    let contenu = parse(&lignes[index + 1..fin].join("\n")).blocs;
+    Some((
+        Bloc::Place {
+            proprietes,
+            contenu,
+        },
+        fin + 1,
+    ))
 }
 
 /// Lit une page de garde : tout ce qui se trouve entre `{{garde}}` et
@@ -1290,35 +1360,14 @@ fn lire_liste(lignes: &[&str], index: usize, prefixe: &str) -> (Vec<ElementListe
     (items, suivant)
 }
 
-/// Lit un paragraphe : des lignes consécutives, jusqu'à une ligne vide ou un
-/// nouveau bloc.
+/// Lit un paragraphe : une ligne, et une seule.
 ///
-/// Renvoie le texte du paragraphe (lignes jointes par une espace) et l'index de
-/// la ligne suivante.
+/// C'est la règle de la demande du 2026-12-01 : un saut de ligne est un
+/// nouveau paragraphe. Les lignes ne se joignent plus par une espace ; une
+/// ligne vide reste distincte et devient un [`Bloc::LigneVide`].
 fn lire_paragraphe(lignes: &[&str], index: usize) -> (String, usize) {
-    let mut lignes_du_paragraphe = Vec::new();
-    let mut suivant = index;
-
-    while suivant < lignes.len() {
-        let ligne = lignes[suivant];
-
-        // Une ligne vide termine le paragraphe.
-        if ligne.trim().is_empty() {
-            break;
-        }
-
-        // Un nouveau bloc termine aussi le paragraphe — mais la première
-        // ligne est toujours à lui : c'est elle qui l'a fait commencer, et
-        // un bloc qui n'a pas été reconnu comme tel reste du texte.
-        if suivant > index && ouvre_un_bloc(ligne) {
-            break;
-        }
-
-        lignes_du_paragraphe.push(ligne.trim());
-        suivant += 1;
-    }
-
-    (lignes_du_paragraphe.join(" "), suivant)
+    let ligne = lignes[index].trim().to_string();
+    (ligne, index + 1)
 }
 
 /// Analyse une suite d'éléments inline.
@@ -1453,35 +1502,25 @@ fn parse_inline(texte: &str) -> Vec<Inline> {
             continue;
         }
 
-        // Une balise dans la forme canonique unifiée : `{{couleur …}}`,
-        // `{{date …}}`, `{{glossaire …}}`, `{{bible …}}`.
+        // Une balise dans la forme canonique unifiée : `{{c …}}`,
+        // `{{d …}}`, `{{g …}}`, `{{b …}}`.
         if let Some(balise) = balise_canonique(reste) {
             vider!();
             elements.push(balise);
-            reste = &reste[fin_de_balise_canonique(reste)..];
+            reste = &reste[fin_de_balise_canonique(reste).unwrap_or(reste.len())..];
             continue;
         }
 
-        // Métadonnée du projet : `{{m auteur}}`. Avant la Bible, qui
-        // prendrait le `m` pour un livre.
-        if let Some((cle, apres)) = meta(reste) {
+        if let Some((contenu, apres)) = reference_bible(reste)
+            && let Some((parties, forme)) = crate::langage::references::lire_groupe_complet(contenu)
+        {
             vider!();
-            elements.push(Inline::Meta(cle.to_string()));
-            reste = apres;
-            continue;
-        }
-
-        if let Some((contenu, apres)) = reference_bible(reste) {
-            vider!();
-            if let Some((parties, forme)) = crate::langage::references::lire_groupe_complet(contenu)
-            {
-                match forme {
-                    Some(forme) => elements.push(Inline::BibleForme {
-                        elements: parties,
-                        forme,
-                    }),
-                    None => elements.push(Inline::Bible(parties)),
-                }
+            match forme {
+                Some(forme) => elements.push(Inline::BibleForme {
+                    elements: parties,
+                    forme,
+                }),
+                None => elements.push(Inline::Bible(parties)),
             }
             reste = apres;
             continue;
@@ -1520,39 +1559,6 @@ fn parse_inline(texte: &str) -> Vec<Inline> {
             elements.push(Inline::Lien {
                 texte: parse_inline(&texte_lien),
                 cible,
-            });
-            reste = apres;
-            continue;
-        }
-
-        // Terme du glossaire : `{glo:clé}`, `{glo:clé pluriel}`… — avant
-        // la couleur, qui prendrait `glo` pour un nom de teinte.
-        if let Some((cle, majuscule, pluriel, apres)) = glo(reste) {
-            vider!();
-            elements.push(Inline::Glo {
-                cle,
-                majuscule,
-                pluriel,
-            });
-            reste = apres;
-            continue;
-        }
-
-        // Date : `{date:...}` — avant la couleur, qui prendrait `date`
-        // pour un nom de teinte.
-        if let Some((spec, apres)) = date(reste) {
-            vider!();
-            elements.push(Inline::Date(spec.to_string()));
-            reste = apres;
-            continue;
-        }
-
-        // Couleur : `{couleur:texte}`.
-        if let Some((couleur, contenu, apres)) = couleur(reste) {
-            vider!();
-            elements.push(Inline::Couleur {
-                couleur: couleur.to_string(),
-                contenu: parse_inline(contenu),
             });
             reste = apres;
             continue;
@@ -1649,12 +1655,11 @@ fn note(texte: &str) -> Option<(&str, &str)> {
 
 /// Une balise dans la forme canonique unifiée.
 ///
-/// Les anciennes formes restent lues par les lecteurs historiques ; cette
-/// fonction est la porte des formes nouvelles, avec leurs alias cohérents.
+/// Une autre graphie n'est pas une balise : elle reste du texte.
 fn balise_canonique(texte: &str) -> Option<Inline> {
-    let apres = texte.strip_prefix("{{")?;
-    let fin = apres.find("}}")?;
-    let interieur = &apres[..fin];
+    let _ = texte.strip_prefix("{{")?;
+    let fin = fin_de_balise_canonique(texte)?;
+    let interieur = &texte[2..fin - 2];
 
     let (nom, reste) = interieur
         .split_once(char::is_whitespace)
@@ -1662,7 +1667,7 @@ fn balise_canonique(texte: &str) -> Option<Inline> {
         .unwrap_or((interieur, ""));
 
     match nom.to_lowercase().as_str() {
-        "c" | "couleur" | "color" => {
+        "c" => {
             let (tete, contenu) = reste.split_once('|').unwrap_or((reste, ""));
             let couleur = tete.trim();
             if couleur.is_empty()
@@ -1675,14 +1680,14 @@ fn balise_canonique(texte: &str) -> Option<Inline> {
                 contenu: parse_inline(contenu),
             })))
         }
-        "d" | "date" => {
+        "d" => {
             let spec = reste.trim();
             if spec.is_empty() {
                 return None;
             }
             Some(Inline::Canonique(Box::new(Inline::Date(spec.to_string()))))
         }
-        "g" | "glossaire" | "glo" => {
+        "g" => {
             let mut mots = reste.split_whitespace();
             let cle = mots.next()?;
             if !crate::project::glossaire::EntreeGlossaire::cle_valide(cle) {
@@ -1703,7 +1708,7 @@ fn balise_canonique(texte: &str) -> Option<Inline> {
                 pluriel,
             })))
         }
-        "b" | "bible" => {
+        "b" => {
             let contenu = reste.trim();
             let (parties, forme) = crate::langage::references::lire_groupe_complet(contenu)?;
             match forme {
@@ -1714,7 +1719,7 @@ fn balise_canonique(texte: &str) -> Option<Inline> {
                 None => Some(Inline::Canonique(Box::new(Inline::Bible(parties)))),
             }
         }
-        "p" | "personne" | "personnes" => {
+        "p" => {
             let (tete, contenu) = reste.split_once('|').unwrap_or((reste, ""));
             let cle = tete.trim();
             if !crate::project::personnes::EntreePersonne::cle_valide(cle) {
@@ -1725,7 +1730,7 @@ fn balise_canonique(texte: &str) -> Option<Inline> {
                 contenu: parse_inline(contenu),
             })))
         }
-        "m" | "meta" => {
+        "m" => {
             let cle = reste.trim();
             crate::langage::schema::cle_meta_valide(cle).then(|| Inline::Meta(cle.to_string()))
         }
@@ -1733,26 +1738,46 @@ fn balise_canonique(texte: &str) -> Option<Inline> {
     }
 }
 
-fn fin_de_balise_canonique(texte: &str) -> usize {
-    texte.find("}}").map(|fin| fin + 2).unwrap_or(texte.len())
-}
+fn fin_de_balise_canonique(texte: &str) -> Option<usize> {
+    // Une balise peut en contenir une autre : `{{c red|^[{{g mot}}]}}`.
+    // On suit les doubles accolades imbriquées, plutôt que de couper à la
+    // première fermeture rencontrée.
+    let mut profondeur = 0usize;
+    let mut position = 0usize;
 
-/// Une métadonnée du projet : `{{m auteur}}`.
-///
-/// Le `m` doit être suivi d'un blanc : `{{mardi}}` reste une référence
-/// biblique potentielle, jamais une métadonnée. La clé est validée par le
-/// schéma, et les accolades non fermées n'ouvrent rien.
-fn meta(texte: &str) -> Option<(&str, &str)> {
-    let apres = texte.strip_prefix("{{m")?;
-    if !apres.starts_with(char::is_whitespace) {
-        return None;
+    while position + 1 < texte.len() {
+        // Une accolade échappée est du contenu, jamais une fermeture : dans
+        // `{{c red|\}}}}`, le premier `}` appartient au littéral.
+        if texte[position..].starts_with('\\') {
+            position += 1;
+            if let Some(caractere) = texte[position..].chars().next() {
+                position += caractere.len_utf8();
+            }
+            continue;
+        }
+
+        if texte[position..].starts_with("{{") {
+            profondeur += 1;
+            position += 2;
+            continue;
+        }
+
+        if texte[position..].starts_with("}}") {
+            if profondeur == 0 {
+                return Some(position + 2);
+            }
+            profondeur -= 1;
+            position += 2;
+            if profondeur == 0 {
+                return Some(position);
+            }
+            continue;
+        }
+
+        position += texte[position..].chars().next().map_or(1, char::len_utf8);
     }
-    let fin = apres.find("}}")?;
-    let cle = apres[..fin].trim();
-    if !crate::langage::schema::cle_meta_valide(cle) {
-        return None;
-    }
-    Some((cle, &apres[fin + 2..]))
+
+    None
 }
 
 /// Une référence biblique entre doubles accolades : `{{Jean 3:16}}`, et un
@@ -2053,18 +2078,6 @@ fn lien(texte: &str) -> Option<(String, String, &str)> {
     Some((texte_lien.to_string(), cible, reste))
 }
 
-/// Une date : `{date:...}` — la spécification jusqu'à la `}` qui ferme.
-fn date(texte: &str) -> Option<(&str, &str)> {
-    let reste = texte.strip_prefix("{date:")?;
-    let (spec, reste) = jusqu_a_l_accolade_fermante(reste)?;
-    Some((spec, reste))
-}
-
-/// La ligne `{bibliographie}` — et rien d'autre.
-fn bibliographie_ligne(ligne: &str) -> bool {
-    ligne.trim() == "{bibliographie}"
-}
-
 /// Un bloc dans la forme canonique unifiée, et la ligne suivante.
 fn lire_bloc_canonique(lignes: &[&str], index: usize) -> Option<(Bloc, usize)> {
     let ligne = lignes.get(index)?.trim();
@@ -2077,7 +2090,7 @@ fn lire_bloc_canonique(lignes: &[&str], index: usize) -> Option<(Bloc, usize)> {
         return Some((graphique, suivant));
     }
 
-    if let Some((chart, suivant)) = chart_canonique(lignes, index) {
+    if let Some((chart, suivant)) = lire_chart(lignes, index) {
         return Some((Bloc::Canonique(Box::new(Bloc::Chart(chart))), suivant));
     }
 
@@ -2094,12 +2107,12 @@ fn lire_bloc_canonique(lignes: &[&str], index: usize) -> Option<(Bloc, usize)> {
     }
 
     let bloc = match ligne {
-        "{{s}}" | "{{sommaire}}" => Bloc::Sommaire,
-        "{{bib}}" | "{{bibliographie}}" => Bloc::Bibliographie,
-        "{{idx}}" | "{{index-biblique}}" => Bloc::IndexBiblique,
-        "{{ip}}" | "{{index-personnes}}" | "{{index-nom}}" => Bloc::IndexPersonnes,
-        "{{gs}}" | "{{glossaire-section}}" => Bloc::Glossaire { tout: false },
-        "{{gs tout}}" | "{{glossaire-section tout}}" => Bloc::Glossaire { tout: true },
+        "{{s}}" => Bloc::Sommaire,
+        "{{bib}}" => Bloc::Bibliographie,
+        "{{idx}}" => Bloc::IndexBiblique,
+        "{{ip}}" => Bloc::IndexPersonnes,
+        "{{gs}}" => Bloc::Glossaire { tout: false },
+        "{{gs tout}}" => Bloc::Glossaire { tout: true },
         _ => return None,
     };
 
@@ -2113,9 +2126,8 @@ fn lire_bloc_canonique(lignes: &[&str], index: usize) -> Option<(Bloc, usize)> {
 /// longs (`type`, `titre`, `bordure`…).
 fn encadre_canonique(ligne: &str) -> Option<Bloc> {
     let apres = ligne
-        .strip_prefix("{{e ")
-        .or_else(|| ligne.strip_prefix("{{encadre "))
-        .or_else(|| ligne.strip_prefix("{{encadré "))?;
+        // Seule la forme `{{e …}}` est la balise canonique de l'encadré.
+        .strip_prefix("{{e ")?;
     let interieur = apres.strip_suffix("}}")?;
     let (config, corps) = interieur.split_once('|').unwrap_or((interieur, ""));
 
@@ -2153,10 +2165,8 @@ fn encadre_canonique(ligne: &str) -> Option<Bloc> {
 fn graphique_canonique(lignes: &[&str], index: usize) -> Option<(Bloc, usize)> {
     let ligne = lignes.get(index)?.trim();
     let corps = ligne
-        .strip_prefix("{{gr")
-        .or_else(|| ligne.strip_prefix("{{graphique"))?
-        .trim()
-        .strip_suffix("}}")?
+        .strip_prefix("{{gr ")
+        .and_then(|corps| corps.strip_suffix("}}"))?
         .trim();
 
     let mut type_ = String::from("barre");
@@ -2198,133 +2208,6 @@ fn graphique_canonique(lignes: &[&str], index: usize) -> Option<(Bloc, usize)> {
     ))
 }
 
-/// Un graphique primaviz court : `{{ch …}}` puis son CSV.
-fn chart_canonique(
-    lignes: &[&str],
-    index: usize,
-) -> Option<(crate::langage::schema::Chart, usize)> {
-    let ligne = lignes.get(index)?.trim();
-    let corps = ligne
-        .strip_prefix("{{ch ")
-        .or_else(|| ligne.strip_prefix("{{chart "))?
-        .trim()
-        .strip_suffix("}}")?;
-
-    // Le lecteur historique connaît toutes les options ; on lui présente la
-    // même ligne avec l'enveloppe `{chart …}`.
-    let mut copie: Vec<String> = lignes.iter().map(|ligne| (*ligne).to_string()).collect();
-    copie[index] = format!("{{chart {corps}}}");
-    let refs: Vec<&str> = copie.iter().map(String::as_str).collect();
-    lire_chart(&refs, index)
-}
-
-/// La ligne `[[TOC]]` — et rien d'autre.
-fn sommaire_ligne(ligne: &str) -> bool {
-    ligne.trim() == "[[TOC]]"
-}
-
-/// La ligne `{glossaire}` ou `{glossaire: tout}` — et rien d'autre.
-fn glossaire_ligne(ligne: &str) -> Option<bool> {
-    match ligne.trim() {
-        "{glossaire}" => Some(false),
-        "{glossaire: tout}" => Some(true),
-        _ => None,
-    }
-}
-
-/// Un terme du glossaire : `{glo:clé}` avec ses mots-clés facultatifs
-/// `majuscule` et `pluriel`.
-///
-/// La clé est un identifiant ([`crate::project::glossaire::EntreeGlossaire::cle_valide`]) :
-/// ce qui ne l'est pas n'est pas un terme — la couleur s'en occupera,
-/// comme avant.
-fn glo(texte: &str) -> Option<(String, bool, bool, &str)> {
-    let reste = texte.strip_prefix("{glo:")?;
-    let (spec, reste) = jusqu_a_l_accolade_fermante(reste)?;
-
-    let mut mots = spec.split_whitespace();
-    let cle = mots.next()?;
-    if !crate::project::glossaire::EntreeGlossaire::cle_valide(cle) {
-        return None;
-    }
-
-    let mut majuscule = false;
-    let mut pluriel = false;
-    for mot in mots {
-        match mot {
-            "majuscule" => majuscule = true,
-            "pluriel" => pluriel = true,
-            _ => return None,
-        }
-    }
-
-    Some((cle.to_string(), majuscule, pluriel, reste))
-}
-
-/// Une couleur : `{couleur:texte}`.
-///
-/// Le nom va jusqu'au premier deux-points — il n'en contient pas —, et le
-/// contenu jusqu'à l'accolade fermante, à l'épreuve de l'imbrication : une
-/// couleur peut en contenir une autre.
-fn couleur(texte: &str) -> Option<(&str, &str, &str)> {
-    let apres_ouvert = texte.strip_prefix('{')?;
-
-    let deux_points = apres_ouvert.find(':')?;
-    let couleur = &apres_ouvert[..deux_points];
-
-    let apres_deux_points = &apres_ouvert[deux_points + 1..];
-    let (contenu, reste) = jusqu_a_l_accolade_fermante(apres_deux_points)?;
-
-    Some((couleur, contenu, reste))
-}
-
-/// Le contenu d'une `{` ouverte, jusqu'à la `}` qui la ferme.
-///
-/// Les accolades se comptent par paire et les échappements par unité :
-/// `{red:{blue:x}}` tient entier.
-fn jusqu_a_l_accolade_fermante(texte: &str) -> Option<(&str, &str)> {
-    let mut profondeur = 1;
-    let mut curseur = 0;
-
-    while curseur < texte.len() {
-        let caractere = texte[curseur..].chars().next()?;
-
-        if caractere == '\\' {
-            if let Some(litteral) = texte[curseur + 1..].chars().next() {
-                curseur += 1 + litteral.len_utf8();
-                continue;
-            }
-
-            curseur += 1;
-            continue;
-        }
-
-        // Un code est opaque : ce qui s'y trouve ne compte pas.
-        if caractere == '`'
-            && let Some(fin) = fin_du_code(texte, curseur)
-        {
-            curseur = fin;
-            continue;
-        }
-
-        match caractere {
-            '{' => profondeur += 1,
-            '}' => {
-                profondeur -= 1;
-
-                if profondeur == 0 {
-                    return Some((&texte[..curseur], &texte[curseur + 1..]));
-                }
-            }
-            _ => {}
-        }
-
-        curseur += caractere.len_utf8();
-    }
-
-    None
-}
-
 #[cfg(test)]
 mod tests {
 
@@ -2344,8 +2227,8 @@ mod tests {
         );
         // Chaîne vide et blancs seuls.
         assert_eq!(parse("").blocs.len(), 0, "la chaîne vide est vide");
-        // Une ligne de blancs n'est pas un paragraphe (mais trois lignes
-        // vides consécutives font un saut de page — le design, EDITOR-04).
+        // Une ligne de blancs n'est pas un paragraphe (mais trois sauts de
+        // ligne — deux lignes vides — font un saut de page).
         let blancs = parse("   ");
         assert_eq!(
             blancs.blocs.len(),
@@ -2448,11 +2331,11 @@ mod tests {
         assert_eq!(parse(""), Document::vide());
     }
 
-    /// Les lignes vides séparent les blocs, mais ne créent pas de blocs vides
-    /// et ne bloquent pas le parseur.
+    /// Une ligne vide sépare deux paragraphes sans créer de paragraphe vide ;
+    /// deux lignes vides sont une frontière de page.
     #[test]
     fn les_lignes_vides_separent_les_blocs_sans_boucle_infinie() {
-        let document = parse("\n# Titre\n\nTexte\n\n\n- puce\n\n");
+        let document = parse("\n# Titre\n\nTexte\n\n- puce\n\n");
 
         assert_eq!(
             document.blocs,
@@ -2503,16 +2386,53 @@ mod tests {
         );
     }
 
-    /// Un paragraphe se lit, et les lignes se joignent par une espace.
+    /// Une ligne est un paragraphe : la suivante en ouvre un autre.
     #[test]
-    fn un_paragraphe_se_lit() {
+    fn une_ligne_est_un_paragraphe() {
         let doc = parse("Première ligne\nseconde ligne\n");
 
         assert_eq!(
             doc.blocs,
-            vec![Bloc::Paragraphe(vec![Inline::Texte(
-                "Première ligne seconde ligne".to_string()
-            )])]
+            vec![
+                Bloc::Paragraphe(vec![Inline::Texte("Première ligne".to_string())]),
+                Bloc::Paragraphe(vec![Inline::Texte("seconde ligne".to_string())]),
+            ]
+        );
+    }
+
+    /// Une ligne vide entre deux paragraphes devient un espace volontaire ;
+    /// trois sauts de ligne (deux lignes vides) deviennent un saut de page.
+    #[test]
+    fn les_espaces_et_les_sauts_de_page_ont_leur_forme() {
+        let espace = parse("Un\n\nDeux\n");
+        assert_eq!(
+            espace.blocs,
+            vec![
+                Bloc::Paragraphe(vec![Inline::Texte("Un".to_string())]),
+                Bloc::LigneVide,
+                Bloc::Paragraphe(vec![Inline::Texte("Deux".to_string())]),
+            ]
+        );
+
+        let saut = parse("Un\n\n\nDeux\n");
+        assert_eq!(
+            saut.blocs,
+            vec![
+                Bloc::Paragraphe(vec![Inline::Texte("Un".to_string())]),
+                Bloc::SautDePage,
+                Bloc::Paragraphe(vec![Inline::Texte("Deux".to_string())]),
+            ]
+        );
+
+        let symbole = parse("Un\n===\nDeux\n");
+        assert_eq!(
+            symbole.blocs,
+            vec![
+                Bloc::Paragraphe(vec![Inline::Texte("Un".to_string())]),
+                Bloc::SautDePage,
+                Bloc::Paragraphe(vec![Inline::Texte("Deux".to_string())]),
+            ],
+            "=== est une autre écriture du saut de page"
         );
     }
 
@@ -2603,18 +2523,20 @@ mod tests {
         );
     }
 
-    /// Une ligne échappée n'ouvre pas de bloc : elle reste du paragraphe.
+    /// Une ligne échappée n'ouvre pas de bloc : elle reste du texte.
     #[test]
     fn une_ligne_echappee_reste_du_paragraphe() {
         let doc = parse("Un paragraphe\n\\# pas un titre\n");
 
         assert_eq!(
             doc.blocs,
-            vec![Bloc::Paragraphe(vec![
-                Inline::Texte("Un paragraphe ".to_string()),
-                Inline::Litteral("#".to_string()),
-                Inline::Texte(" pas un titre".to_string()),
-            ])]
+            vec![
+                Bloc::Paragraphe(vec![Inline::Texte("Un paragraphe".to_string())]),
+                Bloc::Paragraphe(vec![
+                    Inline::Litteral("#".to_string()),
+                    Inline::Texte(" pas un titre".to_string()),
+                ]),
+            ]
         );
     }
 
@@ -2829,16 +2751,16 @@ mod tests {
     /// Une couleur se lit avec sa valeur et son contenu.
     #[test]
     fn une_couleur_se_lit() {
-        let doc = parse("Du {rouge:texte coloré}.\n");
+        let doc = parse("Du {{c rouge|texte coloré}}.\n");
 
         assert_eq!(
             doc.blocs,
             vec![Bloc::Paragraphe(vec![
                 Inline::Texte("Du ".to_string()),
-                Inline::Couleur {
+                Inline::Canonique(Box::new(Inline::Couleur {
                     couleur: "rouge".to_string(),
                     contenu: vec![Inline::Texte("texte coloré".to_string())],
-                },
+                })),
                 Inline::Texte(".".to_string()),
             ])]
         );
@@ -3009,21 +2931,21 @@ mod tests {
 mod tests_de_la_section_bibliographie {
     use super::super::schema::{Bloc, Inline};
 
-    /// La ligne `{bibliographie}` est une section — et rien d'autre.
+    /// La ligne `{{bib}}` est une section — et rien d'autre.
     #[test]
     fn la_ligne_bibliographie_est_un_bloc() {
-        let doc = super::parse("Du texte.\n\n{bibliographie}\n");
+        let doc = super::parse("Du texte.\n\n{{bib}}\n");
 
         assert_eq!(
             doc.blocs,
             vec![
                 Bloc::Paragraphe(vec![Inline::Texte("Du texte.".to_string())]),
-                Bloc::Bibliographie,
+                Bloc::Canonique(Box::new(Bloc::Bibliographie)),
             ]
         );
 
         // Une ligne habillée de plus n'en est pas une.
-        let doc = super::parse("{bibliographie} de trop\n");
+        let doc = super::parse("{{bib}} de trop\n");
         assert!(
             !doc.blocs
                 .iter()
@@ -3034,17 +2956,79 @@ mod tests_de_la_section_bibliographie {
 }
 
 #[cfg(test)]
+mod tests_du_groupe_place {
+    use super::super::schema::Bloc;
+
+    /// Un groupe placé peut contenir plusieurs blocs, et non une seule
+    /// ligne : c'est le remplacement de l'ancienne propriété `position`.
+    #[test]
+    fn un_groupe_place_contient_plusieurs_blocs() {
+        let source = "{{garde}}\n{{place haut}}\n# Titre\n\nUn paragraphe.\n\n- une puce\n{{/place}}\n{{/garde}}\n\n# Introduction\n";
+        let document = super::parse(source);
+
+        let Bloc::Garde(garde) = &document.blocs[0] else {
+            panic!("une garde attendue : {document:?}");
+        };
+        let Bloc::Place {
+            proprietes,
+            contenu,
+        } = &garde[0]
+        else {
+            panic!("un groupe placé attendu : {garde:?}");
+        };
+        assert_eq!(proprietes.obtenir("position"), Some("haut"));
+        assert!(
+            matches!(
+                contenu.as_slice(),
+                [Bloc::Titre { .. }, Bloc::Paragraphe(_), Bloc::ListePuce(_)]
+            ),
+            "le groupe doit contenir trois blocs : {contenu:?}"
+        );
+
+        let relu = crate::langage::serialiser::serialiser(&document);
+        assert!(relu.contains("{{place haut}}"), "{relu}");
+        assert_eq!(super::parse(&relu), document, "le groupe placé se relit");
+    }
+
+    /// Les décalages et la largeur sont conservés par la lecture et
+    /// l'écriture du groupe.
+    #[test]
+    fn un_groupe_place_garde_ses_coordonnees() {
+        let source = "{{place x=2cm y=3cm largeur=8cm}}\nTexte.\n{{/place}}\n";
+        let document = super::parse(source);
+        let Bloc::Place {
+            proprietes,
+            contenu,
+        } = &document.blocs[0]
+        else {
+            panic!("un groupe placé attendu : {document:?}");
+        };
+        assert_eq!(proprietes.obtenir("x"), Some("2cm"));
+        assert_eq!(proprietes.obtenir("y"), Some("3cm"));
+        assert_eq!(proprietes.obtenir("largeur"), Some("8cm"));
+        assert_eq!(contenu.len(), 1);
+        assert_eq!(
+            super::parse(&crate::langage::serialiser::serialiser(&document)),
+            document
+        );
+    }
+}
+
+#[cfg(test)]
 mod tests_du_graphique_primaviz {
     use super::super::schema::Bloc;
 
-    /// La balise `{chart}` porte ses paramètres et son CSV ; le sérialiseur
+    /// La balise `{{ch}` porte ses paramètres et son CSV ; le sérialiseur
     /// la relit sans perdre une ligne.
     #[test]
     fn la_balise_chart_se_lit_et_se_relit() {
-        let source = "{chart type=pie titre=\"Répartition annuelle\" largeur=12cm hauteur=7cm placement=gauche legende=oui valeurs=non}\nregion,ventes\nNord,30\nSud,70\n";
+        let source = "{{ch type=pie titre=\"Répartition annuelle\" largeur=12cm hauteur=7cm placement=gauche legende=oui valeurs=non}\nregion,ventes\nNord,30\nSud,70\n";
         let document = super::parse(source);
-        let Bloc::Chart(chart) = document.blocs.first().expect("un graphique") else {
-            panic!("la balise doit devenir un graphique : {document:?}");
+        let Some(Bloc::Canonique(inner)) = document.blocs.first() else {
+            panic!("la balise doit devenir un graphique canonique : {document:?}");
+        };
+        let Bloc::Chart(chart) = inner.as_ref() else {
+            panic!("un graphique attendu : {inner:?}");
         };
         assert_eq!(chart.type_, "pie");
         assert_eq!(chart.titre, "Répartition annuelle");
@@ -3067,10 +3051,13 @@ mod tests_du_graphique_primaviz {
     #[test]
     fn la_balise_compacte_se_lit() {
         let document = super::parse(
-            "{chart pie \"Répartition annuelle\" 12cm×7cm gauche sans-legende sans-valeurs}\nregion,ventes\nNord,30\nSud,70\n",
+            "{{ch pie \"Répartition annuelle\" 12cm×7cm gauche sans-legende sans-valeurs}}\nregion,ventes\nNord,30\nSud,70\n",
         );
-        let Bloc::Chart(chart) = document.blocs.first().expect("un graphique") else {
-            panic!("la balise compacte doit devenir un graphique : {document:?}");
+        let Some(Bloc::Canonique(inner)) = document.blocs.first() else {
+            panic!("la balise compacte doit devenir un graphique canonique : {document:?}");
+        };
+        let Bloc::Chart(chart) = inner.as_ref() else {
+            panic!("un graphique attendu : {inner:?}");
         };
         assert_eq!(chart.type_, "pie");
         assert_eq!(chart.titre, "Répartition annuelle");
@@ -3086,9 +3073,12 @@ mod tests_du_graphique_primaviz {
     /// avec une clé.
     #[test]
     fn un_titre_avec_egal_nait_pas_une_cle() {
-        let document = super::parse("{chart pie \"A=B\" 10cm×6cm}\nregion,ventes\nNord,30\n");
-        let Bloc::Chart(chart) = document.blocs.first().expect("un graphique") else {
-            panic!("le titre doit rester un titre : {document:?}");
+        let document = super::parse("{{ch pie \"A=B\" 10cm×6cm}}\nregion,ventes\nNord,30\n");
+        let Some(Bloc::Canonique(inner)) = document.blocs.first() else {
+            panic!("le titre doit rester un titre canonique : {document:?}");
+        };
+        let Bloc::Chart(chart) = inner.as_ref() else {
+            panic!("un graphique attendu : {inner:?}");
         };
         assert_eq!(chart.titre, "A=B");
         assert_eq!(chart.largeur, "10cm");
@@ -3099,7 +3089,7 @@ mod tests_du_graphique_primaviz {
     /// telle quelle, et l'auteur voit son erreur à la compilation.
     #[test]
     fn une_balise_chart_sans_donnees_reste_du_texte() {
-        let document = super::parse("{chart type=bar}\n\nUn paragraphe.\n");
+        let document = super::parse("{{ch type=bar}\n\nUn paragraphe.\n");
         assert!(
             !document
                 .blocs
@@ -3114,16 +3104,16 @@ mod tests_du_graphique_primaviz {
 mod tests_du_sommaire {
     use super::super::schema::{Bloc, Inline};
 
-    /// La table des matières : `[[TOC]]` est une section (bug-report-10).
+    /// La table des matières : `{{s}}` est une section (bug-report-10).
     #[test]
     fn la_ligne_toc_est_un_bloc() {
-        let doc = super::parse("Du texte.\n\n[[TOC]]\n");
+        let doc = super::parse("Du texte.\n\n{{s}}\n");
 
         assert_eq!(
             doc.blocs,
             vec![
                 Bloc::Paragraphe(vec![Inline::Texte("Du texte.".to_string())]),
-                Bloc::Sommaire,
+                Bloc::Canonique(Box::new(Bloc::Sommaire)),
             ]
         );
     }
@@ -3132,13 +3122,13 @@ mod tests_du_sommaire {
     /// précède : sans cela, la balise serait avalée et disparaîtrait.
     #[test]
     fn la_ligne_index_est_un_bloc_meme_sans_ligne_vide() {
-        let doc = super::parse("Du texte.\n{{index}}\n");
+        let doc = super::parse("Du texte.\n{{idx}}\n");
 
         assert_eq!(
             doc.blocs,
             vec![
                 Bloc::Paragraphe(vec![Inline::Texte("Du texte.".to_string())]),
-                Bloc::IndexBiblique,
+                Bloc::Canonique(Box::new(Bloc::IndexBiblique)),
             ],
             "l index reste un bloc : {doc:?}"
         );
@@ -3148,7 +3138,7 @@ mod tests_du_sommaire {
     /// habille bien la citation qui le suit.
     #[test]
     fn un_callout_se_lit_et_se_relit() {
-        let source = "{callout note \"À retenir\"}\n> Une citation importante.\n";
+        let source = "{{callout note \"À retenir\"}}\n> Une citation importante.\n";
         let doc = super::parse(source);
 
         let Bloc::Décor { proprietes, bloc } = &doc.blocs[0] else {
@@ -3167,7 +3157,7 @@ mod tests_du_sommaire {
     /// choisit le repli, la source ne se perd pas.
     #[test]
     fn un_callout_sans_titre_garde_sa_source() {
-        let doc = super::parse("{callout}\n> Une citation.\n");
+        let doc = super::parse("{{callout}}\n> Une citation.\n");
 
         let Bloc::Décor { proprietes, .. } = &doc.blocs[0] else {
             panic!("un décor attendu : {doc:?}");
@@ -3175,7 +3165,7 @@ mod tests_du_sommaire {
         assert_eq!(proprietes.noms, vec!["callout"]);
         assert_eq!(
             crate::langage::serialiser(&doc),
-            "{callout}\n> Une citation.\n",
+            "{{callout}}\n> Une citation.\n",
             "la forme vide n'est pas complétée"
         );
         assert_eq!(super::parse(&crate::langage::serialiser(&doc)), doc);
@@ -3185,7 +3175,7 @@ mod tests_du_sommaire {
     /// ils se relisent, se réécrivent, et ne se confondent pas avec le titre.
     #[test]
     fn un_callout_personnalise_garde_ses_proprietes() {
-        let source = "{callout attention \"Vigilance\" bordure=#112233 epaisseur=2pt largeur=80% rupture=false}\n> Une citation.\n";
+        let source = "{{callout attention \"Vigilance\" bordure=#112233 epaisseur=2pt largeur=80% rupture=false}}\n> Une citation.\n";
         let doc = super::parse(source);
 
         let Bloc::Décor { proprietes, .. } = &doc.blocs[0] else {
@@ -3201,6 +3191,73 @@ mod tests_du_sommaire {
             "les propriétés de style survivent au round-trip"
         );
         assert!(crate::langage::serialiser(&doc).contains("bordure=#112233"));
+    }
+}
+
+#[cfg(test)]
+mod tests_du_nettoyage {
+    use super::super::schema::Bloc;
+
+    /// Les anciennes graphies ne sont plus des balises : elles restent du
+    /// texte, sans être avalées ni converties en bloc.
+    #[test]
+    fn les_formes_anciennes_restent_du_texte() {
+        for source in [
+            "{bibliographie}",
+            "{glossaire}",
+            "{glossaire: tout}",
+            "{glo:sdo}",
+            "{date:2026.11.03}",
+            "{rouge:mot}",
+            "{callout note}",
+            "{encadré}",
+            "{position=haut}",
+            "{chart bar}",
+            "{graphique barre}",
+            "[[TOC]]",
+            "{{index}}",
+            "{{index-personnes}}",
+            "{{sommaire}}",
+            "{{bibliographie}}",
+            "{{glossaire-section}}",
+            "{{index-biblique}}",
+            "{{personne augustin}}",
+        ] {
+            let document = super::parse(source);
+            assert!(
+                !document.blocs.iter().any(|bloc| matches!(
+                    bloc,
+                    Bloc::Sommaire
+                        | Bloc::Bibliographie
+                        | Bloc::IndexBiblique
+                        | Bloc::IndexPersonnes
+                        | Bloc::Glossaire { .. }
+                        | Bloc::Graphique { .. }
+                        | Bloc::Chart(_)
+                        | Bloc::Place { .. }
+                        | Bloc::Décor { .. }
+                )),
+                "« {source} » ne doit plus être une balise : {document:?}"
+            );
+            let interieur = source.trim_matches(|c| matches!(c, '{' | '}' | '[' | ']'));
+            assert!(
+                document.texte_nu().contains(interieur),
+                "« {source} » ne doit pas disparaître : {document:?}"
+            );
+        }
+    }
+
+    /// Une balise canonique incomplète reste aussi du texte, jamais une
+    /// balise vide ou un bloc avalé.
+    #[test]
+    fn une_balise_canonique_incomplete_reste_du_texte() {
+        for source in ["{{t \"Taux\"}}", "{{ch bar}}", "{{e note}}", "{{b}}"] {
+            let document = super::parse(source);
+            assert!(
+                !document.blocs.is_empty(),
+                "« {source} » doit rester visible : {document:?}"
+            );
+        }
     }
 }
 
@@ -3363,7 +3420,7 @@ mod tests_des_metadonnees {
     /// La forme canonique de la Bible garde le groupe et sa forme.
     #[test]
     fn une_bible_canonique_se_relit() {
-        let doc = parse("Voir {{bible Jean 3:16}}.");
+        let doc = parse("Voir {{b Jean 3:16}}.");
         let Bloc::Paragraphe(elements) = &doc.blocs[0] else {
             panic!("un paragraphe attendu : {doc:?}");
         };
@@ -3387,7 +3444,7 @@ mod tests_des_metadonnees {
     /// Les blocs de fin ont aussi une forme unifiée, et la gardent.
     #[test]
     fn les_blocs_canoniques_se_lisent_et_se_relisent() {
-        let source = "{{sommaire}}\n\n{{bibliographie}}\n\n{{index-biblique}}\n\n{{glossaire-section tout}}\n";
+        let source = "{{s}}\n\n{{bib}}\n\n{{idx}}\n\n{{gs tout}}\n";
         let doc = parse(source);
         assert_eq!(doc.blocs.len(), 4, "quatre blocs : {doc:?}");
         assert!(

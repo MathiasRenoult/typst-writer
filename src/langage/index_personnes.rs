@@ -389,7 +389,9 @@ pub fn reperes_typst(cle: &str, dans_note: bool) -> String {
     } else {
         "tw-personne"
     };
-    format!("#metadata(\"{}\") <{label}>", echapper_chaine_typst(cle))
+    // Le label colle au metadata : un blanc devant `<label>` serait rendu
+    // comme une espace après la mention.
+    format!("#metadata(\"{}\")<{label}>", echapper_chaine_typst(cle))
 }
 
 /// Échappe une chaîne pour un littéral Typst entre guillemets.
@@ -441,6 +443,20 @@ mod tests {
         personnes
     }
 
+    /// Les repères sont des labels Typst collés au métadata : un blanc devant
+    /// un label est rendu comme une espace après la mention.
+    #[test]
+    fn les_reperes_ne_posent_pas_d_espace_apres_la_mention() {
+        assert_eq!(
+            reperes_typst("augustin", false),
+            "#metadata(\"augustin\")<tw-personne>"
+        );
+        assert_eq!(
+            reperes_typst("augustin", true),
+            "#metadata(\"augustin\")<tw-personne-note>"
+        );
+    }
+
     #[test]
     fn les_mentions_explicites_sont_comptees_et_triees() {
         let document = crate::langage::parse::parse(
@@ -458,7 +474,7 @@ mod tests {
 
     #[test]
     fn les_pages_se_demandent_a_typst() {
-        let document = crate::langage::parse::parse("{{p augustin}}\n\n{{index-personnes}}\n");
+        let document = crate::langage::parse::parse("{{p augustin}}\n\n{{ip}}\n");
         let index = IndexPersonnes::construire(&document, &registre(), &Configuration::default());
         let typst = index.rendre_typst();
 

@@ -122,7 +122,12 @@ pub fn regles_ecrites_a_la_main(projet: &Path) -> usize {
     std::fs::read_to_string(projet.join("main.typ"))
         .unwrap_or_default()
         .lines()
-        .filter(|ligne| ligne.trim_start().starts_with("#set "))
+        .filter(|ligne| {
+            let texte = ligne.trim();
+            ligne.trim_start().starts_with("#set ")
+                && texte != "#set page(margin: 2cm)"
+                && texte != "#set text(font: \"New Computer Modern\", size: 11pt)"
+        })
         .count()
 }
 

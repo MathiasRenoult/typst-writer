@@ -362,6 +362,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
 
             let mut appliquees = 0;
             let mut erreurs = Vec::new();
+            let mut relancer_le_rendu = false;
             for dir in &lot.cibles {
                 let temporaire = if state.projet_verrouille(dir) {
                     None
@@ -384,7 +385,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                         if *dir == state.project.dir {
                             state.reglages = reglages.clone();
                             state.norme_document = lot.norme.clone();
-                            state.render.pending = true;
+                            relancer_le_rendu = true;
                         }
                     }
                     Err(probleme) => erreurs.push(format!(
@@ -406,7 +407,12 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                     erreurs.join(" ; ")
                 )));
             }
-            Task::none()
+
+            if relancer_le_rendu {
+                crate::app::relancer_compilation(state)
+            } else {
+                Task::none()
+            }
         }
 
         Message::SelectionExporter(format) => {

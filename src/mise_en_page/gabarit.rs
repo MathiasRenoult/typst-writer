@@ -23,6 +23,10 @@ pub const FICHIER: &str = "mise-en-page.typ";
 /// La fonction gabarit qu'il définit.
 pub const FONCTION: &str = "mise-en-page";
 
+/// La marge propre des pages liminaires (page de titre et pages de garde).
+/// Elle ne suit pas les marges du corps : une couverture se compose à part.
+pub const MARGE_PAGE_DE_GARDE: &str = "2cm";
+
 /// Les deux lignes d'accroche, à placer en tête de `main.typ`.
 pub fn accroche() -> String {
     format!("#import \"{FICHIER}\": {FONCTION}\n#show: {FONCTION}\n")
@@ -65,7 +69,7 @@ pub fn generer(mise_en_page: &MiseEnPage) -> String {
   let tw_auteur = sys.inputs.at(\"auteur\", default: \"\")\n\
   let tw_date = sys.inputs.at(\"date\", default: \"\")\n\
   if tw_titre != \"\" or tw_matiere != \"\" or tw_auteur != \"\" or tw_date != \"\" {\n\
-    page(numbering: none, header: none, footer: none)[\n\
+    page(margin: 2cm, numbering: none, header: none, footer: none)[\n\
       #v(1fr)\n\
       #text(size: 1.5em, weight: \"bold\")[#tw_titre]\n\
       #v(0.5cm)\n\
@@ -120,6 +124,18 @@ fn page(mise_en_page: &MiseEnPage) -> String {
 
     if !marges.is_empty() {
         lignes.push(format!("    margin: ({}),", marges.join(", ")));
+    }
+
+    // La distance du texte de l'en-tête et du pied de page dans la marge.
+    // `header-ascent` et `footer-descent` sont exactement cela : la part
+    // de la marge où le texte se rapproche (ou s'éloigne) du bord.
+    for (champ, valeur) in [
+        ("header-ascent", &mise_en_page.entete_pied.espace_entete),
+        ("footer-descent", &mise_en_page.entete_pied.espace_pied),
+    ] {
+        if super::modele::longueur_valide(valeur) {
+            lignes.push(format!("    {champ}: {valeur},"));
+        }
     }
 
     if super::modele::couleur_valide(&mise_en_page.couleurs.fond) {
@@ -239,10 +255,33 @@ fn paragraphes(mise_en_page: &MiseEnPage) -> String {
         }
     ));
 
+    // Les deux réglages nouveaux remplacent l'espacement historique : dès
+    // qu'un côté est nommé, l'écart entre deux paragraphes est porté par le
+    // bloc du paragraphe, pas par `par.spacing` — sinon les deux s'ajoutent.
+    let avant = (!mise_en_page.texte.espacement_avant.trim().is_empty())
+        .then_some(mise_en_page.texte.espacement_avant.as_str())
+        .filter(|valeur| super::modele::longueur_valide(valeur))
+        .or(Some(mise_en_page.texte.espacement.as_str())
+            .filter(|valeur| super::modele::longueur_valide(valeur)));
+    let apres = (!mise_en_page.texte.espacement_apres.trim().is_empty())
+        .then_some(mise_en_page.texte.espacement_apres.as_str())
+        .filter(|valeur| super::modele::longueur_valide(valeur))
+        .or(Some(mise_en_page.texte.espacement.as_str())
+            .filter(|valeur| super::modele::longueur_valide(valeur)));
+    let espacement_par_bloc = !mise_en_page.texte.espacement_avant.trim().is_empty()
+        || !mise_en_page.texte.espacement_apres.trim().is_empty();
+
     for (champ, valeur) in [
-        ("leading", &mise_en_page.texte.interligne),
-        ("spacing", &mise_en_page.texte.espacement),
-        ("first-line-indent", &mise_en_page.texte.retrait),
+        ("leading", mise_en_page.texte.interligne.as_str()),
+        (
+            "spacing",
+            if espacement_par_bloc {
+                "0pt"
+            } else {
+                mise_en_page.texte.espacement.as_str()
+            },
+        ),
+        ("first-line-indent", mise_en_page.texte.retrait.as_str()),
     ] {
         if super::modele::longueur_valide(valeur) {
             lignes.push(format!("    {champ}: {valeur},"));
@@ -250,6 +289,54 @@ fn paragraphes(mise_en_page: &MiseEnPage) -> String {
     }
 
     lignes.push("  )\n".to_string());
+
+    // L'interligne des listes est un réglage propre : le texte courant garde
+    // son interligne, les puces et les numéros prennent le leur. `list` et
+    // `enum` sont deux éléments distincts dans Typst.
+    if super::modele::longueur_valide(&mise_en_page.texte.interligne_listes) {
+        let interligne = mise_en_page.texte.interligne_listes.as_str();
+        lignes.push(format!("  show list: set par(leading: {interligne})\n"));
+        lignes.push(format!("  show enum: set par(leading: {interligne})\n"));
+    }
+
+    // Une liste est un bloc : sans cette règle, Typst ne met aucun écart
+    // au-dessus ni au-dessous, et deux paragraphes se retrouvent collés à
+    // une liste numérotée. Par défaut, on reprend l'espace des paragraphes ;
+    // les deux champs propres aux listes permettent de l'ajuster sans
+    // toucher aux paragraphes.
+    let listes_avant = (!mise_en_page.texte.espacement_listes_avant.trim().is_empty())
+        .then_some(mise_en_page.texte.espacement_listes_avant.as_str())
+        .filter(|valeur| super::modele::longueur_valide(valeur))
+        .or(avant);
+    let listes_apres = (!mise_en_page.texte.espacement_listes_apres.trim().is_empty())
+        .then_some(mise_en_page.texte.espacement_listes_apres.as_str())
+        .filter(|valeur| super::modele::longueur_valide(valeur))
+        .or(apres);
+
+    if listes_avant.is_some() || listes_apres.is_some() {
+        let mut regles = Vec::new();
+        if let Some(valeur) = listes_avant {
+            regles.push(format!("above: {valeur}"));
+        }
+        if let Some(valeur) = listes_apres {
+            regles.push(format!("below: {valeur}"));
+        }
+        let regles = regles.join(", ");
+        lignes.push(format!("  show list: set block({regles})\n"));
+        lignes.push(format!("  show enum: set block({regles})\n"));
+    }
+
+    if espacement_par_bloc {
+        let avant = avant.unwrap_or("0pt");
+        let apres = apres.unwrap_or("0pt");
+        // Un paragraphe n'est plus un bloc dans Typst : `set block` sur
+        // `par` n'a aucun effet. On l'enveloppe donc explicitement, et le
+        // couple avant/après porte réellement l'écart demandé.
+        lignes.push(format!(
+            "  show par: it => block(above: {avant}, below: {apres}, it)\n"
+        ));
+    }
+
     lignes.join("\n")
 }
 
@@ -287,6 +374,34 @@ fn citations(mise_en_page: &MiseEnPage) -> String {
         out.push_str(&format!(
             "  show quote.where(block: true): set pad(left: {})\n",
             citations.decalage
+        ));
+    }
+
+    if super::modele::longueur_valide(&citations.interligne) {
+        out.push_str(&format!(
+            "  show quote.where(block: true): set par(leading: {})\n",
+            citations.interligne
+        ));
+    }
+
+    let avant = (!citations.espacement_avant.trim().is_empty())
+        .then_some(citations.espacement_avant.as_str())
+        .filter(|valeur| super::modele::longueur_valide(valeur));
+    let apres = (!citations.espacement_apres.trim().is_empty())
+        .then_some(citations.espacement_apres.as_str())
+        .filter(|valeur| super::modele::longueur_valide(valeur));
+
+    if avant.is_some() || apres.is_some() {
+        let mut regles = Vec::new();
+        if let Some(avant) = avant {
+            regles.push(format!("above: {avant}"));
+        }
+        if let Some(apres) = apres {
+            regles.push(format!("below: {apres}"));
+        }
+        out.push_str(&format!(
+            "  show quote.where(block: true): set block({})\n",
+            regles.join(", ")
         ));
     }
 
@@ -373,12 +488,26 @@ fn titres(mise_en_page: &MiseEnPage) -> String {
         ));
     }
 
-    if super::modele::longueur_valide(&titres.espacement) {
+    // Les deux nouveaux réglages globaux, avec l'ancien `espacement` comme
+    // repli : un côté vide ne fait pas disparaître l'autre.
+    let global_avant_nouveau = (!titres.espacement_avant.trim().is_empty())
+        .then_some(titres.espacement_avant.as_str())
+        .filter(|valeur| super::modele::longueur_valide(valeur));
+    let global_apres_nouveau = (!titres.espacement_apres.trim().is_empty())
+        .then_some(titres.espacement_apres.as_str())
+        .filter(|valeur| super::modele::longueur_valide(valeur));
+    let ancien_global =
+        Some(titres.espacement.as_str()).filter(|valeur| super::modele::longueur_valide(valeur));
+    let global_avant = global_avant_nouveau.or(ancien_global);
+    let global_apres = global_apres_nouveau.or(ancien_global);
+
+    if global_avant.is_some() || global_apres.is_some() {
         // L'espacement d'un titre n'est pas un réglage de `heading` mais de
         // son bloc : c'est le compilateur qui le dit, et il a raison.
         out.push_str(&format!(
             "  show heading: set block(above: {}, below: {})\n",
-            titres.espacement, titres.espacement
+            global_avant.unwrap_or("0pt"),
+            global_apres.unwrap_or("0pt")
         ));
     }
 
@@ -468,7 +597,8 @@ fn titres(mise_en_page: &MiseEnPage) -> String {
             ));
         }
 
-        // L'espacement par niveau gagne sur l'espacement global.
+        // L'espacement par niveau : les deux réglages nouveaux, puis
+        // l'ancien espacement du niveau, puis les réglages globaux.
         let espacement_niveau = match niveau {
             1 => titres.espacement_1.as_deref(),
             2 => titres.espacement_2.as_deref(),
@@ -477,12 +607,44 @@ fn titres(mise_en_page: &MiseEnPage) -> String {
             5 => titres.espacement_5.as_deref(),
             _ => titres.espacement_6.as_deref(),
         };
-        let espacement = espacement_niveau
+        let avant_niveau = match niveau {
+            1 => titres.espacement_avant_1.as_deref(),
+            2 => titres.espacement_avant_2.as_deref(),
+            3 => titres.espacement_avant_3.as_deref(),
+            4 => titres.espacement_avant_4.as_deref(),
+            5 => titres.espacement_avant_5.as_deref(),
+            _ => titres.espacement_avant_6.as_deref(),
+        };
+        let apres_niveau = match niveau {
+            1 => titres.espacement_apres_1.as_deref(),
+            2 => titres.espacement_apres_2.as_deref(),
+            3 => titres.espacement_apres_3.as_deref(),
+            4 => titres.espacement_apres_4.as_deref(),
+            5 => titres.espacement_apres_5.as_deref(),
+            _ => titres.espacement_apres_6.as_deref(),
+        };
+        // L'ancien espacement par niveau ne sert que de repli : les champs
+        // nouveaux, par niveau ou globaux, priment dès qu'ils sont remplis.
+        let ancien_niveau = espacement_niveau.filter(|e| super::modele::longueur_valide(e));
+        // Un réglage **nouveau** explicite gagne sur l'ancien : sinon une
+        // norme qui porte déjà `espacement_1 = "6pt"` (le cas des documents
+        // existants) continuerait d'imposer 6pt à tous les niveaux et le
+        // champ global nouvellement rempli resterait sans effet.
+        let avant = avant_niveau
             .filter(|e| super::modele::longueur_valide(e))
-            .unwrap_or(&titres.espacement);
-        if super::modele::longueur_valide(espacement) {
+            .or(global_avant_nouveau)
+            .or(ancien_niveau)
+            .or(ancien_global);
+        let apres = apres_niveau
+            .filter(|e| super::modele::longueur_valide(e))
+            .or(global_apres_nouveau)
+            .or(ancien_niveau)
+            .or(ancien_global);
+        if avant.is_some() || apres.is_some() {
             out.push_str(&format!(
-                "  show heading.where(level: {niveau}): set block(above: {espacement}, below: {espacement})\n"
+                "  show heading.where(level: {niveau}): set block(above: {}, below: {})\n",
+                avant.unwrap_or("0pt"),
+                apres.unwrap_or("0pt")
             ));
         }
 
@@ -891,6 +1053,62 @@ mod tests {
         out
     }
 
+    /// Les positions verticales du texte réellement composé — pour vérifier
+    /// qu'un espacement de titre déplace bien le corps, pas seulement la
+    /// chaîne Typst générée.
+    fn positions_du_texte(document: &PagedDocument) -> Vec<(String, f64)> {
+        fn marcher(frame: &Frame, offset: typst::layout::Point, out: &mut Vec<(String, f64)>) {
+            for (point, item) in frame.items() {
+                let position = typst::layout::Point::new(offset.x + point.x, offset.y + point.y);
+                match item {
+                    FrameItem::Text(text) => {
+                        out.push((text.text.to_string(), position.y.to_pt()));
+                    }
+                    FrameItem::Group(group) => marcher(&group.frame, position, out),
+                    _ => {}
+                }
+            }
+        }
+
+        let mut out = Vec::new();
+        for page in document.pages() {
+            marcher(&page.frame, typst::layout::Point::zero(), &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn les_espacements_de_titres_deplacent_vraiment_le_corps() {
+        let mut serre = MiseEnPage::default();
+        serre.titres.espacement = String::new();
+        serre.titres.espacement_avant = "0.1em".to_string();
+        serre.titres.espacement_apres = "0.1em".to_string();
+
+        let mut aere = serre.clone();
+        aere.titres.espacement_avant = "4em".to_string();
+        aere.titres.espacement_apres = "4em".to_string();
+
+        let positions = |normes: &MiseEnPage| {
+            let document = documenter(normes, "= Titre\n\nTexte.\n");
+            let positions = positions_du_texte(&document);
+            let y = |mot: &str| {
+                positions
+                    .iter()
+                    .find(|(texte, _)| texte == mot)
+                    .map(|(_, y)| *y)
+                    .unwrap_or_else(|| panic!("« {mot} » introuvable : {positions:?}"))
+            };
+            y("Texte.") - y("Titre")
+        };
+
+        let serre = positions(&serre);
+        let aere = positions(&aere);
+        assert!(
+            aere > serre + 20.0,
+            "l'espacement des titres ne déplace pas le corps : serré {serre:.1} pt, aéré {aere:.1} pt"
+        );
+    }
+
     #[test]
     fn les_polices_de_script_ne_touchent_qu_a_leur_script() {
         let mise_en_page = MiseEnPage {
@@ -923,6 +1141,7 @@ mod tests {
                 couleur: "#336699".to_string(),
                 decalage: "2em".to_string(),
                 italique: true,
+                ..Default::default()
             },
             ..Default::default()
         };
@@ -939,6 +1158,216 @@ mod tests {
             gabarit.contains("show quote.where(block: true): set pad(left: 2em)"),
             "le décalage est appliqué : {gabarit}"
         );
+    }
+
+    #[test]
+    fn les_espacements_avant_et_apres_sont_generes() {
+        let mut mise_en_page = MiseEnPage::default();
+        mise_en_page.texte.espacement_avant = "2em".to_string();
+        mise_en_page.texte.espacement_apres = "1em".to_string();
+        mise_en_page.citations.espacement_avant = "1.5em".to_string();
+        mise_en_page.citations.espacement_apres = "2.5em".to_string();
+        mise_en_page.citations.interligne = "1.1em".to_string();
+        mise_en_page.titres.espacement_avant = "1.8em".to_string();
+        mise_en_page.titres.espacement_apres = "0.9em".to_string();
+        mise_en_page.titres.espacement_avant_1 = Some("2.4em".to_string());
+        mise_en_page.titres.espacement_apres_1 = Some("0.6em".to_string());
+        mise_en_page.entete_pied.espace_entete = "1cm".to_string();
+        mise_en_page.entete_pied.espace_pied = "1.25cm".to_string();
+
+        let gabarit = generer(&mise_en_page);
+
+        assert!(
+            gabarit.contains("show par: it => block(above: 2em, below: 1em, it)"),
+            "les paragraphes ont leur avant et leur après : {gabarit}"
+        );
+        assert!(
+            gabarit.contains("spacing: 0pt,"),
+            "par.spacing ne double pas l'espace des blocs : {gabarit}"
+        );
+        assert!(
+            gabarit.contains("show quote.where(block: true): set par(leading: 1.1em)"),
+            "l'interligne des citations est transmis : {gabarit}"
+        );
+        assert!(
+            gabarit
+                .contains("show quote.where(block: true): set block(above: 1.5em, below: 2.5em)"),
+            "les citations ont leur avant et leur après : {gabarit}"
+        );
+        assert!(
+            gabarit.contains("show heading: set block(above: 1.8em, below: 0.9em)"),
+            "les titres ont leur avant et leur après : {gabarit}"
+        );
+        assert!(
+            gabarit.contains("show heading.where(level: 1): set block(above: 2.4em, below: 0.6em)"),
+            "le niveau 1 garde ses valeurs propres : {gabarit}"
+        );
+        assert!(
+            gabarit.contains("header-ascent: 1cm,"),
+            "l'en-tête a sa distance dans la marge : {gabarit}"
+        );
+        assert!(
+            gabarit.contains("footer-descent: 1.25cm,"),
+            "le pied a sa distance dans la marge : {gabarit}"
+        );
+    }
+
+    /// Les documents existants portent `espacement_1..6` : ces anciennes
+    /// valeurs ne doivent pas empêcher un nouveau réglage global de titres
+    /// de prendre effet.
+    #[test]
+    fn un_espacement_global_nouveau_prime_sur_l_ancien_par_niveau() {
+        let mut mise_en_page = MiseEnPage::default();
+        mise_en_page.titres.espacement_1 = Some("6pt".to_string());
+        mise_en_page.titres.espacement_2 = Some("7pt".to_string());
+        mise_en_page.titres.espacement = "1.2em".to_string();
+        mise_en_page.titres.espacement_avant = "2em".to_string();
+        mise_en_page.titres.espacement_apres = "1em".to_string();
+
+        let gabarit = generer(&mise_en_page);
+
+        assert!(
+            gabarit.contains("show heading.where(level: 1): set block(above: 2em, below: 1em)"),
+            "le global nouveau doit passer devant l'ancien niveau 1 : {gabarit}"
+        );
+        assert!(
+            gabarit.contains("show heading.where(level: 2): set block(above: 2em, below: 1em)"),
+            "le global nouveau doit passer devant l'ancien niveau 2 : {gabarit}"
+        );
+    }
+
+    #[test]
+    fn les_espacements_se_composent_vraiment() {
+        let mut mise_en_page = MiseEnPage::default();
+        mise_en_page.texte.espacement_avant = "1.5em".to_string();
+        mise_en_page.texte.espacement_apres = "2em".to_string();
+        mise_en_page.citations.espacement_avant = "1em".to_string();
+        mise_en_page.citations.espacement_apres = "1.5em".to_string();
+        mise_en_page.citations.interligne = "1.2em".to_string();
+        mise_en_page.titres.espacement_avant = "2em".to_string();
+        mise_en_page.titres.espacement_apres = "1em".to_string();
+        mise_en_page.titres.espacement_avant_1 = Some("2.5em".to_string());
+        mise_en_page.titres.espacement_apres_1 = Some("0.8em".to_string());
+        mise_en_page.entete_pied.espace_entete = "1cm".to_string();
+        mise_en_page.entete_pied.espace_pied = "1cm".to_string();
+
+        let document = documenter(
+            &mise_en_page,
+            "= Un titre\n\nUn paragraphe.\n\nUn autre paragraphe.\n\n#quote(block: true)[Une citation.]\n",
+        );
+
+        assert!(!document.pages().is_empty(), "le document se compose");
+    }
+
+    #[test]
+    fn les_listes_ont_leur_propre_interligne() {
+        let mut mise_en_page = MiseEnPage::default();
+        mise_en_page.texte.interligne_listes = "1.4em".to_string();
+
+        let gabarit = generer(&mise_en_page);
+        assert!(
+            gabarit.contains("show list: set par(leading: 1.4em)"),
+            "l'interligne des puces est transmis : {gabarit}"
+        );
+        assert!(
+            gabarit.contains("show enum: set par(leading: 1.4em)"),
+            "l'interligne des listes numérotées est transmis : {gabarit}"
+        );
+        // Même sans réglage propre aux listes, les listes reprennent
+        // l'espace des paragraphes : elles ne sont plus collées au texte.
+        assert!(
+            gabarit.contains("show list: set block(above: 1.2em, below: 1.2em)"),
+            "l'espace des listes à puces manque : {gabarit}"
+        );
+        assert!(
+            gabarit.contains("show enum: set block(above: 1.2em, below: 1.2em)"),
+            "l'espace des listes numérotées manque : {gabarit}"
+        );
+
+        let document = documenter(
+            &mise_en_page,
+            "- Une puce assez longue pour occuper plusieurs lignes dans la largeur de la page.\n- Une autre puce.\n\n+ Un numéro assez long pour occuper plusieurs lignes dans la largeur de la page.\n+ Un autre numéro.\n",
+        );
+        assert!(!document.pages().is_empty(), "les listes se composent");
+    }
+
+    /// L'espace des listes est réellement composé : une liste numérotée ne
+    /// reste plus collée au paragraphe qui la précède.
+    #[test]
+    fn les_espacements_de_listes_deplacent_vraiment_le_corps() {
+        let serre = MiseEnPage::default();
+
+        let mut aere = serre.clone();
+        aere.texte.espacement_listes_avant = "3em".to_string();
+        aere.texte.espacement_listes_apres = "3em".to_string();
+
+        let ecart = |normes: &MiseEnPage| {
+            let document = documenter(normes, "Avant.\n\n+ Un\n+ Deux\n\nAprès.\n");
+            let positions = positions_du_texte(&document);
+            let y = |mot: &str| {
+                positions
+                    .iter()
+                    .find(|(texte, _)| texte == mot)
+                    .map(|(_, y)| *y)
+                    .unwrap_or_else(|| panic!("« {mot} » introuvable : {positions:?}"))
+            };
+            y("Un") - y("Avant.")
+        };
+
+        let serre = ecart(&serre);
+        let aere = ecart(&aere);
+
+        assert!(
+            aere > serre + 10.0,
+            "l'espace de la liste ne déplace pas le premier item : serré {serre:.1} pt, aéré {aere:.1} pt"
+        );
+    }
+
+    /// Les deux champs propres aux listes prennent le pas sur l'espace des
+    /// paragraphes, sans changer les paragraphes eux-mêmes.
+    #[test]
+    fn les_listes_ont_leur_propre_espace_avant_et_apres() {
+        let mut mise_en_page = MiseEnPage::default();
+        mise_en_page.texte.espacement_listes_avant = "2.5em".to_string();
+        mise_en_page.texte.espacement_listes_apres = "0.5em".to_string();
+
+        let gabarit = generer(&mise_en_page);
+        assert!(
+            gabarit.contains("show list: set block(above: 2.5em, below: 0.5em)"),
+            "l'espace propre aux puces manque : {gabarit}"
+        );
+        assert!(
+            gabarit.contains("show enum: set block(above: 2.5em, below: 0.5em)"),
+            "l'espace propre aux numéros manque : {gabarit}"
+        );
+    }
+
+    #[test]
+    fn les_espacements_se_relisent_dans_les_normes() {
+        let mut normes = MiseEnPage::default();
+        normes.texte.espacement_avant = "2em".to_string();
+        normes.texte.espacement_apres = "1em".to_string();
+        normes.citations.espacement_avant = "1.5em".to_string();
+        normes.citations.espacement_apres = "2.5em".to_string();
+        normes.citations.interligne = "1.1em".to_string();
+        normes.texte.interligne_listes = "1.4em".to_string();
+        normes.titres.espacement_avant_1 = Some("2.4em".to_string());
+        normes.titres.espacement_apres_6 = Some("0.4em".to_string());
+        normes.entete_pied.espace_entete = "1cm".to_string();
+        normes.entete_pied.espace_pied = "1.25cm".to_string();
+
+        let relu = MiseEnPage::lire(&normes.ecrire().expect("norme écrite")).expect("norme relue");
+
+        assert_eq!(relu.texte.espacement_avant, "2em");
+        assert_eq!(relu.texte.espacement_apres, "1em");
+        assert_eq!(relu.citations.espacement_avant, "1.5em");
+        assert_eq!(relu.citations.espacement_apres, "2.5em");
+        assert_eq!(relu.citations.interligne, "1.1em");
+        assert_eq!(relu.texte.interligne_listes, "1.4em");
+        assert_eq!(relu.titres.espacement_avant_1.as_deref(), Some("2.4em"));
+        assert_eq!(relu.titres.espacement_apres_6.as_deref(), Some("0.4em"));
+        assert_eq!(relu.entete_pied.espace_entete, "1cm");
+        assert_eq!(relu.entete_pied.espace_pied, "1.25cm");
     }
 
     #[test]

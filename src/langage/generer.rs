@@ -16,6 +16,12 @@
 use super::schema::{Bloc, Document, Inline, Reference};
 use super::typographie::{Regles, appliquer_dans};
 
+/// La respiration d'une ligne vide volontaire, en Typst.
+///
+/// Une ligne de texte ordinaire vaut environ `1em` : la respiration garde
+/// la même échelle, sans dépendre de la police choisie.
+const RESPIRATION: &str = "1em";
+
 /// Génère le corps Typst d'un document, sans règle de langue.
 #[allow(dead_code)] // Raccourci des tests et de la migration.
 pub fn generer(document: &Document) -> String {
@@ -61,7 +67,7 @@ pub fn generer_avec(
         crate::langage::index_personnes::IndexPersonnes::default()
     };
 
-    // primaviz, pour les balises `{chart}` et les anciens `{graphique}` —
+    // primaviz, pour les balises `{{ch}` et les anciens `{{gr}` —
     // le paquet est vendu avec l'application et installé avant le rendu.
     if document.blocs.iter().any(contient_chart) {
         out.push_str("#import \"@local/primaviz:0.12.1\": *\n\n");
@@ -197,7 +203,7 @@ fn contient_index(bloc: &Bloc) -> bool {
     match bloc {
         Bloc::IndexBiblique => true,
         Bloc::Décor { bloc, .. } | Bloc::Canonique(bloc) => contient_index(bloc),
-        Bloc::Garde(contenu) => contenu.iter().any(contient_index),
+        Bloc::Place { contenu, .. } | Bloc::Garde(contenu) => contenu.iter().any(contient_index),
         _ => false,
     }
 }
@@ -207,7 +213,9 @@ fn contient_index_personnes(bloc: &Bloc) -> bool {
     match bloc {
         Bloc::IndexPersonnes => true,
         Bloc::Décor { bloc, .. } | Bloc::Canonique(bloc) => contient_index_personnes(bloc),
-        Bloc::Garde(contenu) => contenu.iter().any(contient_index_personnes),
+        Bloc::Place { contenu, .. } | Bloc::Garde(contenu) => {
+            contenu.iter().any(contient_index_personnes)
+        }
         _ => false,
     }
 }
@@ -217,7 +225,7 @@ fn contient_chart(bloc: &Bloc) -> bool {
     match bloc {
         Bloc::Chart(_) | Bloc::Graphique { .. } => true,
         Bloc::Décor { bloc, .. } | Bloc::Canonique(bloc) => contient_chart(bloc),
-        Bloc::Garde(contenu) => contenu.iter().any(contient_chart),
+        Bloc::Place { contenu, .. } | Bloc::Garde(contenu) => contenu.iter().any(contient_chart),
         _ => false,
     }
 }
@@ -229,7 +237,7 @@ fn contient_callout(bloc: &Bloc) -> bool {
             crate::langage::callout::est_callout(proprietes) || contient_callout(bloc)
         }
         Bloc::Canonique(bloc) => contient_callout(bloc),
-        Bloc::Garde(contenu) => contenu.iter().any(contient_callout),
+        Bloc::Place { contenu, .. } | Bloc::Garde(contenu) => contenu.iter().any(contient_callout),
         _ => false,
     }
 }
@@ -499,12 +507,70 @@ fn generer_bloc(
         Bloc::Commentaire(_) => {
             // Un commentaire ne se rend pas : il vit dans le .tw seulement.
         }
+        Bloc::LigneVide => {
+            // Une ligne blanche volontaire : la même respiration qu'une
+            // ligne de texte, sans paragraphe vide qui décalerait les
+            // compteurs de titres ou de notes.
+            out.push_str(&format!("#v({RESPIRATION})\n\n"));
+        }
         Bloc::SautDePage => {
             out.push_str("#pagebreak()\n\n");
         }
         Bloc::Garde(_) => {
             // Les pages de garde ne passent pas par le corps : elles sont
             // composées avant le sommaire, par `generer_front_matter`.
+        }
+        Bloc::Place {
+            proprietes,
+            contenu,
+        } => {
+            // Un groupe entier, plusieurs blocs compris. Sans position
+            // valable, il reste dans le flux : une source douteuse ne doit
+            // jamais empêcher la composition du reste.
+            let Some(placement) = placement_de(proprietes) else {
+                for bloc in contenu {
+                    generer_bloc(
+                        bloc,
+                        out,
+                        regles,
+                        decor,
+                        index,
+                        index_personnes,
+                        personnes_vues,
+                        compteur_liens,
+                    );
+                }
+                return;
+            };
+
+            out.push_str("#place(");
+            out.push_str(&placement);
+            out.push_str(")[\n");
+
+            let largeur = proprietes
+                .obtenir("largeur")
+                .filter(|valeur| crate::mise_en_page::modele::longueur_valide(valeur));
+            if let Some(largeur) = largeur {
+                out.push_str(&format!("#block(width: {largeur})[\n"));
+            }
+
+            for bloc in contenu {
+                generer_bloc(
+                    bloc,
+                    out,
+                    regles,
+                    decor,
+                    index,
+                    index_personnes,
+                    personnes_vues,
+                    compteur_liens,
+                );
+            }
+
+            if largeur.is_some() {
+                out.push_str("]\n");
+            }
+            out.push_str("]\n\n");
         }
         Bloc::Image { légende, cible } => {
             // Une légende fait une figure numérotée ; sans elle, l'image
@@ -559,7 +625,7 @@ fn generer_bloc(
                 );
                 if let Some(placement) = placement_de(proprietes) {
                     out.push_str("#place(");
-                    out.push_str(placement);
+                    out.push_str(&placement);
                     out.push_str(")[\n");
                     out.push_str(rendu.trim_end());
                     out.push_str("\n]\n\n");
@@ -567,16 +633,6 @@ fn generer_bloc(
                     out.push_str(&rendu);
                 }
                 return;
-            }
-
-            // Le placement d'abord : `{position=haut}` pose le bloc sur la
-            // page au lieu de le laisser dans le flux. C'est ce qui permet de
-            // distribuer les éléments d'une page de garde.
-            let placement = placement_de(proprietes);
-            if let Some(placement) = placement {
-                out.push_str("#place(");
-                out.push_str(placement);
-                out.push_str(")[\n");
             }
 
             // Le manteau : `#block(...)` autour de ce que le bloc génère.
@@ -599,15 +655,11 @@ fn generer_bloc(
             );
             out.push_str(interieur.trim_end());
 
-            out.push_str("\n]");
-            if placement.is_some() {
-                out.push_str("\n]");
-            }
-            out.push_str("\n\n");
+            out.push_str("\n]\n\n");
         }
         Bloc::Glossaire { tout } => {
             // La liste finale : glossarium ne montre que les termes
-            // référencés, sauf `{glossaire: tout}`. Le registre
+            // référencés, sauf `{{gs tout}}`. Le registre
             // `tw-glossaire` est posé en tête du document généré par
             // l'assemblage.
             if *tout {
@@ -642,7 +694,7 @@ fn generer_bloc(
             titre,
             donnees,
         } => {
-            // Les anciens `{graphique}` passent aussi par primaviz : un seul
+            // Les anciens `{{gr}` passent aussi par primaviz : un seul
             // moteur de graphiques, et les documents existants continuent de
             // se composer sans cetz.
             let type_ = match type_.as_str() {
@@ -753,7 +805,7 @@ fn generer_inline_dans(
                 // ensuite — et l'insécable devient `~`. Un tilde tapé, lui,
                 // a été échappé : il reste un tilde.
                 let compose = appliquer_dans(texte, regles, contexte);
-                // Les siècles se **déclarent** maintenant (`{date:XIXs}`) —
+                // Les siècles se **déclarent** maintenant (`{{d XIXs}}`) —
                 // la recherche hasardeuse est partie (2026-11-03).
                 let mut echappe = String::new();
                 echapper_texte(&compose, &mut echappe, en_tete);
@@ -1173,25 +1225,52 @@ pub(crate) fn echapper_texte(texte: &str, out: &mut String, debut_de_ligne: bool
 ///
 /// Une clé que la table ne connaît pas passe telle quelle : le Typst reste
 /// le maître du rendu, et c'est lui qui dira s'il la comprend.
-/// La position d'un bloc sur la page, telle que la propriété `position`.
+/// La position d'un groupe placé sur la page, telle que `{{place …}}`.
 ///
 /// Les valeurs sont volontairement peu nombreuses et **sémantiques** : le
 /// placement se choisit dans la source, les mesures restent aux normes. Une
 /// valeur inconnue ne produit aucun `#place` : elle reste dans le `.tw` sans
 /// empêcher la composition.
-fn placement_de(proprietes: &crate::langage::schema::Proprietes) -> Option<&'static str> {
-    match proprietes.obtenir("position")?.trim() {
-        "haut" | "top" => Some("top + center"),
-        "centre" | "center" => Some("horizon + center"),
-        "bas" | "bottom" => Some("bottom + center"),
-        "gauche" | "left" => Some("horizon + left"),
-        "droite" | "right" => Some("horizon + right"),
-        "haut-gauche" | "top-left" => Some("top + left"),
-        "haut-droite" | "top-right" => Some("top + right"),
-        "bas-gauche" | "bottom-left" => Some("bottom + left"),
-        "bas-droite" | "bottom-right" => Some("bottom + right"),
-        _ => None,
+fn placement_de(proprietes: &crate::langage::schema::Proprietes) -> Option<String> {
+    let position = proprietes
+        .obtenir("position")
+        .and_then(crate::langage::schema::Proprietes::position_canonique);
+    let x = proprietes
+        .obtenir("x")
+        .filter(|valeur| crate::mise_en_page::modele::longueur_valide(valeur));
+    let y = proprietes
+        .obtenir("y")
+        .filter(|valeur| crate::mise_en_page::modele::longueur_valide(valeur));
+
+    if position.is_none() && x.is_none() && y.is_none() {
+        return None;
     }
+
+    // Sans position nommée, les coordonnées se lisent depuis le coin
+    // supérieur gauche. C'est le repère le moins surprenant pour un auteur
+    // qui écrit `x=` et `y=` sans autre intention.
+    let ancre = match position.unwrap_or("haut-gauche") {
+        "haut" => "top + center",
+        "centre" => "horizon + center",
+        "bas" => "bottom + center",
+        "gauche" => "horizon + left",
+        "droite" => "horizon + right",
+        "haut-gauche" => "top + left",
+        "haut-droite" => "top + right",
+        "bas-gauche" => "bottom + left",
+        "bas-droite" => "bottom + right",
+        _ => return None,
+    };
+
+    let mut arguments = vec![ancre.to_string()];
+    if let Some(x) = x {
+        arguments.push(format!("dx: {x}"));
+    }
+    if let Some(y) = y {
+        arguments.push(format!("dy: {y}"));
+    }
+
+    Some(arguments.join(", "))
 }
 
 fn ecrire_proprietes_typst(
@@ -1227,8 +1306,9 @@ fn ecrire_proprietes_typst(
     // Les paires libres : la valeur d'une couleur se compose, le reste
     // est du Typst et ne bouge pas.
     for (cle, valeur) in &proprietes.paires {
-        // `position` est une propriété de page, pas un argument de `#block`.
-        if cle == "position" {
+        // `position`, `x` et `y` sont des propriétés de page, pas des
+        // arguments de `#block`.
+        if matches!(cle.as_str(), "position" | "x" | "y") {
             continue;
         }
 
@@ -1426,11 +1506,66 @@ mod tests {
         );
     }
 
+    /// Les guillemets droits d'un paragraphe reçoivent l'espace de la norme,
+    /// même quand la citation est longue : c'est le cas du devoir
+    /// d'apologétique, où ils sortaient collés au texte.
+    #[test]
+    fn les_guillemets_droits_d_un_paragraphe_prennent_leur_espace() {
+        let document = crate::langage::parse("Le \"problème du Mal\" n'est pas nouveau.\n");
+        let typst = generer_avec(
+            &document,
+            &Regles::francaise(),
+            &crate::mise_en_page::modele::Decor::default(),
+        );
+
+        assert!(
+            typst.contains("«~problème du Mal~»"),
+            "les guillemets droits deviennent des guillemets français espacés : {typst}"
+        );
+    }
+
+    /// Trois sauts de ligne ou `===` produisent un vrai saut de page.
+    #[test]
+    fn les_sauts_de_page_se_composent() {
+        for source in ["Un\n\n\nDeux\n", "Un\n===\nDeux\n"] {
+            let document = parse(source);
+            let typst = generer(&document);
+
+            assert!(
+                typst.contains("#pagebreak()"),
+                "le saut de page est généré pour {source:?} : {typst}"
+            );
+            let outcome = compiler(&typst);
+            assert!(outcome.errors.is_empty(), "vu : {:?}", outcome.errors);
+        }
+    }
+
+    /// Une ligne vide volontaire se compose comme une respiration, sans
+    /// créer de paragraphe vide dans les compteurs.
+    #[test]
+    fn une_ligne_vide_se_compose_en_espace() {
+        let document = parse("Un\n\nDeux\n");
+        let typst = generer(&document);
+
+        assert!(
+            typst.contains("#v(1em)"),
+            "la ligne vide devient une respiration : {typst}"
+        );
+        assert_eq!(
+            typst.matches("#v(1em)").count(),
+            1,
+            "une seule respiration pour une ligne vide : {typst}"
+        );
+
+        let outcome = compiler(&typst);
+        assert!(outcome.errors.is_empty(), "vu : {:?}", outcome.errors);
+    }
+
     /// La couleur hex s'écrit `#ff0000` et doit compiler : c'est du texte
     /// pour Typst, dont `rgb()` est la seule voie.
     #[test]
     fn la_couleur_hex_compile() {
-        let document = crate::langage::parse("{#ff0000: en rouge}");
+        let document = crate::langage::parse("{{c #ff0000|en rouge}}");
         let typst = generer(&document);
 
         assert!(
@@ -1689,7 +1824,7 @@ mod tests {
     #[test]
     fn les_balises_vivent_dans_une_note() {
         let document = parse(
-            "Une note^[Voir **gras**, *italique*, {rouge:rouge} et un [lien](https://exemple.fr).]\n",
+            "Une note^[Voir **gras**, *italique*, {{c rouge|rouge}} et un [lien](https://exemple.fr).]\n",
         );
         let typst = generer(&document);
 
@@ -1712,11 +1847,11 @@ mod tests {
         );
     }
 
-    /// L'ancien `{graphique}` passe désormais par primaviz, pas par cetz.
+    /// L'ancien `{{gr}` passe désormais par primaviz, pas par cetz.
     #[test]
     fn un_ancien_graphique_passe_par_primaviz() {
         let typst = generer(&parse(
-            "{graphique type=barre titre=\"Ventes\"}\nNord | 30\nSud | 70\n",
+            "{{gr type=barre titre=\"Ventes\"}}\nNord | 30\nSud | 70\n",
         ));
 
         assert!(
@@ -1805,6 +1940,153 @@ mod tests {
             &crate::mise_en_page::modele::Decor::default(),
         );
         assert!(typst.contains("@burketrevorjadopted~»"), "{typst:?}");
+    }
+
+    /// Une citation biblique ne laisse aucune espace avant la ponctuation qui
+    /// la suit : le repère d'index est un label Typst collé, pas un mot de
+    /// plus. Le défaut se voyait dans le texte composé : `(Jn 3.16 ), suite`.
+    #[test]
+    fn une_citation_biblique_ne_colle_pas_d_espace_a_la_ponctuation() {
+        let source = "Voir ({{b Jn 3.16}}), suite.\n";
+        let typst = generer_avec(
+            &parse(source),
+            &crate::langage::typographie::Regles::francaise(),
+            &crate::mise_en_page::modele::Decor::default(),
+        );
+
+        assert!(
+            typst.contains("<tw-citation>), suite."),
+            "le repère ne doit pas poser d'espace : {typst:?}"
+        );
+
+        let outcome = compiler(&typst);
+        assert!(
+            outcome.errors.is_empty(),
+            "la citation ne compile pas : {:?}",
+            outcome.errors
+        );
+        let document = outcome.document.as_deref().expect("document compilé");
+        let page = composed_text(document);
+        assert!(
+            page.contains("(Jn 3.16), suite."),
+            "le texte composé garde un espace parasite : {page:?}"
+        );
+    }
+
+    /// Le devoir d'apologétique : les guillemets droits du paragraphe
+    /// prennent l'espace intérieure de la norme, même autour d'une citation
+    /// biblique et de ses crochets échappés.
+    #[test]
+    fn les_guillemets_d_apologetique_gardent_leur_espace() {
+        let source = "En effet, l'Écriture enseigne clairement que \"nul ne vient au père que par [Jésus-Christ]\" ({{b Jn 14.6}}) et en même temps \"(...) le Seigneur connaît ceux qui lui appartiennent\" ({{b 2Tm 2.19}}).\n";
+        let typst = generer_avec(
+            &parse(source),
+            &crate::langage::typographie::Regles::francaise(),
+            &crate::mise_en_page::modele::Decor::default(),
+        );
+
+        assert!(
+            typst.contains("«~nul ne vient au père que par \\[Jésus-Christ\\]~» (Jn 14.6"),
+            "l'espace intérieure manque : {typst:?}"
+        );
+        assert!(
+            typst.contains("«~(..."),
+            "l'espace après le guillemet ouvrant manque : {typst:?}"
+        );
+        assert!(
+            typst.contains("appartiennent~» (2Tm 2.19"),
+            "l'espace avant le guillemet fermant manque : {typst:?}"
+        );
+    }
+
+    /// Les apostrophes du titre, du corps et de la note prennent toutes la
+    /// forme typographique : le même glyphe, à la même hauteur.
+    #[test]
+    fn les_apostrophes_sont_typographiques_partout() {
+        let source = "= L'apostrophe du titre\n\nL'apostrophe du corps.\n\nUne note^[L'apostrophe de la note.]\n";
+        let typst = generer_avec(
+            &parse(source),
+            &crate::langage::typographie::Regles::francaise(),
+            &crate::mise_en_page::modele::Decor::default(),
+        );
+
+        assert!(
+            typst.contains("= L’apostrophe du titre"),
+            "l'apostrophe du titre reste droite : {typst:?}"
+        );
+        assert!(
+            typst.contains("L’apostrophe du corps."),
+            "l'apostrophe du corps reste droite : {typst:?}"
+        );
+        assert!(
+            typst.contains("L’apostrophe de la note."),
+            "l'apostrophe de la note reste droite : {typst:?}"
+        );
+        assert!(
+            !typst.contains("L'apostrophe"),
+            "une apostrophe droite subsiste : {typst:?}"
+        );
+
+        let outcome = compiler(&typst);
+        assert!(
+            outcome.errors.is_empty(),
+            "le titre et la note ne composent pas : {:?}",
+            outcome.errors
+        );
+        let page = composed_text(outcome.document.as_deref().expect("document compilé"));
+        assert!(
+            page.contains("L’apostrophe du titre")
+                && page.contains("L’apostrophe du corps.")
+                && page.contains("L’apostrophe de la note."),
+            "les trois apostrophes ne sont pas composées : {page:?}"
+        );
+    }
+
+    /// Les points de suspension reçoivent l'espace de fin de phrase, sauf
+    /// dans une parenthèse, un crochet ou une accolade.
+    #[test]
+    fn les_points_de_suspension_suivent_la_norme_dans_le_texte() {
+        let typst = generer_avec(
+            &parse("Il hésite… Puis il part. (peut-être…) et [vraiment...] et {ainsi...}.\n"),
+            &crate::langage::typographie::Regles::francaise(),
+            &crate::mise_en_page::modele::Decor::default(),
+        );
+
+        assert!(
+            typst.contains("Il hésite… Puis il part."),
+            "la fin de phrase perd son espace : {typst:?}"
+        );
+        assert!(
+            typst.contains("(peut-être…) et \\[vraiment...\\] et {ainsi...}"),
+            "une fermeture reçoit une espace : {typst:?}"
+        );
+    }
+
+    /// Un groupe placé compose un vrai `#place` autour de **plusieurs**
+    /// blocs, avec les décalages et la largeur demandés.
+    #[test]
+    fn un_groupe_place_compose_plusieurs_blocs() {
+        let typst = generer(&parse(
+            "{{place haut gauche x=1cm y=2cm largeur=8cm}}\n# Titre\n\nUn paragraphe.\n{{/place}}\n",
+        ));
+
+        assert!(
+            typst.contains("#place(top + left, dx: 1cm, dy: 2cm)["),
+            "le placement et les décalages manquent : {typst:?}"
+        );
+        assert!(
+            typst.contains("#block(width: 8cm)["),
+            "la largeur manque : {typst:?}"
+        );
+        assert!(typst.contains("= Titre"), "{typst:?}");
+        assert!(typst.contains("Un paragraphe."), "{typst:?}");
+
+        let outcome = compiler(&typst);
+        assert!(
+            outcome.errors.is_empty(),
+            "le groupe placé ne compile pas : {:?}",
+            outcome.errors
+        );
     }
 
     /// Un appel groupé s'écrit en appels `#cite` qui se suivent, séparés par
@@ -2217,12 +2499,12 @@ Un paragraphe avec du texte et une note^[la note attachée] et une citation @dup
 mod tests_dates_generees {
     use super::*;
 
-    /// La balise `{date:...}` traverse le parse et la génération, avec les
+    /// La balise `{{d ...}}` traverse le parse et la génération, avec les
     /// mots des normes (2026-11-03) — la nouvelle méthode, déclarée.
     #[test]
     fn une_date_se_declare_et_se_genere() {
         let document = crate::langage::parse(
-            "En {date:XIXs?}, la révolution du {date:1789.07.14 \"dd/MM/yyyy\"}.",
+            "En {{d XIXs?}}, la révolution du {{d 1789.07.14 \"dd/MM/yyyy\"}}.",
         );
         let mut regles = Regles::aucune();
         regles.dates.epoque_apres = "EC".to_string();
@@ -2238,7 +2520,7 @@ mod tests_dates_generees {
         assert!(sortie.contains("14/07/1789"), "la date pleine : {sortie}");
 
         // Le court : le romain seul, en petite capitale et exposant.
-        let document = crate::langage::parse("Le {date:XIXs} siècle.");
+        let document = crate::langage::parse("Le {{d XIXs}} siècle.");
         let sortie = generer_avec(
             &document,
             &regles,
@@ -2275,7 +2557,7 @@ mod tests_glossaire {
     #[test]
     fn un_terme_du_glossaire_devient_un_appel_glossarium() {
         let document = parse(
-            "Les {glo:sdo}, les {glo:sdo pluriel}, {glo:sdo majuscule} et {glo:sdo majuscule pluriel}.\n",
+            "Les {{g sdo}}, les {{g sdo pluriel}}, {{g sdo majuscule}} et {{g sdo majuscule pluriel}}.\n",
         );
         let typst = generer(&document);
         assert!(typst.contains("#gls(\"sdo\")"), "{typst}");
@@ -2287,12 +2569,12 @@ mod tests_glossaire {
     /// La liste finale se pose où l'auteur l'a posée, dans sa variante.
     #[test]
     fn la_liste_du_glossaire_se_place_ou_l_auteur_l_a_mise() {
-        let document = parse("{glossaire}\n");
+        let document = parse("{{gs}}\n");
         let typst = generer(&document);
         assert!(typst.contains("#print-glossary(tw-glossaire)"), "{typst}");
         assert!(!typst.contains("show-all"), "{typst}");
 
-        let document = parse("{glossaire: tout}\n");
+        let document = parse("{{gs tout}}\n");
         let typst = generer(&document);
         assert!(
             typst.contains("#print-glossary(tw-glossaire, show-all: true)"),
@@ -2310,7 +2592,7 @@ mod tests_de_l_index_des_citations {
     /// abréviation figée dans le générateur.
     #[test]
     fn l_index_suit_la_forme_des_livres() {
-        let document = crate::langage::parse::parse("{{Jn 3:16}}\n\n{{index}}\n");
+        let document = crate::langage::parse::parse("{{Jn 3:16}}\n\n{{idx}}\n");
         let mut regles = Regles::aucune();
         regles.references.livre = SystemeAbreviation::FrancaiseLongue;
 
@@ -2335,7 +2617,7 @@ mod tests_de_l_index_des_citations {
     /// réellement compiler, pages comprises.
     #[test]
     fn l_index_pagine_se_compile() {
-        let document = crate::langage::parse("{{Jn 3.16 ; Gn 1.1}}\n\n{{index}}\n");
+        let document = crate::langage::parse("{{Jn 3.16 ; Gn 1.1}}\n\n{{idx}}\n");
         let mut regles = Regles::aucune();
         regles.index = crate::mise_en_page::modele::IndexCitations {
             afficher_pages: true,
@@ -2346,7 +2628,7 @@ mod tests_de_l_index_des_citations {
         let typst = generer_avec(&document, &regles, &Decor::default());
 
         assert!(
-            typst.contains("#metadata(\"John|3|3|16|16\") <tw-citation>"),
+            typst.contains("#metadata(\"John|3|3|16|16\")<tw-citation>"),
             "{typst}"
         );
         assert!(typst.contains("[Genèse :]"), "{typst}");
@@ -2363,7 +2645,7 @@ mod tests_de_l_index_des_citations {
     /// sera écrite `6n` dans l'index.
     #[test]
     fn une_citation_en_note_porte_son_repere() {
-        let document = crate::langage::parse("Une note ^[{{Jn 3.16}}].\n\n{{index}}\n");
+        let document = crate::langage::parse("Une note ^[{{Jn 3.16}}].\n\n{{idx}}\n");
         let mut regles = Regles::aucune();
         regles.index = crate::mise_en_page::modele::IndexCitations {
             afficher_pages: true,
@@ -2372,7 +2654,7 @@ mod tests_de_l_index_des_citations {
         let typst = generer_avec(&document, &regles, &Decor::default());
 
         assert!(
-            typst.contains("#metadata(\"John|3|3|16|16\") <tw-citation-note>"),
+            typst.contains("#metadata(\"John|3|3|16|16\")<tw-citation-note>"),
             "{typst}"
         );
         assert!(
@@ -2394,7 +2676,7 @@ mod tests_de_l_index_des_citations {
     /// Un index en colonnes compile : la disposition est demandée à Typst.
     #[test]
     fn l_index_en_colonnes_se_compile() {
-        let document = crate::langage::parse("{{Jn 3.16 ; Gn 1.1}}\n\n{{index}}\n");
+        let document = crate::langage::parse("{{Jn 3.16 ; Gn 1.1}}\n\n{{idx}}\n");
         let mut regles = Regles::aucune();
         regles.index = crate::mise_en_page::modele::IndexCitations {
             colonnes: 2,
@@ -2433,7 +2715,7 @@ mod tests_des_callouts {
     #[test]
     fn un_callout_importe_showybox_et_rend_le_ton() {
         let document = crate::langage::parse(
-            "{callout attention \"Vigilance\"}\n> Ne pas confondre les deux sens.\n",
+            "{{callout attention \"Vigilance\"}}\n> Ne pas confondre les deux sens.\n",
         );
         let typst = generer_avec(&document, &Regles::aucune(), &Decor::default());
 
@@ -2459,7 +2741,7 @@ mod tests_des_callouts {
     /// pas.
     #[test]
     fn un_callout_sans_type_prend_le_ton_note() {
-        let document = crate::langage::parse("{callout}\n> Une remarque.\n");
+        let document = crate::langage::parse("{{callout}}\n> Une remarque.\n");
         let typst = generer_avec(&document, &Regles::aucune(), &Decor::default());
 
         assert!(typst.contains("border-color: rgb(\"#3b6ea5\")"), "{typst}");
@@ -2507,7 +2789,7 @@ mod tests_personnes {
         assert!(typst.contains("Augustin"), "{typst}");
         assert!(!typst.contains("Augustin d'Hippone"), "{typst}");
         assert!(
-            typst.contains("#metadata(\"augustin\") <tw-personne>"),
+            typst.contains("#metadata(\"augustin\")<tw-personne>"),
             "{typst}"
         );
         assert!(
@@ -2522,8 +2804,7 @@ mod tests_personnes {
         let mut regles = crate::langage::typographie::Regles::francaise();
         regles.personnes = registre();
         regles.index_personnes = Configuration::default();
-        let document =
-            crate::langage::parse::parse("{{p augustin}} a écrit.\n\n{{index-personnes}}\n");
+        let document = crate::langage::parse::parse("{{p augustin}} a écrit.\n\n{{ip}}\n");
 
         let typst = generer_avec(
             &document,
@@ -2549,8 +2830,7 @@ mod tests_personnes {
             colonnes: 2,
             ..Default::default()
         };
-        let document =
-            crate::langage::parse::parse("{{p augustin}} et {{p aquin}}.\n\n{{index-personnes}}\n");
+        let document = crate::langage::parse::parse("{{p augustin}} et {{p aquin}}.\n\n{{ip}}\n");
         let typst = generer_avec(
             &document,
             &regles,
@@ -2675,8 +2955,7 @@ mod tests_personnes {
     #[test]
     fn une_personne_dans_une_note_porte_le_repere_de_note() {
         let regles = crate::langage::typographie::Regles::francaise();
-        let document =
-            crate::langage::parse::parse("Texte^[Voir {{p augustin}}.]\n\n{{index-personnes}}\n");
+        let document = crate::langage::parse::parse("Texte^[Voir {{p augustin}}.]\n\n{{ip}}\n");
         let typst = generer_avec(
             &document,
             &regles,
@@ -2761,7 +3040,7 @@ mod tests_personnes {
 
         assert!(typst.contains("Augustin"), "{typst}");
         assert!(
-            typst.contains("#metadata(\"augustin\") <tw-personne>"),
+            typst.contains("#metadata(\"augustin\")<tw-personne>"),
             "{typst}"
         );
         assert!(!typst.contains("Ad Augustin"));

@@ -3,7 +3,7 @@ mod base;
 mod design;
 mod editor;
 // L'architecture des extensions (bug-report-7, point 4) : le registre
-// et son composeur générique ; le panneau `{chart}` est le chemin complet.
+// et son composeur générique ; le panneau `{{ch}` est le chemin complet.
 #[allow(dead_code)]
 mod extensions;
 mod langage;

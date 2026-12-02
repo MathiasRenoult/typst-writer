@@ -62,7 +62,7 @@ pub struct MiseEnPage {
     /// Les défauts du décor : bordures, remplissages, formes.
     ///
     /// C'est ici que vivent les mesures — jamais dans la source. Le
-    /// document dit l'intention (`{encadré}`), les normes disent la
+    /// document dit l'intention (`{{callout note}}`), les normes disent la
     /// couleur, l'épaisseur et le rayon.
     pub decor: Decor,
 
@@ -85,7 +85,7 @@ pub struct MiseEnPage {
     /// Le sommaire : composé par le moteur, une norme comme le reste.
     pub sommaire: bool,
 
-    /// Les mots de la balise `{date:...}`.
+    /// Les mots de la balise `{{d ...}}`.
     pub dates: Dates,
 
     /// La bibliographie : le style des citations et de la liste finale.
@@ -119,7 +119,7 @@ pub struct ParametresPlugins {
 
 /// Les callouts prédéfinis d'un document.
 ///
-/// La source nomme un préréglage (`{callout attention "…"}`) ; c'est ici que
+/// La source nomme un préréglage (`{{callout attention "…"}}`) ; c'est ici que
 /// vivent ses couleurs, sa bordure et ses mesures. Le panneau d'insertion peut
 /// surcharger ces valeurs pour une occurrence, et la source garde alors ces
 /// écarts explicitement — le fichier de normes n'est pas modifié par surprise.
@@ -202,7 +202,7 @@ pub struct Bibliographie {
 
 /// Les défauts du décor d'un document.
 ///
-/// Un bloc habillé dit un **nom**, jamais une mesure : `{encadré}` prend
+/// Un callout dit un **ton**, jamais une mesure : `{{callout note}}` prend
 /// ici sa couleur de bordure, son épaisseur, son rayon et sa marge. Les
 /// valeurs sont des expressions Typst, ou `aucun` pour rien du tout.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -340,6 +340,16 @@ pub struct EntetePiedDePage {
     /// la zone qui les porte (bug-report-8, T4.4). Les proportions se
     /// gardent : seule la hauteur se règle.
     pub images_hauteur: String,
+
+    /// L'espace entre le texte de l'en-tête et le bord de la zone de
+    /// texte. Vide : la valeur par défaut de Typst. C'est la distance
+    /// réellement laissée dans la marge, au-dessus du texte.
+    pub espace_entete: String,
+
+    /// L'espace entre le texte du pied de page et le bord de la zone de
+    /// texte. Vide : la valeur par défaut de Typst. C'est la distance
+    /// réellement laissée dans la marge, sous le texte.
+    pub espace_pied: String,
 }
 
 /// Les trois places d'un en-tête ou d'un pied de page : ce qui va à
@@ -366,6 +376,8 @@ impl Default for EntetePiedDePage {
             pied: Emplacement::default(),
             numerotation: "1".to_string(),
             images_hauteur: "80".to_string(),
+            espace_entete: String::new(),
+            espace_pied: String::new(),
         }
     }
 }
@@ -714,6 +726,16 @@ pub struct Citations {
 
     /// Les citations sont-elles en italique ?
     pub italique: bool,
+
+    /// L'espace au-dessus d'un bloc de citation. Vide : celui de Typst.
+    pub espacement_avant: String,
+
+    /// L'espace sous un bloc de citation. Vide : celui de Typst.
+    pub espacement_apres: String,
+
+    /// L'interligne à l'intérieur d'un bloc de citation. Vide : celui du
+    /// texte courant.
+    pub interligne: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -741,8 +763,27 @@ pub struct Texte {
     /// même paragraphe.
     pub interligne: String,
 
-    /// L'espace entre les paragraphes.
+    /// L'interligne des listes à puces et numérotées — vide : celui du texte
+    /// courant.
+    pub interligne_listes: String,
+
+    /// L'espace au-dessus d'une liste. Vide : celui des paragraphes.
+    pub espacement_listes_avant: String,
+
+    /// L'espace sous une liste. Vide : celui des paragraphes.
+    pub espacement_listes_apres: String,
+
+    /// L'espace entre les paragraphes — l'ancien réglage, qui sert encore
+    /// de valeur de repli quand les deux champs suivants sont vides.
     pub espacement: String,
+
+    /// L'espace au-dessus d'un paragraphe. Vide : le réglage historique
+    /// `espacement` continue de gouverner l'ensemble.
+    pub espacement_avant: String,
+
+    /// L'espace sous un paragraphe. Vide : le réglage historique
+    /// `espacement` continue de gouverner l'ensemble.
+    pub espacement_apres: String,
 
     /// Le retrait de la première ligne d'un paragraphe.
     pub retrait: String,
@@ -771,7 +812,12 @@ impl Default for Texte {
             police_grecque: String::new(),
             taille: "11pt".to_string(),
             interligne: "0.65em".to_string(),
+            interligne_listes: String::new(),
+            espacement_listes_avant: String::new(),
+            espacement_listes_apres: String::new(),
             espacement: "1.2em".to_string(),
+            espacement_avant: String::new(),
+            espacement_apres: String::new(),
             retrait: "0cm".to_string(),
             justification: true,
             coupure: true,
@@ -846,10 +892,35 @@ pub struct Titres {
     pub espacement_5: Option<String>,
     pub espacement_6: Option<String>,
 
+    /// L'espace au-dessus d'un titre, tous niveaux confondus. Vide : la
+    /// valeur historique `espacement` reste utilisée.
+    pub espacement_avant: String,
+
+    /// L'espace sous un titre, tous niveaux confondus. Vide : la valeur
+    /// historique `espacement` reste utilisée.
+    pub espacement_apres: String,
+
+    /// L'espace au-dessus de chaque niveau — prioritaire sur le global.
+    pub espacement_avant_1: Option<String>,
+    pub espacement_avant_2: Option<String>,
+    pub espacement_avant_3: Option<String>,
+    pub espacement_avant_4: Option<String>,
+    pub espacement_avant_5: Option<String>,
+    pub espacement_avant_6: Option<String>,
+
+    /// L'espace sous chaque niveau — prioritaire sur le global.
+    pub espacement_apres_1: Option<String>,
+    pub espacement_apres_2: Option<String>,
+    pub espacement_apres_3: Option<String>,
+    pub espacement_apres_4: Option<String>,
+    pub espacement_apres_5: Option<String>,
+    pub espacement_apres_6: Option<String>,
+
     /// La numérotation des titres : `1.1`, `A.1`, ou vide pour aucune.
     pub numerotation: String,
 
-    /// L'espace au-dessus et en dessous d'un titre.
+    /// L'espace au-dessus et en dessous d'un titre — ancien réglage, qui
+    /// sert de repli aux deux champs précédents.
     pub espacement: String,
 }
 
@@ -900,6 +971,20 @@ impl Default for Titres {
             espacement_4: None,
             espacement_5: None,
             espacement_6: None,
+            espacement_avant: String::new(),
+            espacement_apres: String::new(),
+            espacement_avant_1: None,
+            espacement_avant_2: None,
+            espacement_avant_3: None,
+            espacement_avant_4: None,
+            espacement_avant_5: None,
+            espacement_avant_6: None,
+            espacement_apres_1: None,
+            espacement_apres_2: None,
+            espacement_apres_3: None,
+            espacement_apres_4: None,
+            espacement_apres_5: None,
+            espacement_apres_6: None,
             numerotation: "1.1".to_string(),
             espacement: "1.2em".to_string(),
         }
@@ -930,6 +1015,15 @@ pub struct Typographie {
     /// L'espace après la virgule et le point, hors nombres.
     pub apres_virgule_point: String,
 
+    /// L'espace après des points de suspension en fin de phrase — jamais
+    /// devant une parenthèse, un crochet ou une accolade fermante.
+    ///
+    /// Le champ est `String` par défaut pour distinguer, à la lecture, une
+    /// norme ancienne qui ne le porte pas (vide, puis déduit de la base)
+    /// d'un choix explicite `aucune`.
+    #[serde(default)]
+    pub apres_points_suspension: String,
+
     /// L'espace à l'intérieur des guillemets.
     pub espace_guillemets: String,
 
@@ -955,6 +1049,7 @@ impl Default for Typographie {
             avant_signes: base.avant_signes.nom().to_string(),
             apres_signes: base.apres_signes.nom().to_string(),
             apres_virgule_point: base.apres_virgule_point.nom().to_string(),
+            apres_points_suspension: base.apres_points_suspension.nom().to_string(),
             espace_guillemets: base.espace_guillemets.nom().to_string(),
             guillemets: paires_en_texte(&base.guillemets),
             guillemets_ouvrants: "«".to_string(),
@@ -963,7 +1058,7 @@ impl Default for Typographie {
     }
 }
 
-/// Les mots de la balise `{date:...}` — siècles, millénaires, époques,
+/// Les mots de la balise `{{d ...}}` — siècles, millénaires, époques,
 /// format des dates pleines. Personnalisation de la demande du
 /// 2026-11-03 : « tout cela soit customisable dans le panneau des
 /// normes ».
@@ -1007,6 +1102,9 @@ impl Typographie {
             apres_virgule_point: crate::langage::typographie::Espace::depuis(
                 &self.apres_virgule_point,
             ),
+            apres_points_suspension: crate::langage::typographie::Espace::depuis(
+                &self.apres_points_suspension,
+            ),
             espace_guillemets: crate::langage::typographie::Espace::depuis(&self.espace_guillemets),
             guillemets: paires_depuis(&self.guillemets),
             guillemets_ouvrants: self.guillemets_ouvrants.chars().collect(),
@@ -1030,6 +1128,7 @@ impl Typographie {
         self.avant_signes = regles.avant_signes.nom().to_string();
         self.apres_signes = regles.apres_signes.nom().to_string();
         self.apres_virgule_point = regles.apres_virgule_point.nom().to_string();
+        self.apres_points_suspension = regles.apres_points_suspension.nom().to_string();
         self.espace_guillemets = regles.espace_guillemets.nom().to_string();
         self.guillemets = paires_en_texte(&regles.guillemets);
         if let Some((ouvrant, fermant)) = regles.guillemets.first() {
@@ -1125,6 +1224,20 @@ impl MiseEnPage {
             mise_en_page.typographie.charger_le_defaut(&ancienne);
         }
 
+        // Une norme antérieure au réglage des points de suspension n'a pas
+        // ce champ : on le déduit de sa base plutôt que d'afficher une
+        // valeur vide, que `problemes` refuserait.
+        if mise_en_page
+            .typographie
+            .apres_points_suspension
+            .trim()
+            .is_empty()
+        {
+            let base = crate::langage::typographie::Regles::depuis(&mise_en_page.typographie.base);
+            mise_en_page.typographie.apres_points_suspension =
+                base.apres_points_suspension.nom().to_string();
+        }
+
         Ok(mise_en_page)
     }
 
@@ -1170,6 +1283,42 @@ impl MiseEnPage {
             }
         }
 
+        // Les réglages optionnels : vides, ils laissent le défaut de Typst ;
+        // remplis, ils doivent être une longueur valide.
+        for (nom, valeur) in [
+            ("espace avant les paragraphes", &self.texte.espacement_avant),
+            ("espace après les paragraphes", &self.texte.espacement_apres),
+            ("espace de l'en-tête", &self.entete_pied.espace_entete),
+            ("espace du pied de page", &self.entete_pied.espace_pied),
+            (
+                "espace avant les citations",
+                &self.citations.espacement_avant,
+            ),
+            (
+                "espace après les citations",
+                &self.citations.espacement_apres,
+            ),
+            ("interligne des citations", &self.citations.interligne),
+            ("interligne des listes", &self.texte.interligne_listes),
+            (
+                "espace avant les listes",
+                &self.texte.espacement_listes_avant,
+            ),
+            (
+                "espace après les listes",
+                &self.texte.espacement_listes_apres,
+            ),
+            ("espace avant les titres", &self.titres.espacement_avant),
+            ("espace après les titres", &self.titres.espacement_apres),
+        ] {
+            if !valeur.trim().is_empty() && !longueur_valide(valeur) {
+                out.push((
+                    nom.to_string(),
+                    format!("« {valeur} » n'est pas une longueur (ex. 2.5cm, 11pt, 0.65em)"),
+                ));
+            }
+        }
+
         for (nom, valeur) in [
             ("couleur du texte", &self.couleurs.texte),
             ("couleur des titres", &self.couleurs.titres),
@@ -1198,21 +1347,50 @@ impl MiseEnPage {
         // que les globaux : une édition cohérente par niveau, une
         // validation cohérente par niveau (R5). Rien ne s'ignore en silence.
         for niveau in 1..=6usize {
-            let espacement = match niveau {
-                1 => self.titres.espacement_1.as_deref(),
-                2 => self.titres.espacement_2.as_deref(),
-                3 => self.titres.espacement_3.as_deref(),
-                4 => self.titres.espacement_4.as_deref(),
-                5 => self.titres.espacement_5.as_deref(),
-                _ => self.titres.espacement_6.as_deref(),
-            };
-            if let Some(valeur) = espacement
-                && !longueur_valide(valeur)
-            {
-                out.push((
-                    format!("espacement du titre {niveau}"),
-                    format!("« {valeur} » n'est pas une longueur (ex. 2.5cm, 11pt, 0.65em)"),
-                ));
+            let espacements = [
+                (
+                    "espacement",
+                    match niveau {
+                        1 => self.titres.espacement_1.as_deref(),
+                        2 => self.titres.espacement_2.as_deref(),
+                        3 => self.titres.espacement_3.as_deref(),
+                        4 => self.titres.espacement_4.as_deref(),
+                        5 => self.titres.espacement_5.as_deref(),
+                        _ => self.titres.espacement_6.as_deref(),
+                    },
+                ),
+                (
+                    "espace avant",
+                    match niveau {
+                        1 => self.titres.espacement_avant_1.as_deref(),
+                        2 => self.titres.espacement_avant_2.as_deref(),
+                        3 => self.titres.espacement_avant_3.as_deref(),
+                        4 => self.titres.espacement_avant_4.as_deref(),
+                        5 => self.titres.espacement_avant_5.as_deref(),
+                        _ => self.titres.espacement_avant_6.as_deref(),
+                    },
+                ),
+                (
+                    "espace après",
+                    match niveau {
+                        1 => self.titres.espacement_apres_1.as_deref(),
+                        2 => self.titres.espacement_apres_2.as_deref(),
+                        3 => self.titres.espacement_apres_3.as_deref(),
+                        4 => self.titres.espacement_apres_4.as_deref(),
+                        5 => self.titres.espacement_apres_5.as_deref(),
+                        _ => self.titres.espacement_apres_6.as_deref(),
+                    },
+                ),
+            ];
+            for (nom, espacement) in espacements {
+                if let Some(valeur) = espacement
+                    && !longueur_valide(valeur)
+                {
+                    out.push((
+                        format!("{nom} du titre {niveau}"),
+                        format!("« {valeur} » n'est pas une longueur (ex. 2.5cm, 11pt, 0.65em)"),
+                    ));
+                }
             }
 
             let casse = match niveau {
@@ -1322,6 +1500,10 @@ impl MiseEnPage {
                 &self.typographie.apres_virgule_point,
             ),
             (
+                "espace après les points de suspension",
+                &self.typographie.apres_points_suspension,
+            ),
+            (
                 "espace dans les guillemets",
                 &self.typographie.espace_guillemets,
             ),
@@ -1401,6 +1583,8 @@ pub enum Champ {
     PiedCentre,
     PiedDroite,
     EntetePiedNumerotation,
+    EnteteEspaceEntete,
+    EnteteEspacePied,
     ImagesHauteur,
     NumerotationFigures,
     BiblioSautDePage,
@@ -1424,8 +1608,15 @@ pub enum Champ {
     CitationsCouleur,
     CitationsDecalage,
     CitationsItalique,
+    CitationsEspacementAvant,
+    CitationsEspacementApres,
+    CitationsInterligne,
     TexteInterligne,
     TexteEspacement,
+    TexteEspacementAvant,
+    TexteEspacementApres,
+    TexteEspacementListesAvant,
+    TexteEspacementListesApres,
     TexteRetrait,
     TexteJustification,
     TexteCoupure,
@@ -1434,6 +1625,8 @@ pub enum Champ {
     TypoAvantSignes,
     TypoApresSignes,
     TypoApresVirgulePoint,
+    TypoApresPointsSuspension,
+    TexteInterligneListes,
     TypoEspaceGuillemets,
     TypoGuillemets1,
     TypoGuillemets2,
@@ -1491,6 +1684,20 @@ pub enum Champ {
     TitresEspacement4,
     TitresEspacement5,
     TitresEspacement6,
+    TitresEspacementAvant,
+    TitresEspacementApres,
+    TitresEspacementAvant1,
+    TitresEspacementAvant2,
+    TitresEspacementAvant3,
+    TitresEspacementAvant4,
+    TitresEspacementAvant5,
+    TitresEspacementAvant6,
+    TitresEspacementApres1,
+    TitresEspacementApres2,
+    TitresEspacementApres3,
+    TitresEspacementApres4,
+    TitresEspacementApres5,
+    TitresEspacementApres6,
     TitresNumerotation,
     TitresEspacement,
     CouleurTexte,
@@ -1552,6 +1759,8 @@ impl MiseEnPage {
             Champ::PiedCentre => self.entete_pied.pied.centre.clone(),
             Champ::PiedDroite => self.entete_pied.pied.droite.clone(),
             Champ::EntetePiedNumerotation => self.entete_pied.numerotation.clone(),
+            Champ::EnteteEspaceEntete => self.entete_pied.espace_entete.clone(),
+            Champ::EnteteEspacePied => self.entete_pied.espace_pied.clone(),
             Champ::ImagesHauteur => self.entete_pied.images_hauteur.clone(),
             Champ::NumerotationFigures => self.numerotation_figures.clone(),
             Champ::BiblioSautDePage => self.bibliographie.saut_de_page.to_string(),
@@ -1572,11 +1781,19 @@ impl MiseEnPage {
             Champ::CitationsCouleur => self.citations.couleur.clone(),
             Champ::CitationsDecalage => self.citations.decalage.clone(),
             Champ::CitationsItalique => self.citations.italique.to_string(),
+            Champ::CitationsEspacementAvant => self.citations.espacement_avant.clone(),
+            Champ::CitationsEspacementApres => self.citations.espacement_apres.clone(),
+            Champ::CitationsInterligne => self.citations.interligne.clone(),
             Champ::TextePoliceHebreu => self.texte.police_hebreu.clone(),
             Champ::TextePoliceGrecque => self.texte.police_grecque.clone(),
             Champ::TexteTaille => self.texte.taille.clone(),
             Champ::TexteInterligne => self.texte.interligne.clone(),
+            Champ::TexteInterligneListes => self.texte.interligne_listes.clone(),
             Champ::TexteEspacement => self.texte.espacement.clone(),
+            Champ::TexteEspacementAvant => self.texte.espacement_avant.clone(),
+            Champ::TexteEspacementApres => self.texte.espacement_apres.clone(),
+            Champ::TexteEspacementListesAvant => self.texte.espacement_listes_avant.clone(),
+            Champ::TexteEspacementListesApres => self.texte.espacement_listes_apres.clone(),
             Champ::TexteRetrait => self.texte.retrait.clone(),
             Champ::TexteJustification => self.texte.justification.to_string(),
             Champ::TexteCoupure => self.texte.coupure.to_string(),
@@ -1592,6 +1809,7 @@ impl MiseEnPage {
             Champ::TypoAvantSignes => self.typographie.avant_signes.clone(),
             Champ::TypoApresSignes => self.typographie.apres_signes.clone(),
             Champ::TypoApresVirgulePoint => self.typographie.apres_virgule_point.clone(),
+            Champ::TypoApresPointsSuspension => self.typographie.apres_points_suspension.clone(),
             Champ::TypoEspaceGuillemets => self.typographie.espace_guillemets.clone(),
             Champ::TypoGuillemets1 => paire_lue(&self.typographie.guillemets, 0),
             Champ::TypoGuillemets2 => paire_lue(&self.typographie.guillemets, 1),
@@ -1714,6 +1932,44 @@ impl MiseEnPage {
             Champ::TitresEspacement4 => self.titres.espacement_4.clone().unwrap_or_default(),
             Champ::TitresEspacement5 => self.titres.espacement_5.clone().unwrap_or_default(),
             Champ::TitresEspacement6 => self.titres.espacement_6.clone().unwrap_or_default(),
+            Champ::TitresEspacementAvant => self.titres.espacement_avant.clone(),
+            Champ::TitresEspacementApres => self.titres.espacement_apres.clone(),
+            Champ::TitresEspacementAvant1 => {
+                self.titres.espacement_avant_1.clone().unwrap_or_default()
+            }
+            Champ::TitresEspacementAvant2 => {
+                self.titres.espacement_avant_2.clone().unwrap_or_default()
+            }
+            Champ::TitresEspacementAvant3 => {
+                self.titres.espacement_avant_3.clone().unwrap_or_default()
+            }
+            Champ::TitresEspacementAvant4 => {
+                self.titres.espacement_avant_4.clone().unwrap_or_default()
+            }
+            Champ::TitresEspacementAvant5 => {
+                self.titres.espacement_avant_5.clone().unwrap_or_default()
+            }
+            Champ::TitresEspacementAvant6 => {
+                self.titres.espacement_avant_6.clone().unwrap_or_default()
+            }
+            Champ::TitresEspacementApres1 => {
+                self.titres.espacement_apres_1.clone().unwrap_or_default()
+            }
+            Champ::TitresEspacementApres2 => {
+                self.titres.espacement_apres_2.clone().unwrap_or_default()
+            }
+            Champ::TitresEspacementApres3 => {
+                self.titres.espacement_apres_3.clone().unwrap_or_default()
+            }
+            Champ::TitresEspacementApres4 => {
+                self.titres.espacement_apres_4.clone().unwrap_or_default()
+            }
+            Champ::TitresEspacementApres5 => {
+                self.titres.espacement_apres_5.clone().unwrap_or_default()
+            }
+            Champ::TitresEspacementApres6 => {
+                self.titres.espacement_apres_6.clone().unwrap_or_default()
+            }
             Champ::TitresNumerotation => self.titres.numerotation.clone(),
             Champ::TitresEspacement => self.titres.espacement.clone(),
             Champ::CouleurTexte => self.couleurs.texte.clone(),
@@ -1800,6 +2056,8 @@ impl MiseEnPage {
             Champ::PiedCentre => self.entete_pied.pied.centre = valeur,
             Champ::PiedDroite => self.entete_pied.pied.droite = valeur,
             Champ::EntetePiedNumerotation => self.entete_pied.numerotation = valeur,
+            Champ::EnteteEspaceEntete => self.entete_pied.espace_entete = valeur,
+            Champ::EnteteEspacePied => self.entete_pied.espace_pied = valeur,
             Champ::ImagesHauteur => self.entete_pied.images_hauteur = valeur,
             Champ::NumerotationFigures => self.numerotation_figures = valeur,
             Champ::BiblioSautDePage => self.bibliographie.saut_de_page = valeur == "true",
@@ -1824,11 +2082,19 @@ impl MiseEnPage {
             Champ::CitationsCouleur => self.citations.couleur = valeur,
             Champ::CitationsDecalage => self.citations.decalage = valeur,
             Champ::CitationsItalique => self.citations.italique = valeur == "true",
+            Champ::CitationsEspacementAvant => self.citations.espacement_avant = valeur,
+            Champ::CitationsEspacementApres => self.citations.espacement_apres = valeur,
+            Champ::CitationsInterligne => self.citations.interligne = valeur,
             Champ::TextePoliceHebreu => self.texte.police_hebreu = valeur,
             Champ::TextePoliceGrecque => self.texte.police_grecque = valeur,
             Champ::TexteTaille => self.texte.taille = valeur,
             Champ::TexteInterligne => self.texte.interligne = valeur,
+            Champ::TexteInterligneListes => self.texte.interligne_listes = valeur,
             Champ::TexteEspacement => self.texte.espacement = valeur,
+            Champ::TexteEspacementAvant => self.texte.espacement_avant = valeur,
+            Champ::TexteEspacementApres => self.texte.espacement_apres = valeur,
+            Champ::TexteEspacementListesAvant => self.texte.espacement_listes_avant = valeur,
+            Champ::TexteEspacementListesApres => self.texte.espacement_listes_apres = valeur,
             Champ::TexteRetrait => self.texte.retrait = valeur,
             Champ::TexteJustification => self.texte.justification = valeur == "true",
             Champ::TexteCoupure => self.texte.coupure = valeur == "true",
@@ -1844,6 +2110,7 @@ impl MiseEnPage {
             Champ::TypoAvantSignes => self.typographie.avant_signes = valeur,
             Champ::TypoApresSignes => self.typographie.apres_signes = valeur,
             Champ::TypoApresVirgulePoint => self.typographie.apres_virgule_point = valeur,
+            Champ::TypoApresPointsSuspension => self.typographie.apres_points_suspension = valeur,
             Champ::TypoEspaceGuillemets => self.typographie.espace_guillemets = valeur,
             Champ::TypoGuillemets1 => ecrire_paire(&mut self.typographie.guillemets, 0, valeur),
             Champ::TypoGuillemets2 => ecrire_paire(&mut self.typographie.guillemets, 1, valeur),
@@ -1941,6 +2208,67 @@ impl MiseEnPage {
             }
             Champ::TitresEspacement6 => {
                 self.titres.espacement_6 = (!valeur.is_empty()).then_some(valeur)
+            }
+            Champ::TitresEspacementAvant => {
+                // Un réglage global est un choix de **tous** les niveaux :
+                // les surcharges par niveau qui le masqueraient sont
+                // effacées. L'auteur peut ensuite en reposer une.
+                if !valeur.is_empty() {
+                    self.titres.espacement_avant_1 = None;
+                    self.titres.espacement_avant_2 = None;
+                    self.titres.espacement_avant_3 = None;
+                    self.titres.espacement_avant_4 = None;
+                    self.titres.espacement_avant_5 = None;
+                    self.titres.espacement_avant_6 = None;
+                }
+                self.titres.espacement_avant = valeur;
+            }
+            Champ::TitresEspacementApres => {
+                if !valeur.is_empty() {
+                    self.titres.espacement_apres_1 = None;
+                    self.titres.espacement_apres_2 = None;
+                    self.titres.espacement_apres_3 = None;
+                    self.titres.espacement_apres_4 = None;
+                    self.titres.espacement_apres_5 = None;
+                    self.titres.espacement_apres_6 = None;
+                }
+                self.titres.espacement_apres = valeur;
+            }
+            Champ::TitresEspacementAvant1 => {
+                self.titres.espacement_avant_1 = (!valeur.is_empty()).then_some(valeur)
+            }
+            Champ::TitresEspacementAvant2 => {
+                self.titres.espacement_avant_2 = (!valeur.is_empty()).then_some(valeur)
+            }
+            Champ::TitresEspacementAvant3 => {
+                self.titres.espacement_avant_3 = (!valeur.is_empty()).then_some(valeur)
+            }
+            Champ::TitresEspacementAvant4 => {
+                self.titres.espacement_avant_4 = (!valeur.is_empty()).then_some(valeur)
+            }
+            Champ::TitresEspacementAvant5 => {
+                self.titres.espacement_avant_5 = (!valeur.is_empty()).then_some(valeur)
+            }
+            Champ::TitresEspacementAvant6 => {
+                self.titres.espacement_avant_6 = (!valeur.is_empty()).then_some(valeur)
+            }
+            Champ::TitresEspacementApres1 => {
+                self.titres.espacement_apres_1 = (!valeur.is_empty()).then_some(valeur)
+            }
+            Champ::TitresEspacementApres2 => {
+                self.titres.espacement_apres_2 = (!valeur.is_empty()).then_some(valeur)
+            }
+            Champ::TitresEspacementApres3 => {
+                self.titres.espacement_apres_3 = (!valeur.is_empty()).then_some(valeur)
+            }
+            Champ::TitresEspacementApres4 => {
+                self.titres.espacement_apres_4 = (!valeur.is_empty()).then_some(valeur)
+            }
+            Champ::TitresEspacementApres5 => {
+                self.titres.espacement_apres_5 = (!valeur.is_empty()).then_some(valeur)
+            }
+            Champ::TitresEspacementApres6 => {
+                self.titres.espacement_apres_6 = (!valeur.is_empty()).then_some(valeur)
             }
             Champ::TitresNumerotation => self.titres.numerotation = valeur,
             Champ::TitresEspacement => self.titres.espacement = valeur,
@@ -2055,12 +2383,36 @@ impl MiseEnPage {
                 | Champ::CitationsTaille
                 | Champ::CitationsDecalage
                 | Champ::TexteInterligne
+                | Champ::TexteInterligneListes
                 | Champ::TexteEspacement
+                | Champ::TexteEspacementAvant
+                | Champ::TexteEspacementApres
+                | Champ::TexteEspacementListesAvant
+                | Champ::TexteEspacementListesApres
                 | Champ::TexteRetrait
+                | Champ::EnteteEspaceEntete
+                | Champ::EnteteEspacePied
+                | Champ::CitationsEspacementAvant
+                | Champ::CitationsEspacementApres
+                | Champ::CitationsInterligne
                 | Champ::DecorEpaisseur
                 | Champ::DecorRayon
                 | Champ::DecorMarge
                 | Champ::TitresEspacement
+                | Champ::TitresEspacementAvant
+                | Champ::TitresEspacementApres
+                | Champ::TitresEspacementAvant1
+                | Champ::TitresEspacementAvant2
+                | Champ::TitresEspacementAvant3
+                | Champ::TitresEspacementAvant4
+                | Champ::TitresEspacementAvant5
+                | Champ::TitresEspacementAvant6
+                | Champ::TitresEspacementApres1
+                | Champ::TitresEspacementApres2
+                | Champ::TitresEspacementApres3
+                | Champ::TitresEspacementApres4
+                | Champ::TitresEspacementApres5
+                | Champ::TitresEspacementApres6
                 | Champ::TitresEspacement1
                 | Champ::TitresEspacement2
                 | Champ::TitresEspacement3
@@ -2239,6 +2591,65 @@ mod tests {
         assert_eq!(normaliser_mesure("-0.5em"), None, "pas de négatif");
     }
 
+    /// Les nouveaux espacements se lisent et s'écrivent par le même
+    /// vocabulaire de champs que les anciens : la fenêtre n'a pas besoin
+    /// de connaître leur structure.
+    /// Modifier le réglage global d'un titre efface les surcharges par
+    /// niveau qui l'empêcheraient de s'appliquer ; l'auteur peut ensuite en
+    /// reposer une.
+    #[test]
+    fn un_espacement_global_efface_les_surcharges_par_niveau() {
+        let mut normes = MiseEnPage::default();
+        normes.titres.espacement_avant_1 = Some("6pt".to_string());
+        normes.titres.espacement_avant_6 = Some("6pt".to_string());
+        normes.titres.espacement_apres_1 = Some("6pt".to_string());
+        normes.titres.espacement_apres_6 = Some("6pt".to_string());
+
+        normes.modifier(Champ::TitresEspacementAvant, "2em".to_string());
+        normes.modifier(Champ::TitresEspacementApres, "1em".to_string());
+
+        assert_eq!(normes.titres.espacement_avant_1, None);
+        assert_eq!(normes.titres.espacement_avant_6, None);
+        assert_eq!(normes.titres.espacement_apres_1, None);
+        assert_eq!(normes.titres.espacement_apres_6, None);
+        assert_eq!(normes.titres.espacement_avant, "2em");
+        assert_eq!(normes.titres.espacement_apres, "1em");
+    }
+
+    #[test]
+    fn les_espacements_avant_et_apres_sont_des_champs() {
+        let mut normes = MiseEnPage::default();
+
+        normes.modifier(Champ::TexteEspacementAvant, "2em".to_string());
+        normes.modifier(Champ::TexteEspacementApres, "1em".to_string());
+        normes.modifier(Champ::TexteEspacementListesAvant, "2.5em".to_string());
+        normes.modifier(Champ::TexteEspacementListesApres, "0.5em".to_string());
+        normes.modifier(Champ::CitationsEspacementAvant, "1.5em".to_string());
+        normes.modifier(Champ::CitationsEspacementApres, "2.5em".to_string());
+        normes.modifier(Champ::CitationsInterligne, "1.1em".to_string());
+        normes.modifier(Champ::TitresEspacementAvant, "1.8em".to_string());
+        normes.modifier(Champ::TitresEspacementApres, "0.9em".to_string());
+        normes.modifier(Champ::TitresEspacementAvant1, "2.4em".to_string());
+        normes.modifier(Champ::TitresEspacementApres6, "0.4em".to_string());
+        normes.modifier(Champ::EnteteEspaceEntete, "1cm".to_string());
+        normes.modifier(Champ::EnteteEspacePied, "1.25cm".to_string());
+
+        assert_eq!(normes.valeur(Champ::TexteEspacementAvant), "2em");
+        assert_eq!(normes.valeur(Champ::TexteEspacementApres), "1em");
+        assert_eq!(normes.valeur(Champ::TexteEspacementListesAvant), "2.5em");
+        assert_eq!(normes.valeur(Champ::TexteEspacementListesApres), "0.5em");
+        assert_eq!(normes.valeur(Champ::CitationsInterligne), "1.1em");
+        assert_eq!(normes.valeur(Champ::TitresEspacementAvant1), "2.4em");
+        assert_eq!(normes.valeur(Champ::TitresEspacementApres6), "0.4em");
+        assert_eq!(normes.valeur(Champ::EnteteEspaceEntete), "1cm");
+        assert_eq!(normes.valeur(Champ::EnteteEspacePied), "1.25cm");
+        assert!(MiseEnPage::est_mesure(Champ::TexteEspacementAvant));
+        assert!(MiseEnPage::est_mesure(Champ::TexteEspacementListesAvant));
+        assert!(MiseEnPage::est_mesure(Champ::TexteEspacementListesApres));
+        assert!(MiseEnPage::est_mesure(Champ::CitationsInterligne));
+        assert!(MiseEnPage::est_mesure(Champ::EnteteEspaceEntete));
+    }
+
     /// L'aperçu des guillemets montre les **trois** niveaux imbriqués,
     /// chacun dans sa propre paire (bug-report-8, T5.2).
     #[test]
@@ -2310,6 +2721,10 @@ mod tests {
 
         assert_eq!(mise_en_page.typographie.base, "française");
         assert_eq!(mise_en_page.typographie.avant_signes, "insécable");
+        assert_eq!(
+            mise_en_page.typographie.apres_points_suspension, "normale",
+            "une ancienne norme française reçoit l'espace de fin de phrase"
+        );
         assert!(
             !mise_en_page
                 .ecrire()
@@ -2320,6 +2735,23 @@ mod tests {
         );
     }
 
+    /// Une norme qui nomme sa base sans porter le nouveau champ reçoit le
+    /// défaut de cette base, et non une valeur vide.
+    #[test]
+    fn une_base_francaise_sans_champ_recoit_lespace_de_suspension() {
+        let norme = MiseEnPage::lire("[typographie]\nbase = \"française\"\n").expect("lisible");
+
+        assert_eq!(norme.typographie.apres_points_suspension, "normale");
+        assert_eq!(norme.typographie.avant_signes, "aucune");
+
+        // Un choix explicite d'aucune espace reste un choix.
+        let norme = MiseEnPage::lire(
+            "[typographie]\nbase = \"française\"\napres_points_suspension = \"aucune\"\n",
+        )
+        .expect("lisible");
+        assert_eq!(norme.typographie.apres_points_suspension, "aucune");
+    }
+
     /// Le défaut de langue charge ses règles, qu'on reprend ensuite.
     #[test]
     fn un_defaut_charge_ses_regles_et_elles_se_prennent_une_par_une() {
@@ -2327,6 +2759,7 @@ mod tests {
         typo.charger_le_defaut("française");
 
         assert_eq!(typo.avant_signes, "insécable");
+        assert_eq!(typo.apres_points_suspension, "normale");
         assert_eq!(typo.guillemets[0], "«»");
 
         // Une reprise, sans toucher au reste.
@@ -2356,6 +2789,17 @@ mod tests {
 
         mise_en_page.modifier(Champ::TypoApresVirgulePoint, "insécable".to_string());
         assert_eq!(mise_en_page.typographie.apres_virgule_point, "insécable");
+
+        mise_en_page.modifier(
+            Champ::TypoApresPointsSuspension,
+            "fine-insécable".to_string(),
+        );
+        assert_eq!(
+            mise_en_page.typographie.apres_points_suspension,
+            "fine-insécable"
+        );
+        mise_en_page.modifier(Champ::TexteInterligneListes, "1.4em".to_string());
+        assert_eq!(mise_en_page.texte.interligne_listes, "1.4em");
 
         mise_en_page.modifier(Champ::TypoGuillemets3, "‹›".to_string());
         assert_eq!(mise_en_page.valeur(Champ::TypoGuillemets3), "‹›");

@@ -117,10 +117,9 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             let texte = format!("{{{{p {cle}}}}}");
             state.editor.insert_at_cursor(&texte).map(Message::Editor)
         }
-        Message::PersonnesIndexInserer => state
-            .editor
-            .insert_at_cursor("{{index-personnes}}")
-            .map(Message::Editor),
+        Message::PersonnesIndexInserer => {
+            state.editor.insert_at_cursor("{{ip}}").map(Message::Editor)
+        }
         Message::EditionPersonneChamp(champ, valeur) => {
             if let Some(edition) = state.plugins.personnes.edition.as_mut() {
                 modifier_edition(edition, &champ, valeur);

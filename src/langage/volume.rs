@@ -54,6 +54,7 @@ pub fn mesurer_texte(source: &str) -> Volume {
 
 fn mesurer_bloc(bloc: &Bloc, volume: &mut Volume, dans_citation: bool) {
     match bloc {
+        Bloc::Paragraphe(contenu) if est_une_balise_seule(contenu) => {}
         Bloc::Titre { contenu, .. } | Bloc::Paragraphe(contenu) => {
             mesurer_inline(contenu, volume, false, dans_citation)
         }
@@ -79,7 +80,7 @@ fn mesurer_bloc(bloc: &Bloc, volume: &mut Volume, dans_citation: bool) {
         Bloc::Décor { bloc, .. } | Bloc::Canonique(bloc) => {
             mesurer_bloc(bloc, volume, dans_citation)
         }
-        Bloc::Garde(contenu) => {
+        Bloc::Garde(contenu) | Bloc::Place { contenu, .. } => {
             for bloc in contenu {
                 mesurer_bloc(bloc, volume, dans_citation);
             }
@@ -96,9 +97,20 @@ fn mesurer_bloc(bloc: &Bloc, volume: &mut Volume, dans_citation: bool) {
         | Bloc::IndexPersonnes
         | Bloc::Sommaire
         | Bloc::Separateur
+        | Bloc::LigneVide
         | Bloc::Commentaire(_)
         | Bloc::SautDePage => {}
     }
+}
+
+/// Une ligne qui n'est qu'une balise — même incomplète, comme un tableau
+/// sans grille — ne compte pas comme des mots de l'auteur.
+fn est_une_balise_seule(inline: &[Inline]) -> bool {
+    let [Inline::Texte(texte)] = inline else {
+        return false;
+    };
+    let texte = texte.trim();
+    texte.starts_with("{{") && texte.ends_with("}}") && !texte[2..texte.len() - 2].contains("}}")
 }
 
 fn mesurer_inline(inline: &[Inline], volume: &mut Volume, dans_note: bool, dans_citation: bool) {

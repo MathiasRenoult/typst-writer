@@ -38,27 +38,26 @@ que l'écrivain veut dire.
 Une citation, une image, un tableau paraissent comme les normes le
 disent. Rien à écrire : le décor est le **défaut** du projet.
 
-### L'intention : un nom
+### L'intention : un callout
 
-Quand un bloc doit paraître autrement, la source dit un **nom** — pas une
-mesure :
+Quand un bloc doit paraître autrement, la source dit un **callout** — pas
+une mesure :
 
-    {encadré}
+    {{callout note}}
     > une note encadrée
 
-    {plein}
+    {{callout citation}}
     > une citation sur fond teinté
 
-Le vocabulaire est court et sémantique : `encadré` prend dans les normes
-sa couleur, son épaisseur, son rayon et sa marge ; `plein` y prend son
-remplissage. Les noms se combinent — `{encadré plein}` — et l'ajout d'un
-nom est une ligne de table, pas une refonte.
+Le callout prend dans les normes sa couleur, son épaisseur, son rayon et sa
+marge. Le ton et le titre sont les seules intentions ; l'ajout d'un ton est
+une ligne de table, pas une refonte.
 
 ### L'exception : la mesure
 
 Le détail rare reste possible — mais il est l'exception, et il le reste :
 
-    {encadré rayon=0pt}
+    {{rayon=0pt}}
     > encadrée, à angles droits
 
 Les paires sont `clé=valeur` ; une valeur à espace s'accôle. Une mesure
@@ -93,13 +92,14 @@ nom français a son argument :
 | `marge` | `inset` | `8pt`, `(x: 4pt, y: 8pt)` |
 | `marge_ext` | `outset` | `2pt` |
 | `espace` | `spacing` | `1em` |
-| `position` | `place(...)` | `haut`, `centre`, `bas`, `haut-gauche`… |
+| `position` | `place(...)` | `haut`, `centre`, `bas`, `haut-gauche`… (groupe placé seulement) |
 
-`position` est la seule propriété de **placement** : elle ne décore pas le
-bloc, elle le pose sur la page. Les valeurs sont sémantiques et volontairement
-limitées (`haut`, `centre`, `bas`, leurs coins) ; une valeur inconnue ne
-produit aucun `#place`, et le bloc reste dans le flux. C'est ce qui permet
-de composer une page de garde sans écrire de Typst dans la source.
+Le placement n'est plus une propriété de décor : le groupe `{{place …}}` …
+`{{/place}}` pose **plusieurs blocs** d'un seul geste. Il accepte les positions
+sémantiques (`haut`, `centre`, `bas`, leurs coins), et les mesures `x=`,
+`y=` et `largeur=`. Une valeur inconnue ne produit aucun `#place`, et le
+contenu reste dans le flux. C'est ce qui permet de composer une page de
+garde sans écrire de Typst dans la source.
 
 Une clé que la table ne connaît pas passe **telle quelle** : le Typst
 reste le maître du rendu, et c'est lui qui dira s'il la comprend. C'est
@@ -138,9 +138,8 @@ ordre — et le générateur au hasard qui juge la dernière étape :
 
 - **Le lecteur de lien est la leçon de toutes les formes** : `![…](…)`
   est le lien à l'`!` près, et il hérite de l'imbrication des crochets,
-  des échappements et de l'opacité du code. Une forme nouvelle qui
-  ressemble à une forme ancienne **s'appuie sur son lecteur**, elle ne
-  l'imite pas.
+  des échappements et de l'opacité du code. Une forme nouvelle s'appuie
+  sur le lecteur existant, elle ne l'imite pas.
 - **On lit depuis la fin** quand la donnée le permet : la cible n'a ni
   parenthèse ni saut de ligne, donc le délimiteur se trouve sans
   ambiguïté — une légende qui contient un lien ne coupe plus rien.
@@ -174,8 +173,7 @@ extension les tient :
 
 1. le Document structuré est la source de vérité ;
 2. `parse(serialiser(document)) == document` pour tout document
-   canonique — éprouvé au hasard, pour les formes neuves comme pour
-   les anciennes ;
+   canonique — éprouvé au hasard, sur les formes neuves ;
 3. ce qui n'est pas reconnu reste du texte, ou du bloc brut Typst ;
 4. le même Document génère toujours le même corps Typst ;
 5. les échappements sont uniformes, et un échappement fait un littéral ;

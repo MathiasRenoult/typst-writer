@@ -1,6 +1,6 @@
 # Installer typst-writer sous Linux
 
-La version 0.6.3 est publiée **sans paquet binaire ni artefact de test**.
+La version 0.6.4 est publiée **sans paquet binaire ni artefact de test**.
 Le code source est la référence.
 
 ## Compiler depuis les sources

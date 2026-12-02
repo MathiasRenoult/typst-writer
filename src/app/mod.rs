@@ -3324,6 +3324,16 @@ fn aller_au_lien_interne(state: &mut State, reference: &str) -> Task<Message> {
         .map(Message::Editor)
 }
 
+/// Relance l'aperçu après une écriture des normes.
+///
+/// `pending` seul ne suffit pas : le tick le voit levé et s'arrête, sans
+/// qu'aucune tâche ne travaille — le document restait « en compilation »
+/// jusqu'au redémarrage. Ce raccourci pose le drapeau **avec** la tâche.
+pub(crate) fn relancer_compilation(state: &mut State) -> Task<Message> {
+    state.render.pending = true;
+    compile_task(state)
+}
+
 /// Lance la compilation du document (moteur Typst en bibliothèque).
 fn compile_task(state: &State) -> Task<Message> {
     let cle = (

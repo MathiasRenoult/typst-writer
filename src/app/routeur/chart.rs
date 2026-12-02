@@ -2,7 +2,7 @@
 //!
 //! Le panneau est une fenêtre à part : il ne s'ouvre que si l'add-on
 //! « graphiques » est actif (la porte de [`Message::plugin`]) et vérifie les
-//! données avant de poser la balise `{chart}` dans le document.
+//! données avant de poser la balise `{{ch}` dans le document.
 
 use crate::app::{Message, State};
 use crate::langage::chart;

@@ -194,7 +194,6 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                     state.reglages = norme.clone();
                     state.norme_document = nom.clone();
                     state.configurer_les_plugins_selon_les_normes();
-                    state.render.pending = true;
                     state.rafraichir_statistiques_bibliques();
                     if let Some(dialogue) = state.mise_en_page.as_mut() {
                         dialogue.reglages = norme;
@@ -205,6 +204,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                     state.note = Some(crate::app::state::Note::info(format!(
                         "La norme « {nom} » est appliquée au document."
                     )));
+                    return crate::app::relancer_compilation(state);
                 }
                 Err(message) => {
                     state.note = Some(crate::app::state::Note::erreur(message));

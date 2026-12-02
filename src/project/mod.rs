@@ -3566,6 +3566,7 @@ fn semer_normes(chemin: &std::path::Path) -> Result<(), String> {
             coupure: true,
             langue: "fr".to_string(),
             typographie: None,
+            ..Default::default()
         },
         titres: Titres::default(),
         numerotation: NumerotationPage::default(),

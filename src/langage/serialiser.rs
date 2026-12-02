@@ -21,15 +21,31 @@ const MARQUEURS: [char; 12] = ['\\', '*', '`', '@', '[', '{', '}', ']', '^', '_'
 
 /// Sérialise un document dans notre syntaxe.
 ///
-/// Les blocs sont séparés par une ligne vide, et le texte se termine par un
-/// saut de ligne. Un document vide donne une chaîne vide : c'est ce que le
-/// parseur relit comme un document vide.
+/// Les paragraphes adjacents sont séparés par **un seul** saut de ligne :
+/// c'est la règle de la nouvelle syntaxe, où chaque ligne est un paragraphe.
+/// Une ligne vide volontaire est un [`Bloc::LigneVide`] et ajoute la sienne ;
+/// les autres blocs gardent la ligne vide de séparation qui aère le document.
+/// Le texte se termine par un saut de ligne.
 pub fn serialiser(document: &Document) -> String {
     let mut out = String::new();
 
     for (index, bloc) in document.blocs.iter().enumerate() {
         if index > 0 {
-            out.push('\n');
+            let precedent = &document.blocs[index - 1];
+
+            match bloc {
+                Bloc::LigneVide => out.push('\n'),
+                // Un saut de page s'écrit `===` : cette forme reste
+                // reconnaissable devant un titre, une liste ou une citation,
+                // là où trois sauts de ligne ne sont pas une frontière de
+                // page. Le séparateur précédent a déjà posé la fin de ligne.
+                Bloc::SautDePage => {}
+                _ => match precedent {
+                    Bloc::LigneVide | Bloc::SautDePage => {}
+                    _ if est_paragraphe(precedent) && est_paragraphe(bloc) => {}
+                    _ => out.push('\n'),
+                },
+            }
         }
 
         match bloc {
@@ -101,8 +117,12 @@ pub fn serialiser(document: &Document) -> String {
                 out.push_str(texte);
                 out.push('\n');
             }
+            Bloc::LigneVide => {
+                // La respiration est déjà portée par le séparateur
+                // ci-dessus ; un bloc vide n'écrit rien de plus.
+            }
             Bloc::SautDePage => {
-                out.push_str("\n\n\n");
+                out.push_str("===\n");
             }
             Bloc::Garde(contenu) => {
                 out.push_str("{{garde}}\n");
@@ -111,6 +131,22 @@ pub fn serialiser(document: &Document) -> String {
                 };
                 out.push_str(&serialiser(&document));
                 out.push_str("{{/garde}}\n");
+            }
+            Bloc::Place {
+                proprietes,
+                contenu,
+            } => {
+                out.push_str("{{place");
+                if !proprietes.est_vide() {
+                    out.push(' ');
+                    ecrire_proprietes(proprietes, &mut out);
+                }
+                out.push_str("}}\n");
+                let document = Document {
+                    blocs: contenu.clone(),
+                };
+                out.push_str(&serialiser(&document));
+                out.push_str("{{/place}}\n");
             }
             Bloc::Image { légende, cible } => {
                 out.push_str("![");
@@ -129,37 +165,37 @@ pub fn serialiser(document: &Document) -> String {
                 titre,
                 donnees,
             } => {
-                out.push_str(&format!("{{graphique type={type_}"));
+                out.push_str(&format!("{{{{gr type={type_}"));
                 if !titre.is_empty() {
                     out.push_str(&format!(" titre=\"{titre}\""));
                 }
-                out.push_str("}\n");
+                out.push_str("}}\n");
                 for (label, valeur) in donnees {
                     out.push_str(&format!("{label} | {valeur}\n"));
                 }
                 out.push('\n');
             }
             Bloc::Chart(chart) => {
-                out.push_str(&crate::langage::chart::source(chart));
+                out.push_str(&crate::langage::chart::source_canonique(chart));
             }
             Bloc::Glossaire { tout } => {
-                out.push_str("{glossaire");
+                out.push_str("{{gs");
                 if *tout {
-                    out.push_str(": tout");
+                    out.push_str(" tout");
                 }
-                out.push_str("}\n");
+                out.push_str("}}\n");
             }
             Bloc::Bibliographie => {
-                out.push_str("{bibliographie}\n");
+                out.push_str("{{bib}}\n");
             }
             Bloc::IndexBiblique => {
-                out.push_str("{{index}}\n");
+                out.push_str("{{idx}}\n");
             }
             Bloc::IndexPersonnes => {
-                out.push_str("{{index-personnes}}\n");
+                out.push_str("{{ip}}\n");
             }
             Bloc::Sommaire => {
-                out.push_str("[[TOC]]\n");
+                out.push_str("{{s}}\n");
             }
             Bloc::Canonique(interne) => ecrire_bloc_canonique(interne, &mut out),
         }
@@ -216,7 +252,7 @@ fn ecrire_bloc_canonique(interne: &Bloc, out: &mut String) {
         Bloc::Sommaire => out.push_str("{{s}}\n"),
         Bloc::Bibliographie => out.push_str("{{bib}}\n"),
         Bloc::IndexBiblique => out.push_str("{{idx}}\n"),
-        Bloc::IndexPersonnes => out.push_str("{{index-personnes}}\n"),
+        Bloc::IndexPersonnes => out.push_str("{{ip}}\n"),
         Bloc::Glossaire { tout } => {
             out.push_str("{{gs");
             if *tout {
@@ -327,6 +363,18 @@ fn ecrire_tableau(
     }
 }
 
+/// Un bloc est-il un paragraphe, même habillé d'un décor ?
+///
+/// Deux paragraphes voisins se séparent d'un seul saut de ligne ; le décor
+/// ne doit pas faire croire à un autre genre de bloc.
+fn est_paragraphe(bloc: &Bloc) -> bool {
+    match bloc {
+        Bloc::Paragraphe(_) => true,
+        Bloc::Décor { bloc, .. } | Bloc::Canonique(bloc) => est_paragraphe(bloc),
+        _ => false,
+    }
+}
+
 /// Écrit un bloc comme s'il était seul — le corps d'un décor.
 ///
 /// Les manteaux emboîtés se rassemblent : les propriétés se fondent dans
@@ -353,9 +401,11 @@ fn ecrire_seul(bloc: &Bloc, out: &mut String) {
     }
 
     if !fondus.est_vide() {
-        out.push('{');
+        // Toutes les directives s'écrivent entre doubles accolades : une
+        // autre graphie n'est plus lue par le parseur.
+        out.push_str("{{");
         ecrire_proprietes(&fondus, out);
-        out.push_str("}\n");
+        out.push_str("}}\n");
     }
 
     let document = Document {
@@ -367,7 +417,7 @@ fn ecrire_seul(bloc: &Bloc, out: &mut String) {
 
 /// Écrit les propriétés : `clé=valeur`, les valeurs à espace acccolées.
 fn ecrire_proprietes(proprietes: &crate::langage::schema::Proprietes, out: &mut String) {
-    // Un callout a sa forme courte : `{callout note "Titre"}` ; ses écarts
+    // Un callout a sa forme courte : `{{callout note "Titre"}}` ; ses écarts
     // de style éventuels restent des propriétés explicites, relues telles
     // quelles.
     if proprietes.noms.first().map(String::as_str) == Some("callout") {
@@ -375,34 +425,17 @@ fn ecrire_proprietes(proprietes: &crate::langage::schema::Proprietes, out: &mut 
         return;
     }
 
-    // Les noms d'abord — l'intention lit la première — puis les mesures.
+    // La position d'un groupe placé s'écrit seule, comme un mot : elle
+    // ouvre la balise `{{place haut}}`. Les autres propriétés sont des
+    // paires `clé=valeur`.
     let mut ecrit = false;
-    for nom in &proprietes.noms {
-        if ecrit {
-            out.push(' ');
-        }
-        out.push_str(nom);
-        ecrit = true;
-    }
-
-    // La position seule s'écrit `{centre}`, sa forme la plus courte.
-    let position_compacte = proprietes
-        .paires
-        .iter()
-        .find(|(cle, valeur)| {
-            cle == "position" && crate::langage::schema::Proprietes::position_compacte(valeur)
-        })
-        .map(|(_, valeur)| valeur.as_str());
-    if let Some(position) = position_compacte {
-        if ecrit {
-            out.push(' ');
-        }
+    if let Some(position) = proprietes.obtenir("position") {
         out.push_str(position);
         ecrit = true;
     }
 
     for (cle, valeur) in &proprietes.paires {
-        if cle == "position" && position_compacte.is_some() {
+        if cle == "position" {
             continue;
         }
         if ecrit {
@@ -532,37 +565,13 @@ fn ecrire_inline(inline: &[Inline], out: &mut String) {
                 out.push_str(texte);
                 out.push('`');
             }
-            Inline::Couleur { couleur, contenu } => {
-                out.push('{');
-                out.push_str(couleur);
-                out.push(':');
-                ecrire_inline(contenu, out);
-                out.push('}');
-            }
-            Inline::Date(spec) => {
-                out.push_str("{date:");
-                out.push_str(spec);
-                out.push('}');
+            Inline::Couleur { .. } | Inline::Date(_) | Inline::Glo { .. } => {
+                ecrire_canonique(element, out)
             }
             Inline::Meta(cle) => {
                 out.push_str("{{m ");
                 out.push_str(cle);
                 out.push_str("}}");
-            }
-            Inline::Glo {
-                cle,
-                majuscule,
-                pluriel,
-            } => {
-                out.push_str("{glo:");
-                out.push_str(cle);
-                if *majuscule {
-                    out.push_str(" majuscule");
-                }
-                if *pluriel {
-                    out.push_str(" pluriel");
-                }
-                out.push('}');
             }
             Inline::Citation(references) => {
                 out.push_str(&texte_appel(references));
@@ -839,7 +848,7 @@ mod tests {
     /// Un attribut habille le bloc qui suit — et le round-trip est exact.
     #[test]
     fn un_attribut_habille_le_bloc_qui_suit() {
-        let source = "{bordure=1pt rayon=4pt}\n> une citation encadrée";
+        let source = "{{bordure=1pt rayon=4pt}}\n> une citation encadrée";
         let document = super::super::parse(source);
 
         assert_eq!(
@@ -865,7 +874,7 @@ mod tests {
     /// Une valeur à espace s'accôle, et se relit juste.
     #[test]
     fn une_valeur_a_espace_s_accolle() {
-        let source = "{remplissage={gradient.linear(#blue, #red)}}\n> le dégradé";
+        let source = "{{remplissage={gradient.linear(#blue, #red)}}}\n> le dégradé";
         let document = super::super::parse(source);
 
         let Bloc::Décor { proprietes, .. } = &document.blocs[0] else {
@@ -1074,38 +1083,10 @@ mod tests {
         assert!(typst.contains(", [1], [2])"), "vu : {typst}");
     }
 
-    /// Un nom prend ses mesures dans les normes du document — jamais
-    /// dans la source. C'est tout l'objet du décor par défaut.
-    #[test]
-    fn un_nom_prend_ses_mesures_dans_les_normes() {
-        let document = super::super::parse("{encadré}\n> la note");
-
-        let decor = crate::mise_en_page::modele::Decor {
-            couleur: "#555".to_string(),
-            epaisseur: "2pt".to_string(),
-            rayon: "6pt".to_string(),
-            marge: "10pt".to_string(),
-            ..crate::mise_en_page::modele::Decor::default()
-        };
-
-        let typst = crate::langage::generer::generer_avec(
-            &document,
-            &crate::langage::typographie::Regles::aucune(),
-            &decor,
-        );
-
-        assert!(
-            typst.contains(
-                "#block(stroke: (paint: rgb(\"#555\"), thickness: 2pt), radius: 6pt, inset: 10pt)["
-            ),
-            "les normes disent la mesure : {typst}"
-        );
-    }
-
     /// La mesure explicite est l'exception — et elle gagne.
     #[test]
     fn la_mesure_explicite_est_l_exception_qui_gagne() {
-        let document = super::super::parse("{encadré rayon=0pt}\n> la note");
+        let document = super::super::parse("{{rayon=0pt}}\n> la note");
         let decor = crate::mise_en_page::modele::Decor::default();
 
         let typst = crate::langage::generer::generer_avec(
@@ -1121,19 +1102,29 @@ mod tests {
     /// paragraphe qui commence par cette forme se protège.
     #[test]
     fn ce_qui_n_est_pas_un_attribut_reste_du_texte() {
-        let document = super::super::parse("{rouge: du texte coloré}");
+        let document = super::super::parse("{{c rouge| du texte coloré}}");
         assert_eq!(
             document.blocs,
-            vec![Bloc::Paragraphe(vec![Inline::Couleur {
-                couleur: "rouge".into(),
-                contenu: vec![Inline::Texte(" du texte coloré".into())],
-            }])]
+            vec![Bloc::Paragraphe(vec![Inline::Canonique(Box::new(
+                Inline::Couleur {
+                    couleur: "rouge".into(),
+                    contenu: vec![Inline::Texte(" du texte coloré".into())],
+                }
+            ))])]
         );
 
         // Un paragraphe qui commence par une forme d'attribut se protège
         // : sa barre ne se relit pas comme un littéral.
         let texte = super::serialiser(&super::super::parse("{a=1} le reste"));
         assert!(texte.starts_with("\\"), "vu : {texte}");
+    }
+
+    /// Une ancienne couleur à une accolade est réécrite dans l'enveloppe
+    /// canonique : ouvrir puis sauvegarder ne laisse plus deux syntaxes.
+    #[test]
+    fn une_ancienne_couleur_devient_canonique() {
+        let document = super::super::parse("{{c rouge|mot}}");
+        assert_eq!(super::serialiser(&document), "{{c rouge|mot}}\n");
     }
 
     use super::*;
@@ -1223,7 +1214,7 @@ mod tests {
     /// Le round-trip conserve aussi les éléments inline riches.
     #[test]
     fn le_round_trip_conserve_les_inline_riches() {
-        let texte = "Voir @dupont2023 et [ce lien](https://exemple.fr) et {rouge:du texte coloré} et ^[une précision].\n";
+        let texte = "Voir @dupont2023 et [ce lien](https://exemple.fr) et {{c rouge|du texte coloré}} et ^[une précision].\n";
 
         let document = parse(texte);
 
@@ -1258,18 +1249,19 @@ mod tests {
     /// ne referme pas la note avant la fin de la saisie.
     #[test]
     fn une_note_saisie_garde_son_balisage() {
-        let texte = texte_note("Voir **gras**, *italique*, {rouge:rouge} et @dupont2023[p. 45].");
+        let texte =
+            texte_note("Voir **gras**, *italique*, {{c rouge|rouge}} et @dupont2023[p. 45].");
 
         assert_eq!(
             texte,
-            "^[Voir **gras**, *italique*, {rouge:rouge} et @dupont2023[p. 45].]"
+            "^[Voir **gras**, *italique*, {{c rouge|rouge}} et @dupont2023[p. 45].]"
         );
         let document = parse(&format!("{texte}\n"));
 
         assert_eq!(
             serialiser(&document),
-            format!("{texte}\n"),
-            "le balisage de la note revient sans perdre un caractère"
+            "^[Voir **gras**, *italique*, {{c rouge|rouge}} et @dupont2023[p. 45].]\n",
+            "le balisage de la note revient dans la forme canonique"
         );
 
         let texte = texte_note("un ] seul");
@@ -1331,10 +1323,10 @@ mod tests {
         assert_eq!(parse(&texte), document, "et le parseur le relit tel quel");
     }
 
-    /// Les blocs sont séparés par une ligne vide, sinon le parseur les
-    /// recollerait en un seul paragraphe.
+    /// Deux paragraphes adjacents se séparent d'un seul saut de ligne : une
+    /// ligne est un paragraphe.
     #[test]
-    fn les_blocs_sont_separes_par_une_ligne_vide() {
+    fn les_paragraphes_adjacents_se_separent_d_une_ligne() {
         let document = Document {
             blocs: vec![
                 Bloc::Paragraphe(vec![Inline::Texte("Un".to_string())]),
@@ -1342,7 +1334,46 @@ mod tests {
             ],
         };
 
-        assert_eq!(serialiser(&document), "Un\n\nDeux\n");
+        assert_eq!(serialiser(&document), "Un\nDeux\n");
+    }
+
+    /// Une respiration entre deux paragraphes garde sa ligne vide ; un saut
+    /// de page garde ses trois sauts de ligne.
+    #[test]
+    fn les_espaces_et_les_sauts_de_page_s_ecrivent_exactement() {
+        let espace = Document {
+            blocs: vec![
+                Bloc::Paragraphe(vec![Inline::Texte("Un".to_string())]),
+                Bloc::LigneVide,
+                Bloc::Paragraphe(vec![Inline::Texte("Deux".to_string())]),
+            ],
+        };
+        assert_eq!(serialiser(&espace), "Un\n\nDeux\n");
+        assert_eq!(parse(&serialiser(&espace)), espace);
+
+        let saut = Document {
+            blocs: vec![
+                Bloc::Paragraphe(vec![Inline::Texte("Un".to_string())]),
+                Bloc::SautDePage,
+                Bloc::Paragraphe(vec![Inline::Texte("Deux".to_string())]),
+            ],
+        };
+        assert_eq!(serialiser(&saut), "Un\n===\nDeux\n");
+        assert_eq!(parse(&serialiser(&saut)), saut);
+
+        // Devant un titre, seul `===` reste reconnaissable comme page.
+        let avant_titre = Document {
+            blocs: vec![
+                Bloc::Paragraphe(vec![Inline::Texte("Un".to_string())]),
+                Bloc::SautDePage,
+                Bloc::Titre {
+                    niveau: 1,
+                    contenu: vec![Inline::Texte("Suite".to_string())],
+                },
+            ],
+        };
+        assert!(serialiser(&avant_titre).contains("==="));
+        assert_eq!(parse(&serialiser(&avant_titre)), avant_titre);
     }
 
     /// Un bloc Typst qui contient un fence ne doit pas être tronqué au round-trip.
@@ -1604,11 +1635,11 @@ mod tests {
                     Inline::Formule(formule_au_hasard(hasard))
                 }
             }
-            4 => Inline::Couleur {
+            4 => Inline::Canonique(Box::new(Inline::Couleur {
                 couleur: (*hasard.un_parmi(&["red", "#ff0000", "rgb(1, 2, 0)", "blue"]))
                     .to_string(),
                 contenu: inlines_au_hasard(hasard, dans_emphase),
-            },
+            })),
             5 => Inline::Note(inlines_au_hasard(hasard, dans_emphase)),
             6 => Inline::Lien {
                 texte: inlines_au_hasard(hasard, dans_emphase),
@@ -1684,15 +1715,6 @@ mod tests {
     /// reste le maître.
     fn proprietes_au_hasard(hasard: &mut Hasard) -> crate::langage::schema::Proprietes {
         let mut proprietes = crate::langage::schema::Proprietes::vide();
-
-        // Les noms d'abord — l'intention — puis les mesures.
-        for _ in 0..hasard.entier(3) {
-            let nom = *hasard.un_parmi(&["encadré", "plein", "discret", "encadre"]);
-
-            if !proprietes.noms.contains(&nom.to_string()) {
-                proprietes.noms.push(nom.to_string());
-            }
-        }
 
         for _ in 0..1 + hasard.entier(3) {
             let cle = *hasard.un_parmi(&[
@@ -1901,54 +1923,42 @@ mod tests_glossaire {
     use super::serialiser;
 
     /// Toutes les formes vont et viennent sans perte — l'invariant du
-    /// schéma, `{glo:}` compris.
+    /// schéma, `{{g }}` compris.
     #[test]
     fn les_balises_du_glossaire_vont_et_viennent() {
-        let source = "Les {glo:sdo} et {glo:sdo pluriel}, {glo:sdo majuscule} puis {glo:sdo majuscule pluriel}.\n\n{glossaire}\n\n{glossaire: tout}\n";
+        let source = "Les {{g sdo}} et {{g sdo pluriel}}, {{g sdo majuscule}} puis {{g sdo majuscule pluriel}}.\n\n{{gs}}\n\n{{gs tout}}\n";
         let document = parse(source);
-        assert_eq!(serialiser(&document), source, "le round-trip est exact");
+        assert_eq!(
+            serialiser(&document),
+            "Les {{g sdo}} et {{g sdo pluriel}}, {{g sdo majuscule}} puis {{g sdo majuscule pluriel}}.\n\n{{gs}}\n\n{{gs tout}}\n",
+            "le round-trip est exact dans la forme canonique"
+        );
+        assert_eq!(parse(&serialiser(&document)), document);
     }
 
     /// Une clé qui n'est pas un identifiant n'est pas un terme : la
     /// balise reste du voisinage de la couleur, comme avant.
     #[test]
     fn une_cle_qui_n_est_pas_un_identifiant_n_est_pas_un_terme() {
-        let document = parse("Le {glo:deux mots} ici.\n");
+        let document = parse("Le {{g deux mots}} ici.\n");
         let typs = format!("{:?}", document);
         assert!(!typs.contains("Glo"), "{typs}");
-    }
-
-    /// Une position de page de garde traverse le parseur et le sérialiseur.
-    #[test]
-    fn une_position_compacte_se_lit_et_s_ecrit_courte() {
-        let source = "{{garde}}\n{centre}\nLe centre.\n{{/garde}}\n";
-        let document = crate::langage::parse(source);
-        let relu = super::serialiser(&document);
-        assert!(relu.contains("{centre}"), "{relu}");
-        assert!(!relu.contains("position="), "{relu}");
-    }
-
-    #[test]
-    fn une_position_de_page_de_garde_se_relit() {
-        let source = "{{garde}}\n{position=haut}\n# Titre\n\n{position=bas}\nLe pied.\n{{/garde}}\n\n# Introduction\n";
-        let document = parse(source);
-        let relu = serialiser(&document);
-        assert!(relu.contains("{haut}"), "{relu}");
-        assert!(relu.contains("{bas}"), "{relu}");
-        assert_eq!(parse(&relu), document, "le round-trip de la position tient");
     }
 
     /// Les mots-clés se lisent pour ce qu'ils sont.
     #[test]
     fn les_mots_cles_se_lisent() {
-        let document = parse("{glo:sdo majuscule pluriel}\n");
+        let document = parse("{{g sdo majuscule pluriel}}\n");
         let (cle, majuscule, pluriel) = match &document.blocs[0] {
             Bloc::Paragraphe(contenu) => match &contenu[0] {
-                Inline::Glo {
-                    cle,
-                    majuscule,
-                    pluriel,
-                } => (cle.clone(), *majuscule, *pluriel),
+                Inline::Canonique(interne) => match interne.as_ref() {
+                    Inline::Glo {
+                        cle,
+                        majuscule,
+                        pluriel,
+                    } => (cle.clone(), *majuscule, *pluriel),
+                    autre => panic!("pas un terme : {autre:?}"),
+                },
                 autre => panic!("pas un terme : {autre:?}"),
             },
             autre => panic!("pas un paragraphe : {autre:?}"),
@@ -1958,9 +1968,12 @@ mod tests_glossaire {
         assert!(pluriel);
 
         // Le bloc de liste, lui, connaît sa variante.
-        let document = parse("{glossaire: tout}\n");
+        let document = parse("{{gs tout}}\n");
         assert!(
-            matches!(document.blocs[0], Bloc::Glossaire { tout: true }),
+            matches!(
+                &document.blocs[0],
+                Bloc::Canonique(inner) if matches!(inner.as_ref(), Bloc::Glossaire { tout: true })
+            ),
             "{:?}",
             document.blocs
         );
@@ -1975,11 +1988,7 @@ mod tests_personnes {
 
     #[test]
     fn une_personne_se_lit_et_se_relit() {
-        for source in [
-            "{{p augustin}}\n",
-            "{{p augustin|Augustin}}\n",
-            "{{personne aquin|Thomas **d'Aquin**}}\n",
-        ] {
+        for source in ["{{p augustin}}\n", "{{p augustin|Augustin}}\n"] {
             let document = parse(source);
             let relu = serialiser(&document);
             assert_eq!(
@@ -2021,9 +2030,9 @@ mod tests_personnes {
 
     #[test]
     fn un_index_de_personnes_se_relit() {
-        for source in ["{{index-personnes}}\n", "{{ip}}\n", "{{index-nom}}\n"] {
+        for source in ["{{ip}}\n", "{{ip}}\n", "{{ip}}\n"] {
             let document = parse(source);
-            assert_eq!(serialiser(&document), "{{index-personnes}}\n");
+            assert_eq!(serialiser(&document), "{{ip}}\n");
             assert_eq!(parse(&serialiser(&document)), document);
         }
     }

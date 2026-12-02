@@ -68,36 +68,17 @@ brutal, un ancien marqueur `.verrou` peut demander une intervention :
 fermez toutes les instances avant de retirer ce marqueur, jamais l'ancre
 native. Conservez des copies de vos travaux importants.
 
-## Exporter
+## Exporter et faire voyager
 
-`Ctrl+E` écrit le PDF à côté du projet. L'export suit les normes du
-document — papier, marges, typographie, décor — et la bibliographie s'y
-imprime selon le style du projet. Le panneau Projets porte aussi :
+Les exports PDF, Markdown, DOCX, `.tw` unique et archive de projet sont
+décrits dans [Exporter](exports.md). Le PDF suit les normes du document et le
+style bibliographique du projet ; les exports en série d'une sélection de
+projets vont dans un dossier choisi, sans écraser un fichier existant.
 
-- **Exporter en Markdown…** : le document au canonique — les notes
-  `^[…]` et citations `@clé[…]` y restent lisibles, quoique non
-  standard ;
-- **Exporter en DOCX…** : par LibreOffice. Titres, tableaux, citations et
-  images y survivent ; **les notes deviennent du texte `[note: …]`** — une
-  confirmation le rappelle avant de choisir la destination. Sans LibreOffice,
-  le geste dit son remède (installer LibreOffice, ou exporter en Markdown).
-
-## Faire voyager un projet
-
-**Exporter le projet (archive)…** écrit une archive unique : la source,
-les normes, les styles, les bibliographies et les ressources, avec un
-manifeste qui dit l'inventaire — et **ce qui manque déjà** (les images
-appelées mais absentes, par exemple). Si des versions bibliques sont
-installées, une question propose de les joindre : **Oui** les copie avec
-leur empreinte, **Non** laisse l'archive au projet seul. Les textes joints
-ne doivent être transportés que si vous détenez les droits.
-
-**Importer une sauvegarde…** restitue le projet, octet pour octet. Rien
-n'est jamais écrasé sans choix : la moindre collision pose la question,
-et ce qui est remplacé part à la corbeille — d'où il se retrouve. Un
-import interrompu laisse la destination exactement comme avant. Si
-l'archive contient des versions bibliques, une confirmation rappelle les
-droits avant de les installer.
+Une archive contient la source, les normes, les styles, les bibliographies et
+les ressources, avec un manifeste qui dit ce qui manque déjà. Les versions
+bibliques ajoutées ne sont jointes que si vous le demandez et si vous détenez
+les droits sur ces textes.
 
 ## Versions et changements extérieurs
 
@@ -119,9 +100,7 @@ de fichiers y affiche la date lisible de chacune.
    document et s'ouvre dans l'éditeur.
 
 Le dossier reste accessible par **Ouvrir les sauvegardes du projet** pour une
-récupération manuelle. Une copie porte le nom du document suivi de son heure
-(`document.tw.1762000000`) ; les copies d'un même document sont espacées d'au
-moins une minute et les vingt dernières sont gardées.
+récupération manuelle.
 
 Si le fichier a été modifié **hors de l'application** — synchronisation,
 autre éditeur — l'application ne l'écrase jamais en silence : elle le dit,

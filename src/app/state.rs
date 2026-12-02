@@ -1355,6 +1355,17 @@ pub struct RenderState {
     /// Instant du dernier changement observé. `None` : rien en attente.
     pub changed_at: Option<Instant>,
 
+    /// Empreinte de la dernière compilation **demandée**, mais pas encore
+    /// confirmée par `content`.
+    ///
+    /// `content` ne s'écrit qu'après une compilation réussie. Si une
+    /// compilation est refusée (texte modifié pendant qu'elle tournait, ou
+    /// empreinte interne divergente), le prochain tick revoyait la même
+    /// empreinte différente de `content` et relançait le moteur sans fin.
+    /// Retenir la demande ferme cette boucle : seul un texte nouveau peut
+    /// demander une nouvelle compilation.
+    pub derniere_demande: Option<String>,
+
     /// Nombre de retours à la ligne du texte **au moment de la dernière
     /// compilation**.
     ///
@@ -1612,8 +1623,17 @@ impl RenderState {
         if fingerprint == self.content {
             self.seen.clear();
             self.changed_at = None;
+            self.derniere_demande = None;
             self.compiled_newlines = newlines;
 
+            return false;
+        }
+
+        // La demande précédente n'a pas encore rendu son verdict : la même
+        // empreinte ne doit pas relancer une seconde compilation. Sans ce
+        // garde-fou, une compilation refusée par `RenderDone` se rejouait à
+        // chaque tick — le document restait « en compilation » sans fin.
+        if self.derniere_demande.as_deref() == Some(fingerprint) {
             return false;
         }
 
@@ -1635,6 +1655,7 @@ impl RenderState {
         if idle || line_break {
             // Retenu maintenant : c'est le texte qu'on s'apprête à compiler, et
             // la frontière ne doit se déclencher qu'une fois.
+            self.derniere_demande = Some(fingerprint.to_string());
             self.compiled_newlines = newlines;
 
             return true;
@@ -1727,6 +1748,7 @@ impl RenderState {
         self.recherche_apercu = RechercheApercu::default();
         self.seen.clear();
         self.changed_at = None;
+        self.derniere_demande = None;
         self.compiled_newlines = 0;
         self.image_hashes.clear();
         // Le papier appartient au document qu'on quitte : le suivant le fera
@@ -2566,6 +2588,43 @@ mod tests {
                 "frappe {keystroke} : rien à montrer avant la pause"
             );
         }
+    }
+
+    /// Une compilation refusée ne se relance pas sur la même empreinte.
+    ///
+    /// C'était la boucle infinie : `content` reste l'ancien texte quand
+    /// `RenderDone` refuse un résultat périmé, et la même empreinte semblait
+    /// toujours neuve. Un texte différent, lui, repart normalement.
+    #[test]
+    fn une_compilation_refusee_ne_se_relance_pas_sur_la_meme_empreinte() {
+        let mut render = RenderState::default();
+        let start = Instant::now();
+
+        assert!(!render.compile_due("le texte", 0, start));
+        assert!(render.compile_due("le texte", 0, start + Duration::from_millis(IDLE_DELAY_MS)));
+
+        // Le résultat a été refusé : `content` n'a pas été mis à jour.
+        assert_eq!(render.content, "");
+        assert!(
+            !render.compile_due(
+                "le texte",
+                0,
+                start + Duration::from_millis(IDLE_DELAY_MS * 2)
+            ),
+            "la même demande ne doit pas se rejouer indéfiniment"
+        );
+
+        // Une frappe nouvelle, elle, redemande une compilation après le repos.
+        assert!(!render.compile_due(
+            "le texte corrigé",
+            0,
+            start + Duration::from_millis(IDLE_DELAY_MS * 2 + 10)
+        ));
+        assert!(render.compile_due(
+            "le texte corrigé",
+            0,
+            start + Duration::from_millis(IDLE_DELAY_MS * 3 + 10)
+        ));
     }
 
     /// Un nouveau changement relance l'horloge du repos.

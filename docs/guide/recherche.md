@@ -5,6 +5,14 @@ rendu, `Ctrl+F` cherche dans le document composé — voir la section « Lire
 l'aperçu » du guide Écrire — et la barre de l'éditeur garde son rôle pour
 la source.
 
+## Document ou projet
+
+Dans la barre de l'éditeur, le bouton **Document / Projet** change la portée.
+En mode **Projet**, la recherche parcourt tous les fichiers `.tw` et `.typ` du
+projet, affiche le chemin, la ligne et un extrait, et un clic ouvre le fichier
+à l'occurrence. Le remplacement reste limité au document courant : une
+correction globale n'écrit jamais dans un fichier qu'on n'a pas sous les yeux.
+
 ## Deux modes : littéral ou expression régulière
 
 Le bouton `Aa` / `.*` à gauche du motif bascule entre les deux modes :

@@ -3,7 +3,7 @@
 //! Elle montre le terme — clé, formes courte et longue, formes
 //! plurielles, définition, groupe — et permet de l'écrire ou de le
 //! corriger. Une seule règle : **la clé ne bouge pas en édition** — elle
-//! est déjà citée par `{glo:clé}` dans les textes, la changer les
+//! est déjà citée par `{{g clé}}` dans les textes, la changer les
 //! casserait. Pour une autre clé, une entrée neuve.
 //!
 //! Le formulaire se conduit au clavier : `Tabulation` circule dans les
@@ -52,7 +52,7 @@ fn fenetre<'a>(edition: &'a EditionGlossaire, palette: Palette) -> Element<'a, M
             .label(if edition.creation {
                 "bientôt citable".to_string()
             } else {
-                format!("{{glo:{}}}", edition.cle)
+                format!("{{g {}}}", edition.cle)
             })
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
@@ -95,7 +95,7 @@ fn fenetre<'a>(edition: &'a EditionGlossaire, palette: Palette) -> Element<'a, M
     } else {
         formulaire = formulaire.push(
             palette
-                .label(format!("Clé — citée : {{glo:{}}}", edition.cle))
+                .label(format!("Clé — citée : {{g {}}}", edition.cle))
                 .size(theme::jetons::DETAIL)
                 .color(palette.text_muted),
         );

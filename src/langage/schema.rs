@@ -55,7 +55,14 @@ pub enum Bloc {
     Separateur,
     /// Un commentaire : `// texte`. Conservé dans le `.tw`, ignoré au rendu.
     Commentaire(String),
-    /// Un saut de page : trois lignes vides consécutives.
+    /// Une ligne vide entre deux paragraphes.
+    ///
+    /// Elle n'est pas un paragraphe vide : c'est un **espace de lecture**
+    /// volontaire, qui doit survivre à l'aller-retour et se composer comme
+    /// une ligne blanche. Une seule ligne vide sépare deux paragraphes.
+    LigneVide,
+    /// Un saut de page : trois sauts de ligne entre deux paragraphes, trois
+    /// lignes vides (compatibilité), ou `===` seul sur une ligne.
     SautDePage,
 
     /// Une ou plusieurs pages de garde : `{{garde}}` … `{{/garde}}`.
@@ -65,6 +72,20 @@ pub enum Bloc {
     /// ordinaire (titres, paragraphes, images), mais ses titres sont rendus
     /// hors sommaire.
     Garde(Vec<Bloc>),
+    /// Un groupe de blocs placé sur la page : `{{place haut}}` …
+    /// `{{/place}}`.
+    ///
+    /// Le groupe peut contenir plusieurs blocs — c'est la différence avec
+    /// l'ancienne propriété `position`, qui n'habitait qu'un seul bloc. Les
+    /// arguments sont ceux de la balise `place` : une position nommée
+    /// (`haut`, `centre`, `bas`, coins), des décalages `x=`/`y=` et une
+    /// largeur facultative.
+    Place {
+        /// Les arguments de placement, dans l'ordre écrit.
+        proprietes: Proprietes,
+        /// Les blocs placés, dans l'ordre.
+        contenu: Vec<Bloc>,
+    },
     /// Un tableau : `| A | B |`, sa ligne de séparation, ses lignes.
     Tableau {
         /// L'en-tête, cellule par cellule — jamais vide.
@@ -84,7 +105,7 @@ pub enum Bloc {
         /// Le chemin de l'image, relatif au projet.
         cible: String,
     },
-    /// Un bloc **habillé** de propriétés : `{bordure=1pt}` suivi du bloc.
+    /// Un bloc **habillé** de propriétés : `{{bordure=1pt}}` suivi du bloc.
     ///
     /// C'est le point d'arrivée de toutes les propriétés de décor —
     /// bordures, remplissages, dégradés, formes — et il ne dépend d'aucun
@@ -95,10 +116,10 @@ pub enum Bloc {
         /// Le bloc habillé. Jamais un autre `Décor` : un seul manteau.
         bloc: Box<Bloc>,
     },
-    /// Un bloc écrit dans la forme canonique unifiée : `{{sommaire}}`,
-    /// `{{bibliographie}}`, `{{glossaire-section}}`, `{{index-biblique}}`.
+    /// Un bloc écrit dans la forme canonique unifiée : `{{s}}`, `{{bib}}`,
+    /// `{{gs}}`, `{{idx}}`.
     Canonique(Box<Bloc>),
-    /// Un graphique : `{graphique type=barre}` suivi de lignes `label | valeur`.
+    /// Un graphique : `{{gr type=barre}` suivi de lignes `label | valeur`.
     Graphique {
         /// Le type : `barre`, `ligne` ou `secteur`.
         type_: String,
@@ -107,23 +128,23 @@ pub enum Bloc {
         /// Les données : (libellé, valeur) par ligne.
         donnees: Vec<(String, f64)>,
     },
-    /// Un graphique primaviz : `{chart pie "Titre" 10cm×6cm}` suivi d'un CSV.
+    /// Un graphique primaviz : `{{ch pie "Titre" 10cm×6cm}` suivi d'un CSV.
     Chart(Chart),
-    /// La liste finale du glossaire : `{glossaire}`.
+    /// La liste finale du glossaire : `{{gs}}`.
     Glossaire {
-        /// `true` quand `{glossaire: tout}` montre aussi les termes jamais
+        /// `true` quand `{{gs tout}}` montre aussi les termes jamais
         /// référencés.
         tout: bool,
     },
-    /// La table des matières : `[[TOC]]` (bug-report-10, 1.3).
+    /// La table des matières : `{{s}}`.
     Sommaire,
-    /// La section bibliographie : `{bibliographie}` (bug-report-9).
+    /// La section bibliographie : `{{bib}}` (bug-report-9).
     Bibliographie,
-    /// L'index des citations bibliques : `{{index}}`. Il est recalculé au
+    /// L'index des citations bibliques : `{{idx}}`. Il est recalculé au
     /// rendu, comme la table des matières — jamais une liste figée.
     IndexBiblique,
 
-    /// L'index des personnes citées : `{{index-personnes}}`. Il est
+    /// L'index des personnes citées : `{{ip}}`. Il est
     /// recalculé au rendu à partir des balises `{{p clé}}`.
     IndexPersonnes,
 }
@@ -230,7 +251,7 @@ impl Alignement {
 
 /// Les propriétés d'un bloc : des paires ordonnées, `clé=valeur`.
 ///
-/// La syntaxe est `{largeur=50% bordure=1pt}` — une valeur contenant une
+/// La syntaxe est `{{largeur=50% bordure=1pt}}` — une valeur contenant une
 /// espace s'accôle : `remplissage={luma(240)}`. Les clés et les valeurs
 /// n'ont ni marqueur ni saut de ligne : ce sont des **noms et des valeurs
 /// Typst**, pas du texte, et les balayages du voisinage ne doivent pas s'y
@@ -240,42 +261,34 @@ impl Alignement {
 /// conserve — c'est ce qui rend le round-trip exact.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Proprietes {
-    /// Les noms de style — `{encadré plein}`. Ce sont des **intentions** ;
-    /// les mesures sont aux normes du document.
+    /// Les noms internes d'un callout — `callout`, `note`, `important`…
+    /// Ce ne sont pas des noms de style dans la source : le parseur les
+    /// réserve à la forme canonique `{{callout …}}`.
     pub noms: Vec<String>,
 
-    /// Les mesures explicites — `{bordure=2pt}`. L'exception, jamais la
+    /// Les mesures explicites — `{{bordure=2pt}}`. L'exception, jamais la
     /// règle : la source doit rester du markdown.
     pub paires: Vec<(String, String)>,
 }
 
 impl Proprietes {
-    /// Le mot est-il une position de page qui peut s'écrire seule ?
+    /// La forme canonique d'une position de page, ou `None`.
     ///
-    /// `{centre}` est la forme courte de `{position=centre}` : la mise en
-    /// page d'un morceau ne doit pas coûter une clé et un signe égal.
-    pub fn position_compacte(valeur: &str) -> bool {
-        matches!(
-            valeur.trim(),
-            "haut"
-                | "top"
-                | "centre"
-                | "center"
-                | "bas"
-                | "bottom"
-                | "gauche"
-                | "left"
-                | "droite"
-                | "right"
-                | "haut-gauche"
-                | "top-left"
-                | "haut-droite"
-                | "top-right"
-                | "bas-gauche"
-                | "bottom-left"
-                | "bas-droite"
-                | "bottom-right"
-        )
+    /// L'écriture canonique est française et courte. Une position inconnue
+    /// ne devient jamais un `#place` silencieux.
+    pub fn position_canonique(valeur: &str) -> Option<&'static str> {
+        match valeur.trim().to_lowercase().as_str() {
+            "haut" => Some("haut"),
+            "centre" => Some("centre"),
+            "bas" => Some("bas"),
+            "gauche" => Some("gauche"),
+            "droite" => Some("droite"),
+            "haut-gauche" => Some("haut-gauche"),
+            "haut-droite" => Some("haut-droite"),
+            "bas-gauche" => Some("bas-gauche"),
+            "bas-droite" => Some("bas-droite"),
+            _ => None,
+        }
     }
 
     /// Sans aucune propriété.
@@ -362,14 +375,14 @@ pub enum Inline {
     Italique(Vec<Inline>),
     /// Du texte en gras et en italique.
     GrasItalique(Vec<Inline>),
-    /// Une date déclarée : `{date:XIXs}`, `{date:2026.11.03 jj/mm/aaaa}`.
+    /// Une date déclarée : `{{d XIXs}}`, `{{d 2026.11.03 jj/mm/aaaa}}`.
     ///
     /// Une feuille — le contenu est sa spécification, analysée par
     /// [`crate::langage::dates`].
     Date(String),
 
-    /// Un terme du glossaire : `{glo:clé}`, `{glo:clé pluriel}`,
-    /// `{glo:clé majuscule}`, `{glo:clé majuscule pluriel}`.
+    /// Un terme du glossaire : `{{g clé}}`, `{{g clé pluriel}}`,
+    /// `{{g clé majuscule}}`, `{{g clé majuscule pluriel}}`.
     Glo {
         /// La clé de l'entrée dans `glossaire.toml`.
         cle: String,
@@ -417,12 +430,11 @@ pub enum Inline {
         /// repli : le lien ne devient jamais vide.
         afficher_titre: bool,
     },
-    /// Une balise écrite dans la forme canonique unifiée : `{{couleur red|…}}`,
-    /// `{{date …}}`, `{{glossaire …}}`, `{{bible …}}`.
+    /// Une balise écrite dans la forme canonique unifiée : `{{c red|…}}`,
+    /// `{{d …}}`, `{{g …}}`, `{{b …}}`.
     ///
     /// L'enveloppe ne change pas le sens : elle porte la **forme d'écriture**
-    /// choisie, pour que la sérialisation la conserve au lieu de retomber sur
-    /// une ancienne syntaxe.
+    /// canonique.
     Canonique(Box<Inline>),
     /// Une métadonnée du projet : `{{m auteur}}`.
     ///
@@ -562,12 +574,25 @@ impl Bloc {
             }
             // Un bloc brut est pris tel quel : son délimiteur s'adapte à son
             // contenu, tout lui est permis.
-            Bloc::Separateur | Bloc::SautDePage => true,
+            Bloc::Separateur | Bloc::LigneVide | Bloc::SautDePage => true,
             Bloc::Commentaire(_) => true,
             Bloc::Brut(_) => true,
             // Une page de garde est un document imbriqué : ses blocs suivent
             // exactement les mêmes règles, y compris vide (une page blanche).
             Bloc::Garde(contenu) => contenu.iter().all(Bloc::est_canonique),
+            // Un groupe placé suit les mêmes règles, avec au moins un bloc
+            // à poser et des arguments de placement connus.
+            Bloc::Place {
+                proprietes,
+                contenu,
+            } => {
+                !contenu.is_empty()
+                    && proprietes.est_canonique()
+                    && proprietes
+                        .obtenir("position")
+                        .is_some_and(|position| Proprietes::position_canonique(position).is_some())
+                    && contenu.iter().all(Bloc::est_canonique)
+            }
             // La formule est opaque : sa barre de dollars n'y paraît pas.
             Bloc::Formule(texte) => !texte.contains('$') && !texte.trim().is_empty(),
             Bloc::Tableau {
@@ -667,7 +692,7 @@ impl Inline {
             // relit sans ambiguïté entre les deux accolades.
             Inline::Meta(cle) => cle_meta_valide(cle),
             // La clé est un identifiant — c'est ce qui rend l'écriture
-            // `{glo:clé majuscule pluriel}` univoque.
+            // `{{g clé majuscule pluriel}}` univoque.
             Inline::Glo { cle, .. } => crate::project::glossaire::EntreeGlossaire::cle_valide(cle),
             // La clé d'une personne est un identifiant, comme celle du
             // glossaire ; sa forme affichée est du texte inline ordinaire.
@@ -742,7 +767,9 @@ pub fn ouvre_un_bloc(texte: &str) -> bool {
         || debut.starts_with('|')
         || debut.starts_with("$$")
         || debut.starts_with("{{t")
-        || debut.starts_with("{{tableau")
+        || debut.trim() == "{{place}}"
+        || debut.starts_with("{{place ")
+        || debut.trim() == "{{/place}}"
     {
         return true;
     }
@@ -757,6 +784,7 @@ pub fn ouvre_un_bloc(texte: &str) -> bool {
             chiffres > 0 && debut[chiffres..].starts_with(". ")
         }
         || debut.starts_with("```")
+        || debut.trim() == "==="
 }
 
 /// Le contenu commence-t-il par un marqueur de bloc ?
@@ -966,8 +994,10 @@ impl Bloc {
                 .map(|item| inline_texte_nu(&item.contenu))
                 .collect::<Vec<_>>()
                 .join(" "),
-            Bloc::Separateur | Bloc::Commentaire(_) | Bloc::SautDePage => String::new(),
-            Bloc::Garde(contenu) => contenu
+            Bloc::Separateur | Bloc::LigneVide | Bloc::Commentaire(_) | Bloc::SautDePage => {
+                String::new()
+            }
+            Bloc::Garde(contenu) | Bloc::Place { contenu, .. } => contenu
                 .iter()
                 .map(Bloc::texte_nu)
                 .filter(|texte| !texte.is_empty())

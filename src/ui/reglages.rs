@@ -47,6 +47,19 @@ const GUILLEMETS_3: &[&str] = &["‘’", "''", "“”", "\"\"", "«»"];
 const NUMERATIONS_FIGURES: &[&str] = &["1", "A", "a", "I", "i", "1.1"];
 const STYLES_LEGENDE: &[&str] = &["italique", "gras", "normal"];
 
+/// Les interlignes proposés comme dans un traitement de texte.
+///
+/// Typst nomme `leading` l'espace **ajouté** entre deux lignes ; les valeurs
+/// restent des longueurs Typst dans le fichier de normes. Le choix n'écrit
+/// donc qu'une valeur connue, et le champ libre reste disponible à côté.
+const INTERLIGNES: &[(&str, &str)] = &[
+    ("Simple", "0.65em"),
+    ("1,15", "0.9em"),
+    ("1,5", "1.2em"),
+    ("Double", "1.7em"),
+    ("Personnalisé", ""),
+];
+
 /// La fenêtre, ou sa place vide.
 ///
 /// Sa place est **toujours** dans la page : la forme de l'arbre de widgets ne
@@ -79,7 +92,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
             .on_press(Message::MiseEnPageExporter)
             .padding([5, 12]),
         button(palette.label("Fichiers…").size(theme::jetons::DETAIL))
-            .on_press(Message::MiseEnPagePanneau(9))
+            .on_press(Message::MiseEnPagePanneau(10))
             .padding([5, 12]),
     ]
     .spacing(8)
@@ -159,6 +172,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
         (picto!(icon_tag).into(), "Métadonnées"),
         (picto!(icon_file).into(), "Page"),
         (picto!(icon_type).into(), "Texte"),
+        (picto!(icon_text_quote).into(), "Citations"),
         (picto!(icon_heading).into(), "Titres"),
         (picto!(icon_calendar).into(), "Figures et dates"),
         (picto!(icon_layout).into(), "En-tête et pied"),
@@ -174,17 +188,18 @@ pub fn view(state: &State) -> Element<'_, Message> {
     let corps = match dialogue.panneau {
         1 => corps_page(palette, reglages),
         2 => corps_texte(palette, reglages, &state.police_combo),
-        3 => corps_titres(palette, reglages),
-        4 => corps_figures_dates(palette, reglages),
-        5 => corps_entete_pied(palette, reglages, &dialogue.metadonnees),
-        6 => corps_typographie(palette, reglages),
-        7 => column![
+        3 => corps_citations(palette, reglages, &state.police_combo),
+        4 => corps_titres(palette, reglages),
+        5 => corps_figures_dates(palette, reglages),
+        6 => corps_entete_pied(palette, reglages, &dialogue.metadonnees),
+        7 => corps_typographie(palette, reglages),
+        8 => column![
             corps_couleurs(palette, reglages),
             corps_decor(palette, reglages)
         ]
         .spacing(20),
-        8 => corps_addons(palette, dialogue),
-        9 => crate::ui::normes_fichiers::corps(palette, dialogue),
+        9 => corps_addons(palette, dialogue),
+        10 => crate::ui::normes_fichiers::corps(palette, dialogue),
         _ => column![corps_metadonnees(palette, dialogue)].spacing(20),
     };
     // ---- Le pied : ce qui ne va pas, et les gestes ----
@@ -442,6 +457,36 @@ fn corps_entete_pied<'a>(
 
     corps = corps.push(section(
         palette,
+        "Distance dans la marge",
+        column![ligne(
+            palette,
+            "En-tête, pied",
+            "La distance entre le texte et le bord de la zone de texte. \
+                 Vide : 30 % de la marge, le défaut de Typst. Exemple : 1cm.",
+            row![
+                palette.label("En-tête").size(theme::jetons::DETAIL),
+                saisie_numerique(
+                    palette,
+                    &entete_pied.espace_entete,
+                    Champ::EnteteEspaceEntete,
+                    "1cm"
+                ),
+                palette.label("Pied").size(theme::jetons::DETAIL),
+                saisie_numerique(
+                    palette,
+                    &entete_pied.espace_pied,
+                    Champ::EnteteEspacePied,
+                    "1cm"
+                ),
+            ]
+            .spacing(8)
+            .align_y(iced::Alignment::Center)
+        ),]
+        .spacing(10),
+    ));
+
+    corps = corps.push(section(
+        palette,
         "Images",
         column![ligne(
             palette,
@@ -690,48 +735,6 @@ fn corps_texte<'a>(
             ),
             ligne(
                 palette,
-                "Citations — police",
-                "La police des blocs de citation (`>`) — vide : celle du texte.",
-                choix_police(&reglages.citations.police, Champ::CitationsPolice, combo)
-            ),
-            ligne(
-                palette,
-                "Citations — taille, décalage",
-                "La taille et le retrait à gauche des citations ; vide : les défauts de Typst.",
-                row![
-                    saisie_numerique(
-                        palette,
-                        &reglages.citations.taille,
-                        Champ::CitationsTaille,
-                        "vide"
-                    ),
-                    saisie_numerique(
-                        palette,
-                        &reglages.citations.decalage,
-                        Champ::CitationsDecalage,
-                        "1em"
-                    ),
-                ]
-                .spacing(8)
-            ),
-            ligne(
-                palette,
-                "Citations — couleur",
-                "La couleur des citations — vide : celle du texte.",
-                controle_couleur(
-                    palette,
-                    &reglages.citations.couleur,
-                    Champ::CitationsCouleur,
-                    "vide"
-                )
-            ),
-            row![case(
-                "Citations en italique",
-                reglages.citations.italique,
-                Champ::CitationsItalique
-            )],
-            ligne(
-                palette,
                 "Corps, langue",
                 "Le corps du texte (11pt) et la langue de césure (fr).",
                 row![
@@ -743,8 +746,13 @@ fn corps_texte<'a>(
             ligne(
                 palette,
                 "Interligne, espace",
-                "L'interligne (0.65em) et l'espace entre les paragraphes (1.2em).",
+                "L'interligne (Simple, 1,5, Double ou personnalisé) et l'espace entre les paragraphes (1.2em).",
                 row![
+                    choix_interligne(
+                        palette,
+                        &reglages.texte.interligne,
+                        Champ::TexteInterligne
+                    ),
                     saisie_numerique(
                         palette,
                         &reglages.texte.interligne,
@@ -756,6 +764,65 @@ fn corps_texte<'a>(
                         &reglages.texte.espacement,
                         Champ::TexteEspacement,
                         "1.2em"
+                    ),
+                ]
+                .spacing(8)
+            ),
+            ligne(
+                palette,
+                "Listes — interligne",
+                "L'interligne des éléments à puces et numérotés. Vide : celui du texte courant.",
+                row![
+                    choix_interligne(
+                        palette,
+                        &reglages.texte.interligne_listes,
+                        Champ::TexteInterligneListes
+                    ),
+                    saisie_numerique(
+                        palette,
+                        &reglages.texte.interligne_listes,
+                        Champ::TexteInterligneListes,
+                        "comme le texte"
+                    ),
+                ]
+                .spacing(8)
+            ),
+            ligne(
+                palette,
+                "Listes — avant, après",
+                "L'espace au-dessus et sous une liste. Vide : celui des paragraphes.",
+                row![
+                    saisie_numerique(
+                        palette,
+                        &reglages.texte.espacement_listes_avant,
+                        Champ::TexteEspacementListesAvant,
+                        "comme les paragraphes"
+                    ),
+                    saisie_numerique(
+                        palette,
+                        &reglages.texte.espacement_listes_apres,
+                        Champ::TexteEspacementListesApres,
+                        "comme les paragraphes"
+                    ),
+                ]
+                .spacing(8)
+            ),
+            ligne(
+                palette,
+                "Paragraphes — avant, après",
+                "L'espace au-dessus et sous chaque paragraphe. Dès qu'un des deux est rempli, il remplace l'espace historique ci-dessus.",
+                row![
+                    saisie_numerique(
+                        palette,
+                        &reglages.texte.espacement_avant,
+                        Champ::TexteEspacementAvant,
+                        "vide"
+                    ),
+                    saisie_numerique(
+                        palette,
+                        &reglages.texte.espacement_apres,
+                        Champ::TexteEspacementApres,
+                        "vide"
                     ),
                 ]
                 .spacing(8)
@@ -777,6 +844,91 @@ fn corps_texte<'a>(
 
     // ---- Les titres ----
     corps
+}
+
+/// Les normes propres aux citations (`>`), rassemblées dans leur onglet.
+fn corps_citations<'a>(
+    palette: Palette,
+    reglages: &crate::mise_en_page::modele::MiseEnPage,
+    combo: &'a iced::widget::combo_box::State<String>,
+) -> iced::widget::Column<'a, Message> {
+    let citations = &reglages.citations;
+
+    column![section(
+        palette,
+        "Blocs de citation",
+        column![
+            ligne(
+                palette,
+                "Police",
+                "La police des blocs de citation (`>`) — vide : celle du texte.",
+                choix_police(&citations.police, Champ::CitationsPolice, combo)
+            ),
+            ligne(
+                palette,
+                "Taille, décalage",
+                "La taille et le retrait à gauche des citations ; vide : les défauts de Typst.",
+                row![
+                    saisie_numerique(palette, &citations.taille, Champ::CitationsTaille, "vide"),
+                    saisie_numerique(
+                        palette,
+                        &citations.decalage,
+                        Champ::CitationsDecalage,
+                        "1em"
+                    ),
+                ]
+                .spacing(8)
+            ),
+            ligne(
+                palette,
+                "Couleur",
+                "La couleur des citations — vide : celle du texte.",
+                controle_couleur(palette, &citations.couleur, Champ::CitationsCouleur, "vide")
+            ),
+            row![case(
+                "Citations en italique",
+                citations.italique,
+                Champ::CitationsItalique
+            )],
+            ligne(
+                palette,
+                "Avant, après",
+                "L'espace au-dessus et sous un bloc de citation ; vide : le défaut de Typst.",
+                row![
+                    saisie_numerique(
+                        palette,
+                        &citations.espacement_avant,
+                        Champ::CitationsEspacementAvant,
+                        "vide"
+                    ),
+                    saisie_numerique(
+                        palette,
+                        &citations.espacement_apres,
+                        Champ::CitationsEspacementApres,
+                        "vide"
+                    ),
+                ]
+                .spacing(8)
+            ),
+            ligne(
+                palette,
+                "Interligne",
+                "Simple, 1,5, Double ou une valeur personnalisée ; vide : celui du texte courant.",
+                row![
+                    choix_interligne(palette, &citations.interligne, Champ::CitationsInterligne),
+                    saisie_numerique(
+                        palette,
+                        &citations.interligne,
+                        Champ::CitationsInterligne,
+                        "0.65em"
+                    ),
+                ]
+                .spacing(8)
+            ),
+        ]
+        .spacing(10),
+    )]
+    .spacing(20)
 }
 
 fn corps_titres<'a>(
@@ -815,10 +967,8 @@ fn corps_titres<'a>(
             largeur(palette.label("Italique").size(theme::jetons::DETAIL), 44.0),
             largeur(palette.label("Souligné").size(theme::jetons::DETAIL), 52.0),
             largeur(palette.label("Casse").size(theme::jetons::DETAIL), 118.0),
-            largeur(
-                palette.label("Espacement").size(theme::jetons::DETAIL),
-                74.0
-            ),
+            largeur(palette.label("Avant").size(theme::jetons::DETAIL), 64.0),
+            largeur(palette.label("Après").size(theme::jetons::DETAIL), 64.0),
             largeur(palette.label("Couleur").size(theme::jetons::DETAIL), 34.0),
         ]
         .spacing(8)
@@ -826,7 +976,7 @@ fn corps_titres<'a>(
     ]
     .spacing(6);
 
-    for (niveau, (taille, gras, italique, souligne, casse, espacement)) in [
+    for (niveau, (taille, gras, italique, souligne, casse, avant, apres)) in [
         (
             1,
             (
@@ -835,7 +985,8 @@ fn corps_titres<'a>(
                 &titres.italique_1,
                 &titres.souligne_1,
                 &titres.casse_1,
-                &titres.espacement_1,
+                &titres.espacement_avant_1,
+                &titres.espacement_apres_1,
             ),
         ),
         (
@@ -846,7 +997,8 @@ fn corps_titres<'a>(
                 &titres.italique_2,
                 &titres.souligne_2,
                 &titres.casse_2,
-                &titres.espacement_2,
+                &titres.espacement_avant_2,
+                &titres.espacement_apres_2,
             ),
         ),
         (
@@ -857,7 +1009,8 @@ fn corps_titres<'a>(
                 &titres.italique_3,
                 &titres.souligne_3,
                 &titres.casse_3,
-                &titres.espacement_3,
+                &titres.espacement_avant_3,
+                &titres.espacement_apres_3,
             ),
         ),
         (
@@ -868,7 +1021,8 @@ fn corps_titres<'a>(
                 &titres.italique_4,
                 &titres.souligne_4,
                 &titres.casse_4,
-                &titres.espacement_4,
+                &titres.espacement_avant_4,
+                &titres.espacement_apres_4,
             ),
         ),
         (
@@ -879,7 +1033,8 @@ fn corps_titres<'a>(
                 &titres.italique_5,
                 &titres.souligne_5,
                 &titres.casse_5,
-                &titres.espacement_5,
+                &titres.espacement_avant_5,
+                &titres.espacement_apres_5,
             ),
         ),
         (
@@ -890,7 +1045,8 @@ fn corps_titres<'a>(
                 &titres.italique_6,
                 &titres.souligne_6,
                 &titres.casse_6,
-                &titres.espacement_6,
+                &titres.espacement_avant_6,
+                &titres.espacement_apres_6,
             ),
         ),
     ]
@@ -988,18 +1144,34 @@ fn corps_titres<'a>(
                 largeur(
                     saisie_numerique(
                         palette,
-                        espacement.as_deref().unwrap_or(""),
+                        avant.as_deref().unwrap_or(""),
                         match niveau {
-                            1 => Champ::TitresEspacement1,
-                            2 => Champ::TitresEspacement2,
-                            3 => Champ::TitresEspacement3,
-                            4 => Champ::TitresEspacement4,
-                            5 => Champ::TitresEspacement5,
-                            _ => Champ::TitresEspacement6,
+                            1 => Champ::TitresEspacementAvant1,
+                            2 => Champ::TitresEspacementAvant2,
+                            3 => Champ::TitresEspacementAvant3,
+                            4 => Champ::TitresEspacementAvant4,
+                            5 => Champ::TitresEspacementAvant5,
+                            _ => Champ::TitresEspacementAvant6,
                         },
                         "0.6em"
                     ),
-                    74.0
+                    64.0
+                ),
+                largeur(
+                    saisie_numerique(
+                        palette,
+                        apres.as_deref().unwrap_or(""),
+                        match niveau {
+                            1 => Champ::TitresEspacementApres1,
+                            2 => Champ::TitresEspacementApres2,
+                            3 => Champ::TitresEspacementApres3,
+                            4 => Champ::TitresEspacementApres4,
+                            5 => Champ::TitresEspacementApres5,
+                            _ => Champ::TitresEspacementApres6,
+                        },
+                        "0.6em"
+                    ),
+                    64.0
                 ),
                 largeur(
                     pastille(
@@ -1063,7 +1235,32 @@ fn corps_titres<'a>(
                     crate::mise_en_page::modele::apercu_numerotation(&titres.numerotation)
                 ))
                 .size(theme::jetons::DETAIL),
+            ligne(
+                palette,
+                "Titres — avant, après",
+                "L'espace au-dessus et sous les titres, tous niveaux confondus. \
+                 Le modifier efface les surcharges par niveau qui le masqueraient ; \
+                 les champs par niveau restent ensuite prioritaires.",
+                row![
+                    saisie_numerique(
+                        palette,
+                        &titres.espacement_avant,
+                        Champ::TitresEspacementAvant,
+                        "vide"
+                    ),
+                    saisie_numerique(
+                        palette,
+                        &titres.espacement_apres,
+                        Champ::TitresEspacementApres,
+                        "vide"
+                    ),
+                ]
+                .spacing(8)
+            ),
             grille,
+            palette
+                .label("Vide : l'ancien espacement unique du niveau sert encore de repli ; un champ nouveau global ou par niveau le remplace.")
+                .size(theme::jetons::DETAIL),
         ]
         .spacing(12),
     ));
@@ -1130,7 +1327,7 @@ fn corps_figures_dates<'a>(
 
     corps = corps.push(section(
         palette,
-        "Dates — la balise {date:...}",
+        "Dates — la balise {{d ...}}",
         column![
             ligne(
                 palette,
@@ -1303,7 +1500,7 @@ fn corps_couleurs<'a>(
 /// deux caractères par paire, ouvrant puis fermant.
 /// Le décor du document : les mesures que la source ne porte jamais.
 ///
-/// Un bloc habillé dit un nom — `{encadré}` — et trouve ici sa couleur,
+/// Un callout trouve ici sa couleur de bordure,
 /// son épaisseur, son rayon, sa marge et son remplissage. Changer les
 /// normes change le document entier ; la source reste du markdown.
 fn corps_decor(
@@ -1411,6 +1608,16 @@ fn corps_typographie(
                         ESPACES,
                         typo.apres_virgule_point.as_str(),
                         Champ::TypoApresVirgulePoint
+                    )
+                ),
+                ligne(
+                    palette,
+                    "Après les points de suspension",
+                    "À la fin d'une phrase, `…` prend cette espace ; elle est supprimée devant `)`, `]` ou `}`.",
+                    choix(
+                        ESPACES,
+                        typo.apres_points_suspension.as_str(),
+                        Champ::TypoApresPointsSuspension
                     )
                 ),
                 ligne(
@@ -2000,6 +2207,41 @@ fn saisie_interne(
         row![champ].align_y(iced::Alignment::Center).into()
     };
     contenu
+}
+
+/// Une liste déroulante des interlignes familiers, avec une entrée libre.
+///
+/// Le champ numérique reste à côté : le choix pose une longueur Typst connue,
+/// la saisie permet une valeur exacte hors des quatre propositions.
+fn choix_interligne(_palette: Palette, valeur: &str, champ: Champ) -> Element<'static, Message> {
+    let options: Vec<String> = INTERLIGNES
+        .iter()
+        .map(|(libelle, _)| (*libelle).to_string())
+        .collect();
+    let courante = INTERLIGNES
+        .iter()
+        .find(|(_, longueur)| !longueur.is_empty() && *longueur == valeur)
+        .map(|(libelle, _)| (*libelle).to_string())
+        .unwrap_or_else(|| "Personnalisé".to_string());
+    let actuelle = valeur.to_string();
+
+    pick_list(options, Some(courante), move |choisi: String| {
+        let nouvelle = INTERLIGNES
+            .iter()
+            .find(|(libelle, _)| *libelle == choisi)
+            .map(|(_, longueur)| (*longueur).to_string())
+            .unwrap_or_default();
+        Message::MiseEnPageChamp(
+            champ,
+            if nouvelle.is_empty() {
+                actuelle.clone()
+            } else {
+                nouvelle
+            },
+        )
+    })
+    .width(Length::Fixed(130.0))
+    .into()
 }
 
 /// Une liste déroulante.

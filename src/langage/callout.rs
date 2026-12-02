@@ -1,8 +1,8 @@
 //! Les callouts : des blocs de citation habillés par showybox.
 //!
 //! Un callout n'est pas un bloc de plus dans le document : c'est un **décor**
-//! — `{callout note "À retenir"}` devant le bloc qu'il habille, exactement
-//! comme `{encadré}`. La source reste donc lisible, et le générateur remplace
+//! — `{{callout note "À retenir"}}` devant le bloc qu'il habille, exactement
+//! comme un `{{callout}}`. La source reste donc lisible, et le générateur remplace
 //! le `#block(...)` habituel par un `#showybox(...)`.
 //!
 //! Un callout choisit un **préréglage** nommé (`note`, `attention`, …). Le
@@ -394,7 +394,7 @@ pub fn forme_proprietes(proprietes: &Proprietes) -> String {
     out
 }
 
-/// La forme d'écriture d'un callout : `{callout note "À retenir"}`.
+/// La forme d'écriture d'un callout : `{{callout note "À retenir"}}`.
 #[allow(dead_code)] // contrat historique, éprouvé par les tests
 pub fn source(type_: &str, titre: &str) -> String {
     let mut proprietes = Proprietes::vide();
@@ -405,7 +405,10 @@ pub fn source(type_: &str, titre: &str) -> String {
     if !titre.trim().is_empty() {
         proprietes.poser("titre", titre.trim().to_string());
     }
-    format!("{{{}}}", forme_proprietes(&proprietes))
+    let mut out = String::from("{{");
+    out.push_str(&forme_proprietes(&proprietes));
+    out.push_str("}}");
+    out
 }
 
 /// La source d'un callout avec ses écarts de style par rapport au préréglage.
@@ -504,7 +507,10 @@ pub fn source_avec_style(
         proprietes.poser("rupture", style.rupture.to_string());
     }
 
-    format!("{{{}}}", forme_proprietes(&proprietes))
+    let mut out = String::from("{{");
+    out.push_str(&forme_proprietes(&proprietes));
+    out.push_str("}}");
+    out
 }
 
 /// Le rendu Typst d'un callout avec les préréglages du document.
@@ -674,12 +680,15 @@ mod tests {
     /// La source est courte, et garde le titre entre guillemets.
     #[test]
     fn la_source_est_courte_et_lisible() {
-        assert_eq!(source("note", "À retenir"), "{callout note \"À retenir\"}");
-        assert_eq!(source("inconnu", ""), "{callout inconnu}");
-        assert_eq!(source("", ""), "{callout}");
+        assert_eq!(
+            source("note", "À retenir"),
+            "{{callout note \"À retenir\"}}"
+        );
+        assert_eq!(source("inconnu", ""), "{{callout inconnu}}");
+        assert_eq!(source("", ""), "{{callout}}");
         assert_eq!(
             source("attention", "Ne pas \"forcer\""),
-            "{callout attention \"Ne pas \\\"forcer\\\"\"}"
+            "{{callout attention \"Ne pas \\\"forcer\\\"\"}}"
         );
     }
 

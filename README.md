@@ -7,7 +7,7 @@ mémoire, un livre, un article — sans jamais perdre de vue la page finale.
 Le texte reste simple et lisible ; la mise en page est composée par Typst,
 le moteur qui produit aussi le PDF.
 
-Version 0.6.3 · Linux.
+Version 0.6.4 · Linux.
 
 ## L'idée
 
@@ -94,7 +94,7 @@ traductions embarquées. Le panneau des versions les liste avec leur nombre
 de livres et de chapitres, leur provenance, un accès au dossier, une copie
 du JSON pour le transport et une suppression réversible. Un convertisseur
 USFM/JSONL accompagne le format. Voir
-[les versions bibliques](docs/guide/bibles.md).
+[les versions bibliques](docs/guide/plugins/bibles.md).
 
 ### Une mise en page qui suit le document
 
@@ -148,7 +148,7 @@ soignée.
 
 ## Démarrer
 
-La version 0.6.3 est publiée **sans paquet binaire ni artefact de test**.
+La version 0.6.4 est publiée **sans paquet binaire ni artefact de test**.
 Le code source est la référence ; une chaîne Rust à jour suffit :
 
 ```sh
@@ -160,11 +160,8 @@ cargo build --release
 
 Les paquets Linux des versions précédentes restent disponibles dans leurs
 versions GitHub. L'application demande Linux avec Wayland ou X11 et un pilote
-graphique récent.
-
-L'application demande Linux avec Wayland ou X11 et un pilote graphique
-récent. L'assistance à la frappe est facultative : écrire, composer et
-exporter fonctionnent sans elle.
+graphique récent. L'assistance à la frappe est facultative : écrire, composer
+et exporter fonctionnent sans elle.
 
 ## Premiers pas
 
@@ -192,11 +189,11 @@ Un paragraphe avec du **gras**, une citation @dupont[p. 45] et une note.^[Une pr
 
 Les références bibliques, les citations, les notes et les blocs de mise en
 page sont décrits dans le [guide d'écriture](docs/guide/ecrire.md). Le
-plugin **Personnes citées** ajoute `{{p clé}}` et `{{index-personnes}}` :
+plugin **Personnes citées** ajoute `{{p clé}}` et `{{ip}}` :
 les personnes sont déclarées dans `personnes.toml`, jamais devinées dans la
 prose. La balise ouvre un panneau qui filtre le registre et remplit la fiche ;
 sans expression, elle suit les formes réglées dans les normes (nom simple par défaut). Voir
-[Les personnes citées](docs/guide/personnes.md).
+[Les personnes citées](docs/guide/plugins/personnes.md).
 
 ## Ce que l'application sait produire
 
@@ -233,8 +230,9 @@ choisie sans perdre le texte courant.
 ## Documentation
 
 Le manuel d'usage est dans [`docs/guide/`](docs/guide/index.md) : prise en
-main, écriture, bibliographie, glossaire, personnes citées, normes,
-recherche, raccourcis, fichiers et installation. Les notes de version sont dans
+main, écriture (une page par fonction), normes (une page par onglet),
+bibliographie, glossaire, personnes citées, bibles, graphiques, callouts,
+palette, recherche, raccourcis, fichiers et installation. Les notes de version sont dans
 [`CHANGELOG.md`](CHANGELOG.md) et les temps forts de cette version dans
 [`RELEASE_NOTES.md`](RELEASE_NOTES.md). Les commandes de vérification et la
 classification des épreuves ignorées sont dans

@@ -1,4 +1,4 @@
-//! Les graphiques `{chart}` et leur traduction en primaviz.
+//! Les graphiques `{{ch}` et leur traduction en primaviz.
 //!
 //! La source garde des **données CSV** et des paramètres lisibles ; le
 //! générateur les transforme en appels primaviz. Les cinq types de départ
@@ -639,29 +639,16 @@ pub fn source(chart: &Chart) -> String {
         morceaux.retain(|morceau| !morceau.is_empty());
     }
 
-    let mut out = format!("{{chart {}}}\n", morceaux.join(" "));
+    let mut out = format!("{{{{ch {}", morceaux.join(" "));
+    out.push_str("}}\n");
     out.push_str(chart.donnees.trim());
     out.push_str("\n\n");
     out
 }
 
-/// La source canonique courte : `{{ch …}}` au lieu de `{chart …}`.
-///
-/// Le lecteur historique reste la référence pour toutes les options ; cette
-/// forme ne change que l'enveloppe de la balise, pas son contenu.
+/// La source canonique de la balise : `{{ch …}}`, sans seconde syntaxe.
 pub fn source_canonique(chart: &Chart) -> String {
-    let source = source(chart);
-    let Some((entete, reste)) = source.split_once('\n') else {
-        return source;
-    };
-    let entete = entete.trim_end();
-    let Some(corps) = entete
-        .strip_prefix("{chart")
-        .and_then(|corps| corps.strip_suffix('}'))
-    else {
-        return source;
-    };
-    format!("{{{{ch{}}}}}\n{reste}", corps)
+    source(chart)
 }
 
 /// Un attribut `clé=valeur`, cité si le texte peut contenir des espaces.
@@ -736,7 +723,7 @@ mod tests {
         let source = source(&chart);
         assert!(
             source.starts_with(
-                "{chart pie \"Répartition\" 12cm×7cm pleine sans-legende sans-valeurs}"
+                "{{ch pie \"Répartition\" 12cm×7cm pleine sans-legende sans-valeurs}}"
             ),
             "{source}"
         );
@@ -747,7 +734,7 @@ mod tests {
         let mut chart = chart("pie", "A,30\nB,70\n");
         chart.titre = "Répartition".to_string();
         let source = source(&chart);
-        assert!(source.starts_with("{chart pie \"Répartition\""), "{source}");
+        assert!(source.starts_with("{{ch pie \"Répartition\""), "{source}");
         assert!(source.contains("A,30"));
         assert!(!source.contains("type="), "{source}");
     }

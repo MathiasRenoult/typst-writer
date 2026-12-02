@@ -883,7 +883,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
             );
         }
 
-        // Les termes citables : un clic insère `{glo:clé}` (ou `#gls("clé")`,
+        // Les termes citables : un clic insère `{{g clé}}` (ou `#gls("clé")`,
         // selon le dialecte du tampon). Le filtre cherche la clé, les formes
         // ou la définition.
         let filtre = state.plugins.glossaire.filtre.trim().to_lowercase();
@@ -1366,7 +1366,7 @@ fn glossaire_row<'a>(
     palette: Palette,
     survolee: bool,
 ) -> Element<'a, Message> {
-    let info = format!("{{glo:{}}} · glossaire", entree.key);
+    let info = format!("{{g {}}} · glossaire", entree.key);
 
     let forme_courte = entree
         .short

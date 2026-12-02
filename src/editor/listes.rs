@@ -2,8 +2,8 @@
 //!
 //! Le bouton « liste à puces » n'est pas une transformation de bloc : il
 //! travaille sur la ligne du curseur, ou sur chaque ligne non vide de la
-//! sélection. Un paragraphe de plusieurs lignes ne se transforme donc plus
-//! en entier par surprise.
+//! sélection. Comme une ligne est un paragraphe, le geste ne touche jamais
+//! un paragraphe voisin.
 
 use std::ops::Range;
 

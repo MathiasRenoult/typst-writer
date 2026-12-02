@@ -14,11 +14,13 @@ dernières frappes : gardez une copie de vos travaux importants.
 ## Les trois gestes du quotidien
 
 1. **Écrire** dans le panneau central. Le texte est du `document.tw` —
-   la syntaxe est dans [Écrire](ecrire.md).
+   la syntaxe est dans [Écrire](ecrire.md) ; l’espace de travail est détaillé dans
+   [L’espace de travail](espace-travail.md).
 2. **Voir** à droite : la page se compose dès que l'écriture s'arrête,
    et l'aperçu suit le curseur. `Ctrl+=`, `Ctrl+-` et
-   `Ctrl+0` en gouvernent la taille.
-3. **Exporter** en PDF — `Ctrl+E` — quand le document est prêt.
+   `Ctrl+0` en gouvernent la taille ; voir [L’aperçu](apercu.md).
+3. **Exporter** en PDF — `Ctrl+E` — quand le document est prêt. Les autres
+   formats sont décrits dans [Exporter](exports.md).
 
 ## L'espace de travail
 
@@ -27,7 +29,7 @@ panneau en deux. Chaque panneau a ses **onglets** — un document peut
 s'ouvrir dans plusieurs panneaux, avec du texte partagé et des vues
 indépendantes (édition, rendu, Typst).
 
-- **shift+clic** sur un projet l'ouvre dans un nouvel onglet ;
+- **Maj+clic** sur un projet l'ouvre dans un nouvel onglet ;
 - **clic simple** remplace l'onglet actif (sauvegarde avant fermeture) ;
 - **glisser un onglet** le déplace d'un panneau à l'autre, le détache
   ou divise le panneau cible ;

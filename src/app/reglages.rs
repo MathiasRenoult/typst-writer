@@ -533,29 +533,35 @@ fn appliquer(state: &mut State) -> Task<Message> {
     state.norme_document =
         crate::project::norme_qui_correspond(&state.reglages).unwrap_or_default();
     state.configurer_les_plugins_selon_les_normes();
-    state.render.pending = true;
     state.rafraichir_statistiques_bibliques();
 
-    match mise_en_page::appliquer(&state.project.dir, &reglages, accrocher) {
+    let ecrit = match mise_en_page::appliquer(&state.project.dir, &reglages, accrocher) {
         Ok(mise_en_page::Applique::AccrocheAjoutee) => {
             state.mise_en_page = None;
             state.editor.editor.request_focus();
             state.export_status =
                 Some("Mise en page appliquée — main.typ l'accueille maintenant".to_string());
+            true
         }
 
         Ok(mise_en_page::Applique::RienAjoute) => {
             state.mise_en_page = None;
             state.editor.editor.request_focus();
             state.export_status = Some("Mise en page appliquée".to_string());
+            true
         }
 
         Err(erreur) => {
             state.export_status = Some(erreur);
+            false
         }
-    }
+    };
 
-    Task::none()
+    if ecrit {
+        super::relancer_compilation(state)
+    } else {
+        Task::none()
+    }
 }
 
 /// Incrémente la valeur numérique d'un champ — la molette et les flèches.

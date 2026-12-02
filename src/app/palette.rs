@@ -202,6 +202,7 @@ pub enum TagId {
     Personne,
     IndexPersonnes,
     Garde,
+    Place,
     Meta,
     /// Une balise dont le formulaire spécialisé n'est pas ouvert par le
     /// clic droit : sa source complète est montrée telle quelle.
@@ -216,6 +217,37 @@ pub enum SnippetId {
     Section,
     Citation,
     Tableau,
+    SautDePage,
+    CalloutNote,
+    CalloutImportant,
+    CalloutAttention,
+    CalloutAstuce,
+    CalloutCitation,
+    PlaceHaut,
+    PlaceCentre,
+    PlaceBas,
+    PlaceGauche,
+    PlaceDroite,
+    ChartBar,
+    ChartPie,
+    ChartLine,
+    ChartScatter,
+    ChartBox,
+    BibleSimple,
+    PersonneSimple,
+    PersonneComplete,
+    PersonneAlias,
+    PersonneAuto,
+    GlossairePluriel,
+    GlossaireMajuscule,
+    GlossaireMajusculePluriel,
+    BibleLongue,
+    BibleCourte,
+    PlaceHautGauche,
+    PlaceHautDroite,
+    PlaceBasGauche,
+    PlaceBasDroite,
+    DateAujourdhui,
 }
 
 /// L'effet d'une commande.
@@ -1129,6 +1161,13 @@ pub const BALISES: &[Balise] = &[
         icone: Icone::Fichier,
     },
     Balise {
+        id: TagId::Place,
+        titre: "Bloc placé",
+        description: "Poser plusieurs blocs à un endroit de la page",
+        alias: &["place", "position", "bloc placé", "haut", "centre", "bas"],
+        icone: Icone::Fichier,
+    },
+    Balise {
         id: TagId::Meta,
         titre: "Métadonnée",
         description: "Appeler une valeur de metadonnees.toml",
@@ -1286,6 +1325,233 @@ pub const SNIPPETS: &[Snippet] = &[
         alias: &["tableau", "grille"],
         icone: Icone::Tableau,
     },
+    Snippet {
+        id: SnippetId::SautDePage,
+        titre: "Saut de page",
+        description: "Commencer une nouvelle page",
+        alias: &["saut de page", "page break", "nouvelle page", "==="],
+        icone: Icone::Fichier,
+    },
+    Snippet {
+        id: SnippetId::CalloutNote,
+        titre: "Callout · note",
+        description: "Encadré de note, prêt à remplir",
+        alias: &["callout note", "encadré note", "note encadrée", "e note"],
+        icone: Icone::Encadre,
+    },
+    Snippet {
+        id: SnippetId::CalloutImportant,
+        titre: "Callout · important",
+        description: "Encadré important, prêt à remplir",
+        alias: &["callout important", "encadré important", "important"],
+        icone: Icone::Encadre,
+    },
+    Snippet {
+        id: SnippetId::CalloutAttention,
+        titre: "Callout · attention",
+        description: "Encadré d'attention, prêt à remplir",
+        alias: &[
+            "callout attention",
+            "encadré attention",
+            "attention",
+            "warning",
+        ],
+        icone: Icone::Encadre,
+    },
+    Snippet {
+        id: SnippetId::CalloutAstuce,
+        titre: "Callout · astuce",
+        description: "Encadré d'astuce, prêt à remplir",
+        alias: &["callout astuce", "encadré astuce", "astuce", "tip"],
+        icone: Icone::Encadre,
+    },
+    Snippet {
+        id: SnippetId::CalloutCitation,
+        titre: "Callout · citation",
+        description: "Encadré de citation, prêt à remplir",
+        alias: &["callout citation", "encadré citation", "citation encadrée"],
+        icone: Icone::Encadre,
+    },
+    Snippet {
+        id: SnippetId::PlaceHaut,
+        titre: "Bloc placé · haut",
+        description: "Groupe de blocs en haut de la page",
+        alias: &["place haut", "bloc en haut", "haut de page"],
+        icone: Icone::Fichier,
+    },
+    Snippet {
+        id: SnippetId::PlaceCentre,
+        titre: "Bloc placé · centre",
+        description: "Groupe de blocs au centre de la page",
+        alias: &["place centre", "bloc au centre", "centre de page"],
+        icone: Icone::Fichier,
+    },
+    Snippet {
+        id: SnippetId::PlaceBas,
+        titre: "Bloc placé · bas",
+        description: "Groupe de blocs en bas de la page",
+        alias: &["place bas", "bloc en bas", "bas de page"],
+        icone: Icone::Fichier,
+    },
+    Snippet {
+        id: SnippetId::PlaceGauche,
+        titre: "Bloc placé · gauche",
+        description: "Groupe de blocs à gauche de la page",
+        alias: &["place gauche", "bloc à gauche", "gauche de page"],
+        icone: Icone::Fichier,
+    },
+    Snippet {
+        id: SnippetId::PlaceDroite,
+        titre: "Bloc placé · droite",
+        description: "Groupe de blocs à droite de la page",
+        alias: &["place droite", "bloc à droite", "droite de page"],
+        icone: Icone::Fichier,
+    },
+    Snippet {
+        id: SnippetId::ChartBar,
+        titre: "Graphique · barres",
+        description: "Graphique à barres avec un CSV à remplir",
+        alias: &["graphique barres", "chart bar", "barres", "bar"],
+        icone: Icone::Graphique,
+    },
+    Snippet {
+        id: SnippetId::ChartPie,
+        titre: "Graphique · secteurs",
+        description: "Graphique en secteurs avec un CSV à remplir",
+        alias: &["graphique secteurs", "chart pie", "camembert", "pie"],
+        icone: Icone::Graphique,
+    },
+    Snippet {
+        id: SnippetId::ChartLine,
+        titre: "Graphique · lignes",
+        description: "Graphique en lignes avec un CSV à remplir",
+        alias: &["graphique lignes", "chart line", "ligne", "line"],
+        icone: Icone::Graphique,
+    },
+    Snippet {
+        id: SnippetId::ChartScatter,
+        titre: "Graphique · nuage",
+        description: "Nuage de points avec un CSV à remplir",
+        alias: &[
+            "graphique nuage",
+            "chart scatter",
+            "nuage de points",
+            "scatter",
+        ],
+        icone: Icone::Graphique,
+    },
+    Snippet {
+        id: SnippetId::ChartBox,
+        titre: "Graphique · boîtes",
+        description: "Boîtes à moustaches avec un CSV à remplir",
+        alias: &["graphique boîtes", "chart box", "boîte", "box"],
+        icone: Icone::Graphique,
+    },
+    Snippet {
+        id: SnippetId::BibleSimple,
+        titre: "Référence biblique",
+        description: "Une référence courte, à compléter",
+        alias: &["référence biblique", "verset", "bible", "b"],
+        icone: Icone::Bible,
+    },
+    Snippet {
+        id: SnippetId::PersonneSimple,
+        titre: "Personne citée",
+        description: "Une mention simple, à compléter",
+        alias: &["personne", "auteur", "index nominum", "p"],
+        icone: Icone::Etiquette,
+    },
+    Snippet {
+        id: SnippetId::PersonneComplete,
+        titre: "Personne citée · forme complète",
+        description: "Une mention avec sa forme affichée",
+        alias: &["personne complète", "personne forme", "p complet"],
+        icone: Icone::Etiquette,
+    },
+    Snippet {
+        id: SnippetId::GlossairePluriel,
+        titre: "Glossaire · pluriel",
+        description: "Appeler un terme au pluriel",
+        alias: &["glossaire pluriel", "terme pluriel", "g pluriel"],
+        icone: Icone::Glossaire,
+    },
+    Snippet {
+        id: SnippetId::GlossaireMajuscule,
+        titre: "Glossaire · majuscule",
+        description: "Appeler un terme avec une majuscule",
+        alias: &["glossaire majuscule", "terme majuscule", "g majuscule"],
+        icone: Icone::Glossaire,
+    },
+    Snippet {
+        id: SnippetId::GlossaireMajusculePluriel,
+        titre: "Glossaire · majuscule pluriel",
+        description: "Appeler un terme au pluriel avec une majuscule",
+        alias: &["glossaire majuscule pluriel", "terme majuscule pluriel"],
+        icone: Icone::Glossaire,
+    },
+    Snippet {
+        id: SnippetId::PersonneAlias,
+        titre: "Personne citée · alias",
+        description: "Une mention avec l'alias du registre",
+        alias: &["personne alias", "p alias"],
+        icone: Icone::Etiquette,
+    },
+    Snippet {
+        id: SnippetId::PersonneAuto,
+        titre: "Personne citée · auto",
+        description: "Laisser les normes choisir la forme",
+        alias: &["personne auto", "p auto"],
+        icone: Icone::Etiquette,
+    },
+    Snippet {
+        id: SnippetId::BibleLongue,
+        titre: "Référence biblique · nom long",
+        description: "Une référence avec le nom long du livre",
+        alias: &["bible long", "référence longue", "b long"],
+        icone: Icone::Bible,
+    },
+    Snippet {
+        id: SnippetId::BibleCourte,
+        titre: "Référence biblique · nom court",
+        description: "Une référence avec le nom court du livre",
+        alias: &["bible court", "référence courte", "b court"],
+        icone: Icone::Bible,
+    },
+    Snippet {
+        id: SnippetId::PlaceHautGauche,
+        titre: "Bloc placé · haut gauche",
+        description: "Groupe de blocs dans le coin supérieur gauche",
+        alias: &["place haut gauche", "coin haut gauche"],
+        icone: Icone::Fichier,
+    },
+    Snippet {
+        id: SnippetId::PlaceHautDroite,
+        titre: "Bloc placé · haut droite",
+        description: "Groupe de blocs dans le coin supérieur droit",
+        alias: &["place haut droite", "coin haut droite"],
+        icone: Icone::Fichier,
+    },
+    Snippet {
+        id: SnippetId::PlaceBasGauche,
+        titre: "Bloc placé · bas gauche",
+        description: "Groupe de blocs dans le coin inférieur gauche",
+        alias: &["place bas gauche", "coin bas gauche"],
+        icone: Icone::Fichier,
+    },
+    Snippet {
+        id: SnippetId::PlaceBasDroite,
+        titre: "Bloc placé · bas droite",
+        description: "Groupe de blocs dans le coin inférieur droit",
+        alias: &["place bas droite", "coin bas droite"],
+        icone: Icone::Fichier,
+    },
+    Snippet {
+        id: SnippetId::DateAujourdhui,
+        titre: "Date · aujourd'hui",
+        description: "La date du jour, composée au rendu",
+        alias: &["date aujourd'hui", "date du jour", "d aujourd'hui"],
+        icone: Icone::Calendrier,
+    },
 ];
 
 /// Un résultat de la palette : une commande, une balise, un snippet ou une
@@ -1392,12 +1658,12 @@ impl BaliseDialogue {
     /// remplace la balise au lieu d'en ajouter une seconde.
     pub fn depuis_balise(balise: &crate::langage::balise::BaliseSous) -> Option<Self> {
         let tag = match balise.nom.as_str() {
-            "c" | "couleur" => TagId::Couleur,
-            "d" | "date" => TagId::Date,
-            "g" | "glossaire" => TagId::Glossaire,
-            "m" | "meta" | "métadonnée" | "metadonnee" => TagId::Meta,
-            "t" | "tableau" => TagId::Tableau,
-            "p" | "personne" | "personnes" => TagId::Personne,
+            "c" => TagId::Couleur,
+            "d" => TagId::Date,
+            "g" => TagId::Glossaire,
+            "m" => TagId::Meta,
+            "t" => TagId::Tableau,
+            "p" => TagId::Personne,
             _ => TagId::Brut,
         };
         let mut dialogue = Self::depuis(tag)?;
@@ -1576,11 +1842,22 @@ impl Palette {
 
     /// Ouvre la palette, en retenant le déclencheur qui vient d'être tapé.
     fn depuis(mode: ModePalette, contenu: &str, curseur: usize) -> Self {
+        let remplacement = declencheur(contenu, curseur, mode);
+        // La barre n'ouvre la palette qu'une fois le premier caractère de la
+        // commande saisi : ce caractère est déjà une requête, et disparaît
+        // avec le déclencheur quand un résultat est choisi.
+        let requete = match (mode, remplacement) {
+            (ModePalette::Systeme, Some((debut, fin))) => {
+                contenu.get(debut + 1..fin).unwrap_or_default().to_string()
+            }
+            _ => String::new(),
+        };
+
         Self {
             mode,
-            requete: String::new(),
+            requete,
             selection: 0,
-            remplacement: declencheur(contenu, curseur, mode),
+            remplacement,
             metadonnees: Vec::new(),
             normes: Vec::new(),
         }
@@ -1662,7 +1939,7 @@ impl Palette {
             }
 
             // Les métadonnées du projet sont des balises comme les autres :
-            // `{{m auteur}}` est aussi naturel que `{{date:...}}`.
+            // `{{m auteur}}` est aussi naturel que `{{{d ...}}}`.
             for (cle, valeur) in &self.metadonnees {
                 items.push(Item {
                     titre: format!("Métadonnée · {cle}"),
@@ -1770,21 +2047,28 @@ pub fn declencheur(contenu: &str, curseur: usize, mode: ModePalette) -> Option<(
             Some((debut, curseur))
         }
         ModePalette::Balises => {
+            // Les deux virgules sont un geste d'écriture : elles doivent
+            // ouvrir la palette **partout**, y compris après un mot ou une
+            // ponctuation. Aucune frontière n'est exigée.
             let debut = offset_sur_caractere(contenu, curseur.saturating_sub(2));
             if &contenu[debut..curseur] != ",," {
-                return None;
-            }
-            if !frontiere(contenu, debut) {
                 return None;
             }
             Some((debut, curseur))
         }
         ModePalette::Systeme => {
-            let debut = offset_sur_caractere(contenu, curseur.saturating_sub(1));
-            if &contenu[debut..curseur] != "/" {
+            // La barre reste un préfixe de mot, et n'ouvre qu'une fois le
+            // premier caractère de la commande saisi : une barre seule peut
+            // être une division ou le début d'une URL et ne doit rien ouvrir.
+            if curseur == 0 {
                 return None;
             }
-            if !frontiere(contenu, debut) {
+            let debut = contenu[..curseur].rfind('/')?;
+            let apres = contenu.get(debut + 1..curseur)?;
+            if apres.is_empty()
+                || apres.chars().any(char::is_whitespace)
+                || !frontiere(contenu, debut)
+            {
                 return None;
             }
             Some((debut, curseur))
@@ -2069,6 +2353,10 @@ fn inserer_tag(state: &mut State, tag: TagId) -> Task<Message> {
         TagId::IndexBiblique => Task::done(Message::BibleIndexInserer),
         TagId::IndexPersonnes => Task::done(Message::PersonnesIndexInserer),
         TagId::Garde => inserer_texte(state, "{{garde}}\n\n{{/garde}}", 11),
+        TagId::Place => {
+            let (texte, recul) = place_snippet("centre");
+            inserer_texte(state, texte, recul)
+        }
         TagId::Brut => Task::none(),
     }
 }
@@ -2115,9 +2403,69 @@ fn inserer_snippet(state: &mut State, snippet: SnippetId) -> Task<Message> {
         SnippetId::Section => ("\n\n## Titre de la section\n\n", 0),
         SnippetId::Citation => ("\n\n> ", 0),
         SnippetId::Tableau => ("\n\n{{t}}\n| A | B |\n| --- | --- |\n|  |  |\n\n", 0),
+        SnippetId::SautDePage => ("===\n\n", 0),
+        SnippetId::CalloutNote => ("{{callout note \"Note\"}}\n> ", 0),
+        SnippetId::CalloutImportant => ("{{callout important \"Important\"}}\n> ", 0),
+        SnippetId::CalloutAttention => ("{{callout attention \"Attention\"}}\n> ", 0),
+        SnippetId::CalloutAstuce => ("{{callout astuce \"Astuce\"}}\n> ", 0),
+        SnippetId::CalloutCitation => ("{{callout citation \"Citation\"}}\n> ", 0),
+        SnippetId::PlaceHaut => place_snippet("haut"),
+        SnippetId::PlaceCentre => place_snippet("centre"),
+        SnippetId::PlaceBas => place_snippet("bas"),
+        SnippetId::PlaceGauche => place_snippet("gauche"),
+        SnippetId::PlaceDroite => place_snippet("droite"),
+        SnippetId::ChartBar => ("{{ch bar \"Titre\"}}\nÉtiquette,Valeur\n", 0),
+        SnippetId::ChartPie => ("{{ch pie \"Titre\"}}\nÉtiquette,Valeur\n", 0),
+        SnippetId::ChartLine => ("{{ch line \"Titre\"}}\nÉtiquette,Valeur\n", 0),
+        SnippetId::ChartScatter => ("{{ch scatter \"Titre\"}}\nX,Y\n", 0),
+        SnippetId::ChartBox => ("{{ch box \"Titre\"}}\nÉtiquette,Min,Q1,Médiane,Q3,Max\n", 0),
+        SnippetId::BibleSimple => ("{{b Jean 3:16}}", 2),
+        SnippetId::PersonneSimple => ("{{p cle}}", 2),
+        SnippetId::PersonneComplete => ("{{p cle|complet}}", 2),
+        SnippetId::GlossairePluriel => ("{{g cle pluriel}}", 2),
+        SnippetId::GlossaireMajuscule => ("{{g cle majuscule}}", 2),
+        SnippetId::GlossaireMajusculePluriel => ("{{g cle majuscule pluriel}}", 2),
+        SnippetId::PersonneAlias => ("{{p cle|alias}}", 2),
+        SnippetId::PersonneAuto => ("{{p cle|auto}}", 2),
+        SnippetId::BibleLongue => ("{{b Jean 3:16|long}}", 2),
+        SnippetId::BibleCourte => ("{{b Jean 3:16|court}}", 2),
+        SnippetId::PlaceHautGauche => place_snippet("haut-gauche"),
+        SnippetId::PlaceHautDroite => place_snippet("haut-droite"),
+        SnippetId::PlaceBasGauche => place_snippet("bas-gauche"),
+        SnippetId::PlaceBasDroite => place_snippet("bas-droite"),
+        SnippetId::DateAujourdhui => ("{{d aujourd'hui}}", 2),
     };
 
     inserer_texte(state, texte, recul)
+}
+
+/// Un groupe placé vide, curseur sur la première ligne du contenu.
+fn place_snippet(position: &str) -> (&'static str, usize) {
+    let (texte, ouverture): (&'static str, &'static str) = match position {
+        "haut" => ("{{place haut}}\n\n{{/place}}\n", "{{place haut}}\n"),
+        "centre" => ("{{place centre}}\n\n{{/place}}\n", "{{place centre}}\n"),
+        "bas" => ("{{place bas}}\n\n{{/place}}\n", "{{place bas}}\n"),
+        "gauche" => ("{{place gauche}}\n\n{{/place}}\n", "{{place gauche}}\n"),
+        "droite" => ("{{place droite}}\n\n{{/place}}\n", "{{place droite}}\n"),
+        "haut-gauche" => (
+            "{{place haut-gauche}}\n\n{{/place}}\n",
+            "{{place haut-gauche}}\n",
+        ),
+        "haut-droite" => (
+            "{{place haut-droite}}\n\n{{/place}}\n",
+            "{{place haut-droite}}\n",
+        ),
+        "bas-gauche" => (
+            "{{place bas-gauche}}\n\n{{/place}}\n",
+            "{{place bas-gauche}}\n",
+        ),
+        "bas-droite" => (
+            "{{place bas-droite}}\n\n{{/place}}\n",
+            "{{place bas-droite}}\n",
+        ),
+        _ => ("{{place}}\n\n{{/place}}\n", "{{place}}\n"),
+    };
+    (texte, texte.len() - ouverture.len())
 }
 
 fn inserer_texte(state: &mut State, texte: &str, recul: usize) -> Task<Message> {
@@ -2143,31 +2491,16 @@ mod tests_de_la_palette {
     use super::*;
 
     #[test]
-    fn les_declencheurs_ne_prennent_que_leurs_frontieres() {
+    fn les_declencheurs_reconnaissent_leurs_gestes() {
         assert_eq!(
             declencheur("Un texte ,,", 11, ModePalette::Balises),
             Some((9, 11)),
             "deux virgules après un blanc ouvrent les balises"
         );
         assert_eq!(
-            declencheur("/", 1, ModePalette::Systeme),
-            Some((0, 1)),
-            "la barre en début de ligne ouvre les commandes"
-        );
-        assert_eq!(
-            declencheur("et /", 4, ModePalette::Systeme),
-            Some((3, 4)),
-            "la barre après un blanc ouvre les commandes"
-        );
-        assert_eq!(
-            declencheur("et/ou", 5, ModePalette::Systeme),
-            None,
-            "une barre collée à un mot ne déclenche rien"
-        );
-        assert_eq!(
-            declencheur("http://", 7, ModePalette::Systeme),
-            None,
-            "une URL ne déclenche pas la palette"
+            declencheur("Un texte,,", 10, ModePalette::Balises),
+            Some((8, 10)),
+            "les deux virgules ouvrent aussi collées à un mot"
         );
         assert_eq!(
             declencheur("phrase ,,", 9, ModePalette::Balises),
@@ -2177,7 +2510,49 @@ mod tests_de_la_palette {
         assert_eq!(
             declencheur("phrase...", 9, ModePalette::Balises),
             None,
-            "une ellipse collée à un mot ne déclenche rien"
+            "une ellipse ne déclenche rien"
+        );
+        assert_eq!(
+            declencheur("/", 1, ModePalette::Systeme),
+            None,
+            "une barre seule attend le premier caractère de la commande"
+        );
+        assert_eq!(
+            declencheur("/r", 2, ModePalette::Systeme),
+            Some((0, 2)),
+            "la barre et son premier caractère ouvrent les commandes"
+        );
+        assert_eq!(
+            declencheur("et /r", 5, ModePalette::Systeme),
+            Some((3, 5)),
+            "la barre après un blanc ouvre les commandes"
+        );
+        assert_eq!(
+            declencheur("et/ou", 5, ModePalette::Systeme),
+            None,
+            "une barre collée à un mot ne déclenche rien"
+        );
+        assert_eq!(
+            declencheur("http://x", 8, ModePalette::Systeme),
+            None,
+            "une URL ne déclenche pas la palette"
+        );
+        assert_eq!(
+            declencheur("et / r", 6, ModePalette::Systeme),
+            None,
+            "un blanc après la barre annule la commande"
+        );
+    }
+
+    #[test]
+    fn la_barre_garde_le_premier_mot_dans_la_requete() {
+        let palette = Palette::depuis(ModePalette::Systeme, "/fig", 4);
+
+        assert_eq!(palette.requete, "fig");
+        assert_eq!(
+            palette.remplacement,
+            Some((0, 4)),
+            "le déclencheur et son texte seront retirés ensemble"
         );
     }
 
@@ -2235,6 +2610,41 @@ mod tests_de_la_palette {
             BALISES.iter().any(|balise| balise.id == TagId::Meta),
             "la métadonnée a sa balise"
         );
+    }
+
+    #[test]
+    fn les_options_prefabriquees_sont_dans_la_palette() {
+        for id in [
+            SnippetId::CalloutNote,
+            SnippetId::CalloutImportant,
+            SnippetId::CalloutAttention,
+            SnippetId::CalloutAstuce,
+            SnippetId::CalloutCitation,
+            SnippetId::PlaceHaut,
+            SnippetId::PlaceCentre,
+            SnippetId::PlaceBas,
+            SnippetId::PlaceHautGauche,
+            SnippetId::PlaceBasDroite,
+            SnippetId::ChartBar,
+            SnippetId::ChartPie,
+            SnippetId::ChartLine,
+            SnippetId::ChartScatter,
+            SnippetId::ChartBox,
+            SnippetId::BibleSimple,
+            SnippetId::BibleLongue,
+            SnippetId::BibleCourte,
+            SnippetId::PersonneSimple,
+            SnippetId::PersonneAlias,
+            SnippetId::GlossairePluriel,
+            SnippetId::GlossaireMajusculePluriel,
+            SnippetId::DateAujourdhui,
+            SnippetId::SautDePage,
+        ] {
+            assert!(
+                SNIPPETS.iter().any(|snippet| snippet.id == id),
+                "l'option {id:?} manque au catalogue"
+            );
+        }
     }
 
     #[test]

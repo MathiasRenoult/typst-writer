@@ -579,6 +579,23 @@ fn transaction(state: &mut State, message: Message) -> Task<Message> {
     }
     let id = state.espace.active;
     let cle = state.cle_document();
+    // Une compilation peut se terminer après que sa vue a été fermée : son
+    // résultat n'a alors plus de destinataire, et `pending` restait levé
+    // pour toujours. La vue tournait alors en « compilation » sans qu'aucune
+    // tâche ne travaille — le redémarrage était le seul remède. Le drapeau
+    // n'a de sens que si la compilation de **ce** document est encore dans
+    // le registre partagé.
+    if state.render.pending
+        && cle
+            .as_ref()
+            .is_some_and(|c| !state.espace.compilations.contains(c))
+    {
+        state.render.pending = false;
+        // La demande n'a plus de tâche : elle doit pouvoir repartir. Sans
+        // cela, `compile_due` refuserait la même empreinte et l'aperçu
+        // resterait définitivement en arrière.
+        state.render.derniere_demande = None;
+    }
     if matches!(message, Message::RenderTick)
         && cle
             .as_ref()

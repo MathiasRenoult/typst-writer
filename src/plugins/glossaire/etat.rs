@@ -8,7 +8,7 @@ use crate::project::glossaire::EntreeGlossaire;
 /// La fiche d'édition d'une entrée.
 #[derive(Debug, Clone)]
 pub struct EditionGlossaire {
-    /// La clé — identifiant, appelée par `{glo:clé}`. Immuable en
+    /// La clé — identifiant, appelée par `{{g clé}}`. Immuable en
     /// édition : elle est déjà citée dans les textes.
     pub cle: String,
     /// La forme courte : sigle, abréviation.

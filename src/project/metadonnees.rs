@@ -3,7 +3,7 @@
 //! C'est la demande 9 de `bug-report-7.md` — revisité le 2026-11-04 :
 //! la liste est **celle de l'auteur**, dans **son ordre**, sans champ
 //! imposé. `titre` et `date` n'ont rien à faire là : le titre vient du
-//! projet et la date de la balise `{date:}` ; ils voyagent en plomberie
+//! projet et la date de la balise `{{d }}` ; ils voyagent en plomberie
 //! pour la page de titre mais ne s'affichent pas parmi les quick parts.
 //! Elles vivent dans `metadonnees.toml`, à côté du projet — jamais dans
 //! les normes, qui se réécrivent tout entières à chaque application.
@@ -16,21 +16,14 @@ use serde::{Deserialize, Serialize};
 pub const FICHIER: &str = "metadonnees.toml";
 
 /// Les noms de balises que la langue s'est réservés : une métadonnée ne
-/// les porte pas, sous peine de confondre sa balise `{clé}` avec une
-/// balise système (bug-report-10, 4.5). Ce sont les tiges que le parseur
-/// reconnaît — `{date:}`, `{glo:}`, `{glossaire}`, `{graphique}`,
-/// `{chart}`, `{bibliographie}`, la couleur, `[[TOC]]` — plus `titre` et
-/// `date`, déjà tenus ailleurs.
-const CLES_RESERVEES: [&str; 9] = [
-    "date",
-    "glo",
-    "glossaire",
-    "graphique",
-    "chart",
-    "bibliographie",
-    "couleur",
-    "toc",
-    "titre",
+/// les porte pas, sous peine de confondre sa balise `{{m clé}}` avec une
+/// balise système. Ce sont les formes canoniques courtes — `{{c}}`, `{{d}}`,
+/// `{{g}}`, `{{b}}`, `{{p}}`, `{{m}}`, `{{t}}`, `{{s}}`, `{{bib}}`, `{{gs}}`,
+/// `{{idx}}`, `{{ip}}`, `{{garde}}`, `{{place}}`, `{{e}}`, `{{ch}}`, `{{gr}}`,
+/// `{{callout}}` — plus `titre` et `date`, tenus ailleurs.
+const CLES_RESERVEES: [&str; 20] = [
+    "titre", "date", "c", "d", "g", "b", "p", "m", "t", "s", "bib", "gs", "idx", "ip", "garde",
+    "place", "e", "ch", "gr", "callout",
 ];
 
 /// Une clé de métadonnée est-elle réservée par la langue ?
@@ -395,12 +388,9 @@ mod tests_des_profils {
     #[test]
     fn les_cles_systeme_sont_reservees() {
         assert!(cle_reservee("date"), "date est au système");
-        assert!(cle_reservee("Glo"), "glo est au système, casse comprise");
-        assert!(
-            cle_reservee("bibliographie"),
-            "la bibliographie est au système"
-        );
-        assert!(cle_reservee("chart"), "chart est au système");
+        assert!(cle_reservee("g"), "g est au système, casse comprise");
+        assert!(cle_reservee("bib"), "la bibliographie est au système");
+        assert!(cle_reservee("ch"), "ch est au système");
         assert!(!cle_reservee("directeur"), "une clé de l'auteur passe");
         assert!(!cle_reservee("matiere"), "une clé de l'auteur passe");
     }

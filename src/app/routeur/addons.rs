@@ -43,11 +43,11 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             match crate::mise_en_page::appliquer(&state.project.dir, &state.reglages, accrocher) {
                 Ok(_) => {
                     state.configurer_les_plugins_selon_les_normes();
-                    state.render.pending = true;
                     state.note = Some(crate::app::state::Note::info(format!(
                         "Le plugin « {nom} » est {}.",
                         if nouveau { "activé" } else { "désactivé" }
                     )));
+                    return crate::app::relancer_compilation(state);
                 }
                 Err(erreur) => {
                     state.reglages.fonctionnalites.basculer(&nom, actif);

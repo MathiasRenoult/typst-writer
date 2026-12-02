@@ -2,7 +2,7 @@
 //!
 //! Les entrées vivent dans `personnes.toml`, à la racine du projet. Elles
 //! sont **explicites** : une personne n'entre dans l'index que si le texte
-//! la nomme par `{{p clé}}` ou `{{personne clé}}`. Aucun nom n'est deviné
+//! la nomme par `{{p clé}}` ou `{{p clé}}`. Aucun nom n'est deviné
 //! dans la prose : l'index ne doit jamais inventer une mention.
 //!
 //! Le fichier appartient à l'auteur. Un fichier absent est un registre vide ;

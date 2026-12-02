@@ -293,7 +293,10 @@ pub fn reperes_typst(elements: &[super::references::ElementCitation], dans_note:
     for element in elements {
         if let Some(reference) = element.reference() {
             out.push_str(&format!(
-                "#metadata(\"{}\") <{label}>",
+                // Pas de blanc entre le metadata et son label : en Typst, un
+                // blanc devant `<label>` est du contenu et laissait un espace
+                // parasite après la citation, avant la ponctuation.
+                "#metadata(\"{}\")<{label}>",
                 echapper_chaine_typst(&reference.cle_de_citation())
             ));
         }
@@ -444,7 +447,7 @@ mod tests {
 
     #[test]
     fn les_pages_se_demandent_a_typst() {
-        let doc = document("{{Jn 3.16 ; Tob 1.1}}\n\n{{index}}\n");
+        let doc = document("{{Jn 3.16 ; Tob 1.1}}\n\n{{idx}}\n");
         let config = IndexCitations {
             afficher_pages: true,
             regrouper_par_livre: true,

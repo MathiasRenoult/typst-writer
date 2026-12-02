@@ -83,6 +83,13 @@ pub struct Regles {
     /// `1,2` sont pris tels quels, `fin. La suite` reçoit sa espace.
     pub apres_virgule_point: Espace,
 
+    /// L'espace après des points de suspension en fin de phrase.
+    ///
+    /// Une suspension suivie d'une fermeture `)`, `]` ou `}` ne prend
+    /// jamais cet espace : elle reste collée à sa parenthèse, à son crochet
+    /// ou à son accolade.
+    pub apres_points_suspension: Espace,
+
     /// L'espace à l'intérieur des guillemets.
     pub espace_guillemets: Espace,
 
@@ -117,11 +124,11 @@ pub struct Regles {
     /// Le mot qui précède le numéro d'une figure : « Figure », « Fig. ».
     pub legende_prefixe: String,
 
-    /// Les callouts prédéfinis du document, pour que `{callout note}` trouve
+    /// Les callouts prédéfinis du document, pour que `{{callout note}}` trouve
     /// ses couleurs et ses mesures dans la norme.
     pub callouts: crate::mise_en_page::modele::ParametresCallouts,
 
-    /// Les mots et formats de la balise `{date:...}` — siècles,
+    /// Les mots et formats de la balise `{{d ...}}` — siècles,
     /// millénaires, dates pleines.
     pub dates: crate::langage::dates::Regles,
 }
@@ -133,6 +140,7 @@ impl Regles {
             avant_signes: Espace::Aucune,
             apres_signes: Espace::Aucune,
             apres_virgule_point: Espace::Aucune,
+            apres_points_suspension: Espace::Aucune,
             espace_guillemets: Espace::Aucune,
             guillemets: vec![('«', '»'), ('"', '"'), ('\'', '\'')],
             guillemets_ouvrants: vec!['«'],
@@ -155,6 +163,7 @@ impl Regles {
             avant_signes: Espace::Insécable,
             apres_signes: Espace::Normale,
             apres_virgule_point: Espace::Normale,
+            apres_points_suspension: Espace::Normale,
             espace_guillemets: Espace::Insécable,
             guillemets: vec![('«', '»'), ('‹', '›'), ('"', '"')],
             guillemets_ouvrants: vec!['«'],
@@ -176,6 +185,7 @@ impl Regles {
             avant_signes: Espace::Aucune,
             apres_signes: Espace::Normale,
             apres_virgule_point: Espace::Normale,
+            apres_points_suspension: Espace::Normale,
             espace_guillemets: Espace::Aucune,
             guillemets: vec![('"', '"'), ('\'', '\''), ('"', '"')],
             guillemets_ouvrants: vec!['«'],
@@ -198,6 +208,7 @@ impl Regles {
             avant_signes: Espace::Aucune,
             apres_signes: Espace::Normale,
             apres_virgule_point: Espace::Normale,
+            apres_points_suspension: Espace::Normale,
             espace_guillemets: Espace::Aucune,
             guillemets: vec![('„', '“'), ('‚', '‘'), ('»', '«')],
             guillemets_ouvrants: vec!['«'],
@@ -333,11 +344,13 @@ pub fn appliquer_dans(texte: &str, regles: &Regles, contexte: &mut Contexte) -> 
                     continue;
                 }
 
-                // Les points de suspension ne sont jamais suivis d'une
-                // espace : ils appartiennent au mot qu'ils suspendent. La
-                // règle vaut pour le caractère Unicode et pour la suite de
-                // trois points écrite au clavier.
+                // Les points de suspension ferment une phrase et prennent
+                // l'espace choisie dans les normes, sauf devant une
+                // parenthèse, un crochet ou une accolade fermante. La règle
+                // vaut pour le caractère Unicode et pour les trois points
+                // écrits au clavier.
                 if sortie.ends_with('…') || sortie.ends_with("...") {
+                    pousser_points_suspension(regles, suivant, &mut sortie);
                     continue;
                 }
 
@@ -396,8 +409,28 @@ pub fn appliquer_dans(texte: &str, regles: &Regles, contexte: &mut Contexte) -> 
                     sortie.pop();
                 }
 
+                // Au troisième point d'une suite, c'est le réglage des
+                // points de suspension qui décide ; les deux premiers points
+                // ne doivent pas poser l'espace ordinaire au milieu de la
+                // suite, surtout quand elle est insécable.
+                let dans_une_suspension =
+                    *caractere == '.' && (suivant == Some(&'.') || sortie.ends_with('.'));
                 sortie.push(*caractere);
-                pousser_apres(regles, regles.apres_virgule_point, suivant, &mut sortie);
+                if sortie.ends_with("...") {
+                    pousser_points_suspension(regles, suivant, &mut sortie);
+                } else if !dans_une_suspension {
+                    pousser_apres(regles, regles.apres_virgule_point, suivant, &mut sortie);
+                }
+            }
+
+            // L'apostrophe droite du clavier devient l'apostrophe
+            // typographique. Les glyphes ASCII de Times New Roman sont
+            // hauts en gras (titres), fins en romain et descendent dans les
+            // notes ; le caractère `’` garde le même dessin et la même
+            // ligne de base dans tous les corps. Une apostrophe échappée
+            // reste un littéral et ne passe pas ici.
+            '\'' if est_une_apostrophe(caracteres.as_slice(), position, contexte) => {
+                sortie.push('’');
             }
 
             // Les déclencheurs de guillemets sont ceux des normes : par
@@ -452,27 +485,50 @@ pub fn appliquer_dans(texte: &str, regles: &Regles, contexte: &mut Contexte) -> 
 
             // Le guillemet droit : celui du clavier. Il s'ouvre devant ce
             // qui n'est pas un blanc, et se ferme ailleurs — sur le même
-            // empilement que les marques explicites. **Jamais d'espace** :
-            // l'espace de composition n'appartient qu'aux `«»`, et un
-            // guillemet droit, comme une apostrophe, colle à son texte.
+            // empilement que les marques explicites. Il reçoit **la même
+            // espace intérieure** que les `«»` : sans elle, un texte saisi
+            // avec les guillemets droits affichait «texte» au lieu de
+            // « texte », alors que la norme demandait l'espace.
             '"' => {
                 let ouvrant = !ferme_apres_suite(caracteres.as_slice(), position, contexte, '"')
                     && suivant.is_some_and(|suivant| !suivant.is_whitespace());
 
                 if ouvrant {
                     contexte.profondeur += 1;
-                    let (cote, _) = paire(regles, contexte.profondeur);
-                    sortie.push(cote);
+                    let (ouvrant, _) = paire(regles, contexte.profondeur);
+                    sortie.push(ouvrant);
                     contexte.venant_du_guillemet = true;
+
+                    if let Some(espace) = regles.espace_guillemets.caractere()
+                        && suivant.is_some()
+                    {
+                        sortie.push(espace);
+                    }
                 } else {
                     while sortie.ends_with(' ') {
                         sortie.pop();
                     }
 
-                    let (_, fermant) = paire(regles, contexte.profondeur.max(1));
+                    let (ouvrant, fermant) = paire(regles, contexte.profondeur.max(1));
+
+                    if let Some(espace) = regles.espace_guillemets.caractere()
+                        && !sortie.is_empty()
+                        && !sortie.ends_with(espace)
+                        && !sortie.ends_with(ouvrant)
+                    {
+                        sortie.push(espace);
+                    }
+
                     sortie.push(fermant);
                     contexte.profondeur = contexte.profondeur.saturating_sub(1);
                 }
+            }
+
+            // Le caractère Unicode des points de suspension, comme la suite
+            // de trois points, reçoit l'espace de fin de phrase.
+            '…' => {
+                sortie.push('…');
+                pousser_points_suspension(regles, suivant, &mut sortie);
             }
 
             _ => {
@@ -530,6 +586,22 @@ fn ferme_apres_suite(
     precede_du_texte && suite_ferme
 }
 
+/// Une apostrophe droite est-elle une apostrophe de mot ?
+///
+/// Elle doit être serrée entre deux caractères de mot : `l'Église`,
+/// `d'accord`, `aujourd'hui`. Une marque de citation `'…'` n'est pas
+/// transformée, et une apostrophe en fin de mot reste elle aussi intacte.
+fn est_une_apostrophe(caracteres: &[char], position: usize, contexte: &Contexte) -> bool {
+    let avant = position
+        .checked_sub(1)
+        .and_then(|i| caracteres.get(i))
+        .copied()
+        .or(contexte.precedent);
+    let apres = caracteres.get(position + 1).copied().or(contexte.suivant);
+
+    avant.is_some_and(|c| c.is_alphanumeric()) && apres.is_some_and(|c| c.is_alphanumeric())
+}
+
 /// Le signe est-il au milieu d'un nombre ?
 ///
 /// Une virgule ou un point entre deux chiffres est décimal : `3.14`, `1,2`.
@@ -548,6 +620,35 @@ fn est_un_nombre(
     let apres = caracteres.get(position + 1).copied().or(suivant);
 
     avant.is_some_and(|c| c.is_ascii_digit()) && apres.is_some_and(|c| c.is_ascii_digit())
+}
+
+/// L'espace après des points de suspension, sauf devant une fermeture.
+///
+/// `suivant` est le prochain caractère logique ; un blanc intermédiaire est
+/// déjà absorbé par l'appelant. Les fermetures `)`, `]` et `}` — et les
+/// guillemets fermants — ne reçoivent jamais cet espace : la suspension
+/// reste dans son groupe.
+fn pousser_points_suspension(regles: &Regles, suivant: Option<&char>, sortie: &mut String) {
+    let Some(&prochain) = suivant else {
+        return;
+    };
+
+    if prochain.is_whitespace()
+        || matches!(
+            prochain,
+            ')' | ']' | '}' | '»' | '›' | ',' | '.' | ';' | ':' | '!' | '?'
+        )
+    {
+        return;
+    }
+
+    if let Some(espace) = regles.apres_points_suspension.caractere()
+        && !sortie.ends_with(espace)
+        && !sortie.ends_with(' ')
+        && !sortie.ends_with(INSECABLE)
+    {
+        sortie.push(espace);
+    }
 }
 
 /// Pousse l'espace d'après un signe, si quelque chose suit.
@@ -631,14 +732,41 @@ mod tests {
         assert_eq!(appliquer("12 : 30", &regles), format!("12{INSECABLE}: 30"));
     }
 
-    /// Les points de suspension ne reçoivent pas d'espace après eux.
+    /// Les points de suspension prennent l'espace de fin de phrase, mais
+    /// restent collés à une fermeture `)`, `]` ou `}`.
     #[test]
-    fn les_points_de_suspension_ne_suivent_pas_d_espace() {
+    fn les_points_de_suspension_suivent_la_norme_et_les_fermetures() {
         let regles = Regles::francaise();
 
-        assert_eq!(appliquer("mot… suite", &regles), "mot…suite");
-        assert_eq!(appliquer("mot... suite", &regles), "mot...suite");
-        assert_eq!(appliquer("mot…  suite", &regles), "mot…suite");
+        assert_eq!(appliquer("mot… suite", &regles), "mot… suite");
+        assert_eq!(appliquer("mot... suite", &regles), "mot... suite");
+        assert_eq!(appliquer("mot…  suite", &regles), "mot… suite");
+        assert_eq!(appliquer("mot...suite", &regles), "mot... suite");
+        assert_eq!(appliquer("(mot…) suite", &regles), "(mot…) suite");
+        assert_eq!(appliquer("(mot... ) suite", &regles), "(mot...) suite");
+
+        let mut sans_espace = Regles::francaise();
+        sans_espace.apres_points_suspension = Espace::Aucune;
+        assert_eq!(appliquer("mot…suite", &sans_espace), "mot…suite");
+
+        let mut insecable = Regles::francaise();
+        insecable.apres_points_suspension = Espace::Insécable;
+        assert_eq!(
+            appliquer("mot… suite", &insecable),
+            format!("mot…{INSECABLE}suite")
+        );
+    }
+
+    /// L'apostrophe droite du clavier devient l'apostrophe typographique
+    /// entre deux lettres ; elle garde le même dessin dans tous les corps.
+    #[test]
+    fn les_apostrophes_droites_deviennent_typographiques() {
+        let regles = Regles::francaise();
+
+        assert_eq!(appliquer("l'Église d'accord", &regles), "l’Église d’accord");
+        assert_eq!(appliquer("aujourd'hui", &regles), "aujourd’hui");
+        // Une apostrophe de citation ou de fin de mot reste une marque.
+        assert_eq!(appliquer("'un test'", &regles), "'un test'");
     }
 
     /// La virgule et le point, hors nombres, reçoivent **systématiquement**
@@ -685,16 +813,15 @@ mod tests {
     }
 
     /// Le guillemet droit du clavier compose lui aussi, sur le même
-    /// empilement : ce qui s'ouvre devant un mot se ferme après lui. Mais
-    /// **jamais d'espace** autour de lui : l'espace de composition
-    /// n'appartient qu'aux `«»`, et un guillemet droit colle à son texte.
+    /// empilement : ce qui s'ouvre devant un mot se ferme après lui. Il
+    /// reçoit l'espace intérieure de la norme, exactement comme `«»`.
     #[test]
     fn le_guillemet_droit_du_clavier_compose() {
         let française = Regles::francaise();
 
         assert_eq!(
             appliquer("\"Double \"Insertion\" et quotes\"", &française),
-            "«Double ‹Insertion› et quotes»"
+            format!("«{INSECABLE}Double ‹{INSECABLE}Insertion{INSECABLE}› et quotes{INSECABLE}»")
         );
 
         let anglaise = Regles::anglaise();
@@ -708,10 +835,14 @@ mod tests {
     fn les_quatre_guillemets_de_l_auteur() {
         let regles = Regles::francaise();
         let attendus = [
-            "Citations «Niveau ‹un de la \"citation\"›»",
-            "«test»",
-            "«‹test›»",
-            "«‹\"test\"›»",
+            format!(
+                "Citations «{INSECABLE}Niveau ‹{INSECABLE}un de la \"{INSECABLE}citation{INSECABLE}\"{INSECABLE}›{INSECABLE}»"
+            ),
+            format!("«{INSECABLE}test{INSECABLE}»"),
+            format!("«{INSECABLE}‹{INSECABLE}test{INSECABLE}›{INSECABLE}»"),
+            format!(
+                "«{INSECABLE}‹{INSECABLE}\"{INSECABLE}test{INSECABLE}\"{INSECABLE}›{INSECABLE}»"
+            ),
         ];
         for (texte, attendu) in [
             "Citations \"Niveau \"un de la \"citation\"\"\"",
@@ -753,15 +884,21 @@ mod tests {
     fn le_guillemet_droit_se_referme_en_fin_de_phrase() {
         let regles = Regles::francaise();
 
-        assert_eq!(appliquer("\"Bonjour\"", &regles), "«Bonjour»");
+        assert_eq!(
+            appliquer("\"Bonjour\"", &regles),
+            format!("«{INSECABLE}Bonjour{INSECABLE}»")
+        );
         assert_eq!(
             appliquer("Il dit \"bonjour\" et part.", &regles),
-            "Il dit «bonjour» et part."
+            format!("Il dit «{INSECABLE}bonjour{INSECABLE}» et part.")
         );
-        assert_eq!(appliquer("\"Bonjour\".", &regles), "«Bonjour».");
+        assert_eq!(
+            appliquer("\"Bonjour\".", &regles),
+            format!("«{INSECABLE}Bonjour{INSECABLE}».")
+        );
         assert_eq!(
             appliquer("Il dit \"bonjour\", puis part.", &regles),
-            "Il dit «bonjour», puis part."
+            format!("Il dit «{INSECABLE}bonjour{INSECABLE}», puis part.")
         );
     }
 

@@ -1,6 +1,6 @@
 //! Les fichiers de showybox 2.0.4, embarqués dans le binaire.
 //!
-//! Le paquet est vendu avec l'application : un `{callout}` se compose sans
+//! Le paquet est vendu avec l'application : un `{{callout}}` se compose sans
 //! réseau et sans dépendre d'un dossier de paquets déjà peuplé. Le tableau
 //! est la seule liste des fichiers à poser ; le point d'entrée `showy.typ`
 //! fait foi pour reconnaître une installation déjà faite.

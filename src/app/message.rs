@@ -341,7 +341,7 @@ pub enum Message {
     GlossaireReplier,
     GlossaireRechercheBascule,
     GlossaireFiltrer(String),
-    /// Insère la référence au terme au curseur — `{glo:clé}` ou
+    /// Insère la référence au terme au curseur — `{{g clé}}` ou
     /// `#gls("clé")`, selon le dialecte du tampon.
     /// La section bibliographie, insérée au curseur (bug-report-9).
     BibliographieSectionInserer,
