@@ -8,6 +8,11 @@ la source.
 ## Document ou projet
 
 Dans la barre de l'éditeur, le bouton **Document / Projet** change la portée.
+En mode **Document**, la barre liste les occurrences du texte ouvert : leur
+ligne, leur colonne et l'extrait de la ligne ; l'occurrence visitée se lit en
+couleur d'accent, et un clic va à l'une d'elles. Au-delà de dix, la barre dit
+« … et N autres ».
+
 En mode **Projet**, la recherche parcourt tous les fichiers `.tw` et `.typ` du
 projet, affiche le chemin, la ligne et un extrait, et un clic ouvre le fichier
 à l'occurrence. Le remplacement reste limité au document courant : une
@@ -43,6 +48,11 @@ En mode regex, un motif peut **capturer** : `(\w+)@(\w+)` prend deux
 groupes. Le remplacement les rappelle au dollar : `$1-$2`. Tout se fait
 du dernier au premier — **Tout remplacer** ne décale jamais les
 occurrences restantes.
+
+**Tout remplacer** demande d'abord son mot : la question dit combien
+d'occurrences le geste touche, et rien ne bouge avant la réponse. Le
+remplacement entier est une seule annulation — `Ctrl+Z` remet le texte
+d'avant, quel que soit le nombre d'occurrences.
 
 Un motif fautif se dit dans la barre, en rouge, sans jamais effacer ce
 qui est cherché.

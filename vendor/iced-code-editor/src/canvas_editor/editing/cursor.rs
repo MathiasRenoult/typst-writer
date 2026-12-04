@@ -783,7 +783,15 @@ impl CodeEditor {
             pos.0 as f32 * self.line_height
         };
 
+        // Une hauteur de vue inconnue (zéro, ou pas encore mesurée) ne doit
+        // pas borner le défilement à zéro : la vue resterait en haut du
+        // document alors que le curseur est loin.
         let hauteur_vue = self.hauteur_vue_effective();
+        let hauteur_vue = if hauteur_vue.is_finite() && hauteur_vue > 0.0 {
+            hauteur_vue
+        } else {
+            0.0
+        };
         let viewport_top = self.viewport_scroll;
         let viewport_bottom = self.viewport_scroll + hauteur_vue;
 

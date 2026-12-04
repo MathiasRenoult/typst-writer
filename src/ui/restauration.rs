@@ -5,6 +5,7 @@
 //! confirmation, et le texte remplacé est lui-même sauvegardé.
 
 use crate::app::Message;
+use crate::app::restauration::{Comparaison, Genre};
 use crate::ui::theme;
 use iced::widget::{Space, button, column, container, row, scrollable};
 use iced::{Alignment, Element, Length};
@@ -94,6 +95,12 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
         corps = corps.push(apercu);
     }
 
+    if let Some(comparaison) = restauration.comparaison.as_ref()
+        && restauration.choisie.is_some()
+    {
+        corps = corps.push(comparaison_view(palette, comparaison));
+    }
+
     let restaurer = button(
         palette
             .label("Restaurer cette version")
@@ -128,4 +135,87 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
             .height(Length::Fill)
             .center_x(Length::Fill),
     )
+}
+
+/// Ce que la restauration changerait au texte actuel : les lignes retirées,
+/// les lignes ajoutées, et le compte des blocs qui ne sont pas montrés.
+fn comparaison_view(
+    palette: theme::Palette,
+    comparaison: &Comparaison,
+) -> Element<'static, Message> {
+    let mut colonne = column![
+        palette
+            .label("Différences avec le texte actuel")
+            .size(theme::jetons::CORPS)
+    ]
+    .spacing(4);
+
+    let muted = |texte: String| {
+        palette
+            .label(texte)
+            .size(theme::jetons::DETAIL)
+            .color(palette.text_muted)
+    };
+
+    if comparaison.identique() {
+        return colonne
+            .push(muted(
+                "Aucune différence : la copie est identique au texte actuel.".to_string(),
+            ))
+            .into();
+    }
+
+    colonne = colonne.push(muted(format!(
+        "La restauration retirerait {} ligne(s) et en ajouterait {}.",
+        comparaison.supprimees, comparaison.ajoutees
+    )));
+
+    let mut lignes = column![].spacing(1);
+
+    for changement in &comparaison.changements {
+        let (marque, couleur) = match changement.genre {
+            Genre::Retire => ("− ", palette.text_muted),
+            Genre::Ajoute => ("+ ", palette.text),
+        };
+
+        for ligne in &changement.lignes {
+            lignes = lignes.push(
+                palette
+                    .label(format!("{marque}{ligne}"))
+                    .size(theme::jetons::DETAIL)
+                    .color(couleur),
+            );
+        }
+
+        if changement.tronque {
+            lignes = lignes.push(
+                palette
+                    .label("…")
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
+            );
+        }
+    }
+
+    if comparaison.autres > 0 {
+        lignes = lignes.push(
+            palette
+                .label(format!(
+                    "… et {} autre(s) changement(s).",
+                    comparaison.autres
+                ))
+                .size(theme::jetons::DETAIL)
+                .color(palette.text_muted),
+        );
+    }
+
+    colonne = colonne.push(scrollable(lignes).height(Length::Fixed(120.0)));
+
+    if comparaison.partielle {
+        colonne = colonne.push(muted(
+            "Document très différent : la comparaison est résumée.".to_string(),
+        ));
+    }
+
+    colonne.into()
 }

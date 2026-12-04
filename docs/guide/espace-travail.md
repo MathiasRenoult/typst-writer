@@ -46,14 +46,35 @@ au centre au format A4 et le garde avec le projet.
 À gauche :
 
 - **Repères** : nom du document, volume, références, notices, glossaire ;
-- le **Sommaire** en arborescence ;
+- le **Sommaire** en arborescence — il vient de la composition (titres, pages),
+  et retombe sur les titres écrits dans le document si la composition n'a rien
+  donné : un document qui a des titres a toujours son sommaire. Chaque titre
+  mène à sa ligne dans l'éditeur (et à sa page dans l'aperçu quand elle est
+  connue), les titres trop longs sont abrégés par des points de suspension, et
+  un titre qui a des sous-titres porte une **flèche** à sa gauche : elle replie
+  ou déplie toute la branche, sans rien changer à ce que fait le clic sur le
+  titre lui-même. Les titres venus d'un autre fichier — la page de garde, par
+  exemple — n'y figurent pas : ils n'ont pas de ligne à ouvrir dans le
+  document ;
 - les **Statistiques bibliques** ;
 - la **bibliographie** ;
 - le **glossaire** ;
 - les autres projets.
 
-Chaque section se replie. Le panneau se masque par la commande **Afficher ou
-masquer le panneau**.
+Chaque section se replie — et **entièrement** : repliée, un module ne garde
+que son titre, avec ses gestes et sa liste rangés avec le reste du corps. Le
+sommaire replie aussi ses **branches**, une par une : fermer un chapitre cache
+ses sous-titres jusqu'au chapitre suivant, et le repli suit le titre (son
+niveau, son texte, son rang parmi ses homonymes), pas sa ligne — écrire un
+paragraphe au-dessus ne rouvre donc pas la branche.
+
+Les modules se **déplacent** : la poignée à droite de chaque titre se presse,
+se glisse sur un autre titre, et s'y pose. L'ordre retenu est enregistré dans
+la session de travail — il survit au redémarrage, et n'entre jamais dans le
+document. Le bloc **Repères**, lui, reste en tête : c'est la réponse à « où
+j'en suis ? », pas un module parmi d'autres.
+
+Le panneau se masque par la commande **Afficher ou masquer le panneau**.
 
 ## Les barres
 

@@ -40,10 +40,10 @@
 //! donnée ne se perd jamais.
 
 /// La version du format écrite par cette version de l'app.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// La clôture : `~~~~ tw-portable:1` ouvre, `~~~~` ferme.
-const OUVERTURE: &str = "~~~~ tw-portable:";
+pub(crate) const OUVERTURE: &str = "~~~~ tw-portable:";
 const FERMETURE: &str = "~~~~";
 
 /// Le fichier transportable : le document et ses pièces.
@@ -62,6 +62,16 @@ pub struct FichierPortable {
     pub bibliographie: String,
     /// Le glossaire, en TOML — `glossaire.toml`.
     pub glossaire: String,
+    /// Les styles bibliographiques du projet, par chemin relatif — les
+    /// `.csl` de `styles/`.
+    pub styles: Vec<(String, String)>,
+    /// Le registre Zotero du projet, tel qu'il est — `zotero.json`.
+    pub zotero: String,
+    /// Les ressources binaires (images), par chemin relatif, en octets.
+    ///
+    /// Elles voyagent en base64 dans la clôture : le `.tw` reste un fichier
+    /// texte, et pourtant il porte tout le projet.
+    pub ressources: Vec<(String, Vec<u8>)>,
 }
 
 impl FichierPortable {
@@ -85,6 +95,9 @@ impl FichierPortable {
         };
 
         let mut section = String::new();
+        let mut chemin = String::new();
+        let mut tampon = String::new();
+
         for ligne in corps.lines() {
             // Le corps est indenté de deux — c'est ce qui le fait
             // **replier** par le mécanisme d'indentation de l'éditeur
@@ -92,18 +105,14 @@ impl FichierPortable {
             // l'indentation interne des notices (BibTeX) se garde.
             let ligne = ligne.strip_prefix("  ").unwrap_or(ligne);
 
-            // Un `@` n'ouvre une section que s'il nomme une section
-            // connue : `@book{…}` en bibliographie est une notice, pas un
-            // changement de rubrique.
-            if let Some(nom) = ligne.strip_prefix('@')
-                && matches!(
-                    nom.trim(),
-                    "meta" | "normes" | "bibliographie" | "glossaire"
-                )
-            {
-                section = nom.trim().to_string();
+            if let Some((nom, chemin_lu)) = section_ouverte(ligne) {
+                fichier.ajouter(&section, &chemin, &tampon);
+                tampon.clear();
+                section = nom;
+                chemin = chemin_lu;
                 continue;
             }
+
             match section.as_str() {
                 "meta" => {
                     if let Some((cle, valeur)) = ligne.split_once(':') {
@@ -115,23 +124,46 @@ impl FichierPortable {
                         }
                     }
                 }
-                "normes" => {
-                    fichier.normes.push_str(ligne);
-                    fichier.normes.push('\n');
+                "normes" | "bibliographie" | "glossaire" | "zotero" | "style" => {
+                    tampon.push_str(ligne);
+                    tampon.push('\n');
                 }
-                "bibliographie" => {
-                    fichier.bibliographie.push_str(ligne);
-                    fichier.bibliographie.push('\n');
-                }
-                "glossaire" => {
-                    fichier.glossaire.push_str(ligne);
-                    fichier.glossaire.push('\n');
+                "ressource" => {
+                    // Le corps d'une ressource est du base64, une ligne par
+                    // morceau ; la première porte son étiquette.
+                    let contenu = ligne.strip_prefix("base64:").unwrap_or(ligne);
+                    tampon.push_str(contenu.trim());
                 }
                 _ => {}
             }
         }
 
+        fichier.ajouter(&section, &chemin, &tampon);
+
         fichier
+    }
+
+    /// Range le tampon de la section qui se ferme.
+    fn ajouter(&mut self, section: &str, chemin: &str, tampon: &str) {
+        use base64::Engine;
+
+        match section {
+            "normes" => self.normes = tampon.to_string(),
+            "bibliographie" => self.bibliographie = tampon.to_string(),
+            "glossaire" => self.glossaire = tampon.to_string(),
+            "zotero" => self.zotero = tampon.to_string(),
+            "style" if !chemin.is_empty() => {
+                self.styles.push((chemin.to_string(), tampon.to_string()));
+            }
+            "ressource" if !chemin.is_empty() => {
+                // Un base64 abîmé n'entre pas : la ressource manquera, et
+                // l'import le dira — elle ne devient jamais des octets faux.
+                if let Ok(octets) = base64::engine::general_purpose::STANDARD.decode(tampon) {
+                    self.ressources.push((chemin.to_string(), octets));
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Écrit le `.tw` : le document, puis la clôture.
@@ -182,6 +214,39 @@ impl FichierPortable {
                 out.push('\n');
             }
         }
+        for (chemin, contenu) in &self.styles {
+            out.push_str(&format!("  @style {chemin}\n"));
+            for ligne in contenu.trim_end().lines() {
+                out.push_str("  ");
+                out.push_str(ligne);
+                out.push('\n');
+            }
+        }
+        if !self.zotero.trim().is_empty() {
+            out.push_str("  @zotero\n");
+            for ligne in self.zotero.trim_end().lines() {
+                out.push_str("  ");
+                out.push_str(ligne);
+                out.push('\n');
+            }
+        }
+        for (chemin, octets) in &self.ressources {
+            use base64::Engine;
+
+            out.push_str(&format!("  @ressource {chemin}\n"));
+            let encode = base64::engine::general_purpose::STANDARD.encode(octets);
+
+            for (rang, morceau) in encode.as_bytes().chunks(76).enumerate() {
+                if rang == 0 {
+                    out.push_str("  base64:");
+                } else {
+                    out.push('\n');
+                    out.push_str("  ");
+                }
+                out.push_str(str::from_utf8(morceau).unwrap_or_default());
+            }
+            out.push('\n');
+        }
 
         out.push_str(FERMETURE);
         out.push('\n');
@@ -192,6 +257,26 @@ impl FichierPortable {
     /// par-dessus — les pièces qu'on ne voit pas ne se perdent pas.
     pub fn version_inconnue(&self) -> bool {
         self.version > VERSION
+    }
+}
+
+/// Une ligne qui ouvre une section, avec son chemin s'il en a un.
+///
+/// `@book{…}` en bibliographie n'est pas une section ; `@style styles/a.csl`
+/// en est une, avec son chemin.
+fn section_ouverte(ligne: &str) -> Option<(String, String)> {
+    let nom = ligne.strip_prefix('@')?;
+    let (nom, chemin) = match nom.split_once(' ') {
+        Some((nom, chemin)) => (nom.trim(), chemin.trim().to_string()),
+        None => (nom.trim(), String::new()),
+    };
+
+    match nom {
+        "meta" | "normes" | "bibliographie" | "glossaire" | "zotero" => {
+            Some((nom.to_string(), String::new()))
+        }
+        "style" | "ressource" if !chemin.is_empty() => Some((nom.to_string(), chemin)),
+        _ => None,
     }
 }
 
@@ -209,7 +294,52 @@ fn diviser(texte: &str) -> Option<(&str, u32, &str)> {
 
 #[cfg(test)]
 mod tests {
-    use super::FichierPortable;
+    use super::{FichierPortable, VERSION};
+
+    /// Les pièces ajoutées par la version 3 : styles, registre Zotero et
+    /// ressources binaires — le fichier reste du texte, et porte tout.
+    #[test]
+    fn les_styles_le_registre_et_les_images_voyagent() {
+        let mut fichier = FichierPortable {
+            document: "= Le document\n".to_string(),
+            styles: vec![(
+                "styles/chicago.csl".to_string(),
+                "<style version=\"1.0\">\n  <info>Chicago</info>\n</style>\n".to_string(),
+            )],
+            zotero: "{\"collection\": \"these\"}\n".to_string(),
+            ressources: vec![
+                (
+                    "images/coupe.png".to_string(),
+                    vec![0x89, b'P', b'N', b'G', 0, 255],
+                ),
+                ("dessins/trait.svg".to_string(), b"<svg/>".to_vec()),
+            ],
+            ..Default::default()
+        };
+
+        let texte = fichier.ecrire();
+        assert!(texte.contains("@style styles/chicago.csl"), "{texte}");
+        assert!(texte.contains("@ressource images/coupe.png"), "{texte}");
+        assert!(
+            texte.contains("base64:"),
+            "le binaire est du texte : {texte}"
+        );
+
+        let relu = FichierPortable::lire(&texte);
+        assert_eq!(relu.version, VERSION, "la version voyage");
+        assert_eq!(relu.document, fichier.document);
+        assert_eq!(relu.styles, fichier.styles);
+        assert_eq!(relu.zotero, fichier.zotero);
+        assert_eq!(relu.ressources.len(), 2);
+        assert_eq!(relu.ressources[0].1, fichier.ressources[0].1);
+        assert_eq!(relu.ressources[1].0, "dessins/trait.svg");
+
+        // La bijection complète, dans l'ordre des pièces.
+        fichier.version = VERSION;
+        assert_eq!(relu, fichier);
+
+        let _ = &mut fichier;
+    }
 
     /// Le va-et-vient : ce qui s'écrit se relit, pièce pour pièce.
     #[test]

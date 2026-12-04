@@ -35,13 +35,21 @@ document ; aucun message de compilation n'est écrit dans la page. Un clic sur
 un diagnostic place le curseur à la ligne et à la colonne signalées. Voir
 [Erreurs de compilation](ecrire/diagnostic-compilation.md).
 
+Le défilement a de l'**élan** : quand le geste s'achève sur le pavé tactile,
+la page continue de glisser, de moins en moins vite, puis s'arrête — au lieu
+de se figer au dernier événement. L'élan naît d'une rafale de mouvements
+rapprochés : une molette tournée à la main, un saut de page ou un changement
+de zoom ne le déclenchent pas, et le bord du document l'arrête net.
+
 ## Revenir au même endroit
 
-Changer de mode ne renvoie pas au début. L'édition retrouve son défilement
-exact, le rendu sa position exacte. À la première ouverture du rendu, la page
-choisie est celle du sommaire qui couvre le haut de l'édition : c'est la
-correspondance que Typst donne entre une ligne et une page. Les deux ancres
-vivent dans la vue, pas dans le fichier.
+Changer de mode ne renvoie jamais au début : chaque vue retrouve **exactement**
+le défilement qu'elle avait — au pixel près, dans les deux sens, y compris
+entre l'édition et le rendu. Aucune traduction page → ligne ne s'interpose :
+une page ne désigne qu'un titre, et un titre qu'une ligne, ce qui n'est jamais
+l'endroit qu'on avait sous les yeux. Les deux ancres vivent dans la vue, pas
+dans le fichier ; la reprise est appliquée au premier affichage de la vue
+reconstruite, jamais avant sa mise en page.
 
 ## Voir aussi
 

@@ -1,3 +1,4 @@
+pub mod accueil;
 pub mod aide;
 pub mod apercu;
 pub mod balise;
@@ -85,6 +86,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
             personnes::view(state),
             personne_panneau::view(state),
             recherche::view(state),
+            accueil::view(state),
         ]
         .width(Length::Fill)
         .height(Length::Fill)
@@ -131,6 +133,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
         chart::view(state),
         tableau::view(state),
         theme_editeur::view(state),
+        accueil::view(state),
     ]
     .width(Length::Fill)
     .height(Length::Fill)

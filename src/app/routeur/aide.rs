@@ -30,7 +30,14 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 .path
                 .clone()
                 .unwrap_or_else(|| state.project.dir.join("document.tw"));
-            match crate::app::restauration::ouvrir(&state.project.dir, &cible) {
+            // Le texte qui serait remplacé : celui du tampon, ou celui du
+            // disque si un autre document est ouvert.
+            let actuel = if state.editor.path.as_ref() == Some(&cible) {
+                state.editor.content()
+            } else {
+                std::fs::read_to_string(&cible).unwrap_or_default()
+            };
+            match crate::app::restauration::ouvrir(&state.project.dir, &cible, &actuel) {
                 Ok(restauration) => {
                     state.restauration = Some(restauration);
                     state.aide = false;
@@ -54,7 +61,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             if let Some(restauration) = state.restauration.as_mut()
                 && index < restauration.versions.len()
             {
-                restauration.choisie = Some(index);
+                restauration.choisir(index);
             }
             Task::none()
         }

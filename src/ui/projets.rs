@@ -11,7 +11,6 @@ use iced::widget::{
 };
 use iced::{Alignment, Element, Length};
 use std::collections::HashMap;
-use std::hash::{Hash, Hasher};
 
 // Les poignées d'image restent stables entre deux vues. Recréer une poignée
 // à chaque image oblige le moteur graphique à réimporter la couverture.
@@ -22,13 +21,11 @@ thread_local! {
 
 fn couverture(state: &State, nom: &str) -> Option<image::Handle> {
     let (_, pixels, largeur, hauteur) = state.vignettes.iter().find(|(cle, ..)| cle == nom)?;
-    // Empreinte de cache, jamais écrite sur disque : elle sert seulement à
-    // savoir si la couverture affichée est encore la bonne.
-    let mut empreinte = std::collections::hash_map::DefaultHasher::new();
-    pixels.hash(&mut empreinte);
-    largeur.hash(&mut empreinte);
-    hauteur.hash(&mut empreinte);
-    let empreinte = empreinte.finish();
+
+    // L'empreinte a été calculée à l'arrivée de la couverture : la lire coûte
+    // une recherche, là où la hacher ici parcourait tout le tampon RGBA à
+    // chaque vue — donc à chaque message, et le panneau ramait au défilement.
+    let empreinte = *state.vignettes_empreintes.get(nom)?;
 
     COUVERTURES.with(|cache| {
         let mut cache = cache.borrow_mut();
@@ -411,31 +408,26 @@ pub fn view(state: &State) -> Element<'_, Message> {
             .spacing(8)
             .align_y(Alignment::Center),
             row![
-                button(palette.label("Exporter PDF").size(theme::jetons::DETAIL))
+                button(palette.label("PDF").size(theme::jetons::DETAIL))
                     .on_press(Message::SelectionExporter(FormatExport::Pdf))
+                    .padding([5, 10]),
+                button(palette.label("Typst Writer").size(theme::jetons::DETAIL))
+                    .on_press(Message::SelectionExporter(FormatExport::Tw))
+                    .padding([5, 10]),
+                button(palette.label("Normes").size(theme::jetons::DETAIL))
+                    .on_press(Message::SelectionNormes)
+                    .padding([5, 10]),
+                button(palette.label("Markdown").size(theme::jetons::DETAIL))
+                    .on_press(Message::SelectionExporter(FormatExport::Markdown))
                     .padding([5, 10]),
                 button(
                     palette
-                        .label("Exporter Typst Writer")
+                        .label("Markdown standard")
                         .size(theme::jetons::DETAIL)
                 )
-                .on_press(Message::SelectionExporter(FormatExport::Tw))
+                .on_press(Message::SelectionExporter(FormatExport::MarkdownStandard))
                 .padding([5, 10]),
-                button(
-                    palette
-                        .label("Changer les normes")
-                        .size(theme::jetons::DETAIL)
-                )
-                .on_press(Message::SelectionNormes)
-                .padding([5, 10]),
-                button(
-                    palette
-                        .label("Exporter Markdown")
-                        .size(theme::jetons::DETAIL)
-                )
-                .on_press(Message::SelectionExporter(FormatExport::Markdown))
-                .padding([5, 10]),
-                button(palette.label("Exporter DOCX").size(theme::jetons::DETAIL))
+                button(palette.label("DOCX").size(theme::jetons::DETAIL))
                     .on_press(Message::SelectionExporter(FormatExport::Docx))
                     .padding([5, 10]),
             ]

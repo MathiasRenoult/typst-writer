@@ -18,6 +18,15 @@ liens, citations et même une autre note.
 Un point^[Voir **Augustin**, *Confessions*, et @augustin2000[p. 12].].
 ```
 
+Un appel bibliographique dans une note ne crée **pas** une note dans la note.
+Sous un style de notes (Chicago notes), c'est la **notice** qui est composée à
+sa place, suivie de la page après une virgule, telle que l'auteur l'a écrite :
+la mise en page
+bibliographique du style n'a pas d'emplacement de localisateur. Sous un style
+auteur-date ou numérique (APA, IEEE), l'appel garde la forme du style —
+`(Dupont, 2023, p. 45)` — et la page y est composée par le style lui-même.
+C'est la classe du style chargé qui décide.
+
 Une note peut aussi contenir une référence biblique :
 
 ```text
@@ -27,13 +36,14 @@ Le texte^[Comparer {{Jn 3.16}} et {{Rm 8.1}}.].
 ## Comptage et export
 
 Les mots des notes sont comptés à part dans la barre d'état : ils
-n'augmentent pas le volume du corps. À l'export DOCX, les notes deviennent du
-texte `[note: …]`, car la conversion par LibreOffice ne préserve pas les notes
-de bas de page ; une confirmation le rappelle avant l'export. Voir
+n'augmentent pas le volume du corps. À l'export DOCX, les notes restent de
+vraies notes de bas de page : LibreOffice ne les lit pas dans le HTML
+intermédiaire, alors l'export les y remet après coup. Voir
 [Exporter](../exports.md).
 
 ## Voir aussi
 
 - [Texte et mise en forme](texte.md)
 - [Citations et références](citations.md)
+- [Les notes dans les normes](../normes/notes.md)
 - [La palette](../palette.md)

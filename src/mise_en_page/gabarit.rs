@@ -50,6 +50,7 @@ pub fn generer(mise_en_page: &MiseEnPage) -> String {
     out.push_str(&page(mise_en_page));
     out.push_str(&texte(mise_en_page));
     out.push_str(&citations(mise_en_page));
+    out.push_str(&notes(mise_en_page));
     out.push_str(&paragraphes(mise_en_page));
     out.push_str(&titres(mise_en_page));
     out.push_str(&figures(mise_en_page));
@@ -93,6 +94,54 @@ pub fn generer(mise_en_page: &MiseEnPage) -> String {
 
     out.push_str("  doc\n}\n");
     out
+}
+
+/// La liste bibliographique : l'écart de ses notices, leur interligne, leur
+/// taille et leur justification — en règles Typst, posées en tête du document.
+///
+/// Elle ne vit pas dans le gabarit : celui d'un projet ancien reste tel qu'il
+/// était jusqu'à ce que l'auteur applique des normes. En tête de l'assemblage
+/// compilé, la règle suit les normes à chaque rendu.
+///
+/// Typst espace ses notices comme des blocs entiers — la liste paraît trouée.
+/// L'écart de `0.6em` sépare sans disperser. Il vaut aussi pour les styles
+/// numérotés, dont les notices passent par une grille dont l'écart vient de
+/// `par` : les deux sélecteurs sont posés, sinon la moitié des styles garde
+/// le trou. Un champ vide (taille, interligne) n'émet aucune règle : la
+/// notice suit alors le texte courant, comme avant.
+pub fn regles_bibliographie(bibliographie: &super::modele::Bibliographie) -> String {
+    let mesure = |valeur: &str| {
+        let valeur = valeur.trim();
+        super::modele::longueur_valide(valeur).then(|| valeur.to_string())
+    };
+
+    let mut regles = String::new();
+
+    if let Some(ecart) = mesure(&bibliographie.espacement_entrees) {
+        regles.push_str(&format!(
+            "#show bibliography: set block(above: {ecart}, below: {ecart})\n#show bibliography: set par(spacing: {ecart})\n"
+        ));
+    }
+
+    if let Some(interligne) = mesure(&bibliographie.interligne_entrees) {
+        regles.push_str(&format!(
+            "#show bibliography: set par(leading: {interligne})\n"
+        ));
+    }
+
+    if let Some(taille) = mesure(&bibliographie.taille_entrees) {
+        regles.push_str(&format!("#show bibliography: set text(size: {taille})\n"));
+    }
+
+    if !bibliographie.justifie_entrees {
+        regles.push_str("#show bibliography: set par(justify: false)\n");
+    }
+
+    if regles.is_empty() {
+        return String::new();
+    }
+
+    format!("// La liste bibliographique : ses notices.\n{regles}")
 }
 
 /// La page : son papier, ses marges, ses numéros.
@@ -338,6 +387,79 @@ fn paragraphes(mise_en_page: &MiseEnPage) -> String {
     }
 
     lignes.join("\n")
+}
+
+/// L'apparence des blocs de citation.
+///
+/// Typst les compose par défaut avec un retrait de `1em` et le texte courant.
+/// Une norme peut choisir la famille, la taille, la couleur, le retrait à
+/// gauche et l'italique ; chaque champ vide laisse le défaut intact.
+/// Les notes de bas de page : leur repère, leur texte, leur filet.
+///
+/// Le repère n'est écrit que si le motif est **lisible par le moteur** — un
+/// motif refusé casserait la compilation entière, alors qu'un repère par
+/// défaut ne casse rien. Les autres champs suivent la même règle : vide, ou
+/// invalide, aucune règle n'est émise.
+fn notes(mise_en_page: &MiseEnPage) -> String {
+    let notes = &mise_en_page.notes;
+    let mesure = |valeur: &str| {
+        let valeur = valeur.trim();
+        super::modele::longueur_valide(valeur).then(|| valeur.to_string())
+    };
+
+    let mut out = String::new();
+
+    let repere = notes.numerotation.trim();
+    if !repere.is_empty() && repere.parse::<typst::model::NumberingPattern>().is_ok() {
+        out.push_str(&format!(
+            "  set footnote(numbering: \"{}\")\n",
+            echapper(repere)
+        ));
+    }
+
+    // La note elle-même : son filet, sa distance au corps, son retrait.
+    let mut reglages = Vec::new();
+
+    let filet = notes.separateur.trim();
+    if filet == "aucun" {
+        reglages.push("separator: none".to_string());
+    } else if let Some(filet) = mesure(filet) {
+        reglages.push(format!("separator: line(length: {filet})"));
+    }
+
+    if let Some(espace) = mesure(&notes.espace_avant) {
+        reglages.push(format!("clearance: {espace}"));
+    }
+
+    if let Some(retrait) = mesure(&notes.retrait) {
+        reglages.push(format!("indent: {retrait}"));
+    }
+
+    if !reglages.is_empty() {
+        out.push_str(&format!("  set footnote.entry({})\n", reglages.join(", ")));
+    }
+
+    // La taille et l'interligne se posent **dans** la note, pas sur son
+    // élément : le `show text: set text` du corps, écrit par `fn texte`,
+    // s'applique aux trames et écraserait un simple `set` sur l'entrée.
+    let mut interieur = Vec::new();
+
+    if let Some(taille) = mesure(&notes.taille) {
+        interieur.push(format!("show text: set text(size: {taille})"));
+    }
+
+    if let Some(interligne) = mesure(&notes.interligne) {
+        interieur.push(format!("show par: set par(leading: {interligne})"));
+    }
+
+    if !interieur.is_empty() {
+        out.push_str(&format!(
+            "  show footnote.entry: it => {{\n    {}\n    it\n  }}\n",
+            interieur.join("\n    ")
+        ));
+    }
+
+    out
 }
 
 /// L'apparence des blocs de citation.
@@ -771,7 +893,17 @@ fn traduire_les_cles(texte: &str) -> String {
 fn entete_pied(mise_en_page: &MiseEnPage) -> String {
     let entete_pied = &mise_en_page.entete_pied;
 
-    if entete_pied.entete.est_vide() && entete_pied.pied.est_vide() {
+    // Le repère des notes qui repart à un sur chaque page : le compteur se
+    // remet à zéro au début de chaque en-tête — c'est la voie que Typst
+    // documente pour une relance par page. Même sans en-tête rédigé, il faut
+    // alors une en-tête pour porter ce geste.
+    let relance = if mise_en_page.notes.relance_par_page {
+        "context { counter(footnote).update(0) }"
+    } else {
+        ""
+    };
+
+    if entete_pied.entete.est_vide() && entete_pied.pied.est_vide() && relance.is_empty() {
         return String::new();
     }
 
@@ -889,11 +1021,14 @@ fn entete_pied(mise_en_page: &MiseEnPage) -> String {
 
     let mut out = String::new();
 
-    if !entete_pied.entete.est_vide() {
-        out.push_str(&format!(
-            "    header: align(center, {}),\n",
-            grille(&entete_pied.entete)
-        ));
+    if !entete_pied.entete.est_vide() || !relance.is_empty() {
+        let contenu = match (entete_pied.entete.est_vide(), relance.is_empty()) {
+            (false, true) => grille(&entete_pied.entete),
+            (true, false) => format!("{{ {relance} }}"),
+            (false, false) => format!("{{ {}; {relance} }}", grille(&entete_pied.entete)),
+            (true, true) => unreachable!("aucun en-tête à poser"),
+        };
+        out.push_str(&format!("    header: align(center, {contenu}),\n"));
     }
 
     if !entete_pied.pied.est_vide() {
@@ -1419,6 +1554,202 @@ mod tests {
         assert!(
             familles.iter().any(|famille| famille == "Galatia SIL"),
             "le grec est composé avec Galatia SIL : {familles:?}"
+        );
+    }
+
+    /// Un champ vidé n'émet aucune règle : la notice suit le texte courant,
+    /// comme avant l'ajout des critères.
+    #[test]
+    fn un_champ_vide_n_emet_aucune_regle() {
+        let mut bibliographie = super::super::modele::Bibliographie::default();
+        bibliographie.espacement_entrees.clear();
+
+        assert_eq!(regles_bibliographie(&bibliographie), "");
+
+        bibliographie.espacement_entrees = "0.6em".to_string();
+        let regles = regles_bibliographie(&bibliographie);
+        assert!(
+            regles.contains("#show bibliography: set block(above: 0.6em, below: 0.6em)"),
+            "{regles}"
+        );
+        assert!(
+            !regles.contains("justify: false") && !regles.contains("size:"),
+            "aucune règle que l'auteur n'a pas demandée : {regles}"
+        );
+    }
+
+    /// L'écart réglé entre les notices déplace réellement la liste — mesuré
+    /// sur la composition, pas sur la chaîne Typst.
+    #[test]
+    fn l_ecart_entre_les_notices_se_compose() {
+        const BIB: &str = "@book{alpha, title = {Premier ouvrage}, author = {Alpha, Anne}, year = {2001}}\n@book{beta, title = {Second ouvrage}, author = {Beta, Bruno}, year = {2002}}\n";
+
+        let composer = |ecart: &str| {
+            let mut normes = MiseEnPage::default();
+            normes.bibliographie.espacement_entrees = ecart.to_string();
+
+            let root = PathBuf::from("/projet");
+            let entry = format!(
+                "{}{}#bibliography(\"references.bib\", full: true, style: \"chicago-notes\")\n",
+                regles_bibliographie(&normes.bibliographie),
+                accroche()
+            );
+            let overrides = vec![
+                (root.join(FICHIER), generer(&normes)),
+                (root.join("references.bib"), BIB.to_string()),
+            ];
+            let outcome = compile(&root, &entry, &overrides);
+
+            assert!(
+                outcome.errors.is_empty(),
+                "la liste ne compile pas : {:?}",
+                outcome
+                    .errors
+                    .iter()
+                    .map(|erreur| erreur.message.clone())
+                    .collect::<Vec<_>>()
+            );
+
+            let document = outcome.document.expect("document");
+            let positions = positions_du_texte(&document);
+            let y = |debut: &str| {
+                positions
+                    .iter()
+                    .find(|(texte, _)| texte.starts_with(debut))
+                    .map(|(_, y)| *y)
+                    .unwrap_or_else(|| panic!("« {debut} » absent de la liste : {positions:?}"))
+            };
+
+            y("Beta") - y("Alpha")
+        };
+
+        let serre = composer("0.2em");
+        let large = composer("1.2em");
+
+        assert!(
+            large > serre + 6.0,
+            "un écart plus large éloigne les notices : serré {serre:.1}pt, large {large:.1}pt"
+        );
+    }
+
+    /// Les notes : repère, relance par page, taille — mesurés sur la
+    /// composition, pas sur la chaîne Typst.
+    #[test]
+    fn les_notes_se_composent_selon_les_normes() {
+        let mut normes = MiseEnPage::default();
+        normes.notes.numerotation = "a".to_string();
+        normes.notes.relance_par_page = true;
+        normes.notes.taille = "8pt".to_string();
+
+        let document = documenter(
+            &normes,
+            "Premier#footnote[Une note.]\n#pagebreak()\nSecond#footnote[Une autre note.]\n",
+        );
+
+        // Le repère : « a » sur les deux pages, puisque la relance est là.
+        // Il paraît deux fois par note — dans le corps et dans la liste.
+        let marques: Vec<String> = composer(&document)
+            .into_iter()
+            .map(|(texte, _)| texte)
+            .filter(|texte| texte == "a" || texte == "b")
+            .collect();
+        assert!(
+            !marques.is_empty(),
+            "les repères sont composés : {marques:?}"
+        );
+        assert!(
+            marques.iter().all(|marque| marque == "a"),
+            "le repère repart à un sur chaque page : {marques:?}"
+        );
+
+        // La taille des notes : 8 pt, quand le corps reste à 11 pt.
+        let mut tailles = Vec::new();
+        fn marcher(frame: &Frame, out: &mut Vec<(String, f32)>) {
+            for (_, item) in frame.items() {
+                match item {
+                    FrameItem::Text(texte) => {
+                        out.push((texte.text.to_string(), texte.size.to_pt() as f32))
+                    }
+                    FrameItem::Group(groupe) => marcher(&groupe.frame, out),
+                    _ => {}
+                }
+            }
+        }
+        for page in document.pages() {
+            marcher(&page.frame, &mut tailles);
+        }
+        let taille = |debut: &str| {
+            tailles
+                .iter()
+                .find(|(texte, _)| texte.starts_with(debut))
+                .map(|(_, taille)| *taille)
+                .unwrap_or_else(|| panic!("« {debut} » absent : {tailles:?}"))
+        };
+        assert_eq!(taille("Une"), 8.0, "la note prend la taille réglée");
+        assert_eq!(taille("Premier"), 11.0, "le corps garde la sienne");
+    }
+
+    /// Sans relance, le repère court d'un bout à l'autre du document.
+    #[test]
+    fn sans_relance_le_repere_court_sur_tout_le_document() {
+        let mut normes = MiseEnPage::default();
+        normes.notes.numerotation = "a".to_string();
+
+        let document = documenter(
+            &normes,
+            "Premier#footnote[Une note.]\n#pagebreak()\nSecond#footnote[Une autre note.]\n",
+        );
+
+        let marques: Vec<String> = composer(&document)
+            .into_iter()
+            .map(|(texte, _)| texte)
+            .filter(|texte| texte == "a" || texte == "b")
+            .collect();
+        let premier_a = marques.iter().position(|marque| marque == "a");
+        let premier_b = marques.iter().position(|marque| marque == "b");
+
+        assert!(
+            premier_a.is_some() && premier_b.is_some() && premier_a < premier_b,
+            "la première note est a, la seconde b : {marques:?}"
+        );
+    }
+
+    /// Le filet, l'espace et le retrait des notes se traduisent ; un motif
+    /// illisible n'est jamais écrit.
+    #[test]
+    fn le_filet_des_notes_se_traduit_et_un_motif_illisible_s_ecarte() {
+        let mut normes = MiseEnPage::default();
+        normes.notes.separateur = "5cm".to_string();
+        normes.notes.espace_avant = "0.8em".to_string();
+        normes.notes.retrait = "0em".to_string();
+
+        let gabarit = generer(&normes);
+        assert!(
+            gabarit.contains(
+                "set footnote.entry(separator: line(length: 5cm), clearance: 0.8em, indent: 0em)"
+            ),
+            "{gabarit}"
+        );
+
+        normes.notes.separateur = "aucun".to_string();
+        assert!(generer(&normes).contains("separator: none"));
+
+        // Et le document se compose vraiment sans filet.
+        let document = documenter(&normes, "Texte#footnote[Une note.]\n");
+        assert!(
+            composer(&document)
+                .iter()
+                .any(|(texte, _)| texte.contains("Une")),
+            "la note reste composée"
+        );
+
+        // Un motif refusé par le moteur ne casse pas la compilation : il
+        // n'est pas écrit du tout.
+        let mut fautif = MiseEnPage::default();
+        fautif.notes.numerotation = "q".to_string();
+        assert!(
+            !generer(&fautif).contains("set footnote(numbering:"),
+            "un motif illisible n'est jamais écrit"
         );
     }
 

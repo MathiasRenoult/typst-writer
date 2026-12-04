@@ -13,6 +13,7 @@ dossier="$(cd "$(dirname "$0")" && pwd)"
 base="${XDG_DATA_HOME:-$HOME/.local/share}"
 bin="${HOME}/.local/bin"
 applications="${base}/applications"
+mime="${base}/mime/packages"
 doc="${base}/doc/typst-writer"
 trace="${base}/typst-writer/installation.txt"
 
@@ -27,7 +28,7 @@ fi
 }
 
 echo "==> Installation dans ${HOME}/.local"
-mkdir -p "$bin" "$applications" "$doc" "${base}/typst-writer"
+mkdir -p "$bin" "$applications" "$mime" "$doc" "${base}/typst-writer"
 
 # Ce qui est copié est tracé fichier par fichier : la désinstallation ne
 # cherche rien, elle retire exactement ce qu'elle a posé.
@@ -40,6 +41,17 @@ installer() {
 
 installer "$dossier/bin/typst-writer" "$bin/typst-writer" 755
 installer "$dossier/share/applications/typst-writer.desktop" "$applications/typst-writer.desktop" 644
+installer "$dossier/share/mime/packages/typst-writer.xml" "$mime/typst-writer.xml" 644
+
+# Les caches du système : sans ce rafraîchissement, le type et l'entrée de
+# menu ne sont connus qu'au prochain démarrage de la session. Absents sur
+# certaines machines : leur silence n'empêche pas l'installation.
+if command -v update-mime-database >/dev/null 2>&1; then
+    update-mime-database "${base}/mime" >/dev/null 2>&1 || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$applications" >/dev/null 2>&1 || true
+fi
 for fichier in "$dossier"/share/doc/typst-writer/*; do
     if [ -d "$fichier" ]; then
         for sous in "$fichier"/*; do

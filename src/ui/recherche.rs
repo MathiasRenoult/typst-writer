@@ -159,6 +159,47 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
         }
     }
 
+    // Les occurrences du document, avec leur ligne : la même lecture que la
+    // portée Projet, sans quitter le document. Un clic y va.
+    if !etat.portee_projet {
+        for (rang, occurrence) in etat.liste_document.iter().take(10).enumerate() {
+            let courant = rang == etat.courante;
+            let couleur = if courant {
+                palette.accent
+            } else {
+                palette.text_muted
+            };
+
+            corps = corps.push(
+                button(
+                    palette
+                        .label(format!(
+                            "L{}:{} — {}",
+                            occurrence.ligne, occurrence.colonne, occurrence.extrait
+                        ))
+                        .size(theme::jetons::DETAIL)
+                        .color(couleur),
+                )
+                .on_press(Message::RechercheAller(rang))
+                .padding([2, 4])
+                .width(Length::Fill)
+                .style(button::text),
+            );
+        }
+
+        if etat.liste_document.len() > 10 {
+            corps = corps.push(
+                palette
+                    .label(format!(
+                        "… et {} autre(s) occurrence(s)",
+                        etat.liste_document.len() - 10
+                    ))
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
+            );
+        }
+    }
+
     // L'aperçu des changements : ce que l'occurrence courante devient —
     // voir avant de remplacer (R6).
     if let Some((avant, apres)) = etat.apercu.get(etat.courante) {

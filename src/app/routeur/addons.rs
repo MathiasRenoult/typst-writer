@@ -42,6 +42,17 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             let accrocher = crate::mise_en_page::accroche_manquante(&state.project.dir);
             match crate::mise_en_page::appliquer(&state.project.dir, &state.reglages, accrocher) {
                 Ok(_) => {
+                    // La bascule modifie les réglages d'une norme associée :
+                    // l'association reste celle du document, même si la
+                    // comparaison exacte ne la reconnaît plus.
+                    if !state.norme_document.trim().is_empty()
+                        && crate::project::norme(&state.norme_document).is_some()
+                    {
+                        let _ = crate::project::associer_norme_au_document(
+                            &state.project.dir,
+                            &state.norme_document,
+                        );
+                    }
                     state.configurer_les_plugins_selon_les_normes();
                     state.note = Some(crate::app::state::Note::info(format!(
                         "Le plugin « {nom} » est {}.",

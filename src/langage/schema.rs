@@ -465,8 +465,9 @@ pub enum Inline {
 pub struct Reference {
     /// La clé de l'entrée dans `references.bib`.
     pub cle: String,
-    /// La mention de page, écrite telle qu'elle apparaîtra : `p. 45`,
-    /// `pp. 12-15`, `chap. 3`…
+    /// La mention de page, écrite **telle qu'elle apparaîtra** : `p. 45`,
+    /// `pp. 12-15`, `649`, `chap. 3`. L'application n'y ajoute rien — la
+    /// forme des citations appartient au style `.csl` choisi.
     pub page: Option<String>,
 }
 

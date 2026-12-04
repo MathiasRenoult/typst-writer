@@ -1,9 +1,11 @@
+mod accueil;
 pub mod composeur;
 pub mod corbeille;
 pub mod epreuves;
 pub mod espace;
 mod espace_runtime;
 mod fichiers;
+mod glisse;
 mod journal;
 pub mod message;
 pub mod palette;
@@ -154,6 +156,17 @@ impl State {
 
         let project = crate::project::load(&project.dir);
 
+        // Le premier accueil propose les métadonnées déjà présentes : une
+        // session perdue ne doit pas faire oublier le titre et l'auteur.
+        let accueil = (!session.accueil_vu).then(|| {
+            let metadonnees = crate::project::metadonnees::Metadonnees::charger(&project.dir);
+            crate::app::state::Accueil {
+                titre: metadonnees.valeur("titre").unwrap_or_default().to_string(),
+                auteur: metadonnees.valeur("auteur").unwrap_or_default().to_string(),
+                erreur: None,
+            }
+        });
+
         // Un projet déjà lié se retrouve : sa bibliothèque est celle de
         // Zotero, lue — et les notices ne s'y écrivent pas.
         let zotero = crate::zotero::Etat {
@@ -171,6 +184,7 @@ impl State {
             ),
             typst_genere: String::new(),
             projet_dialogue: None,
+            accueil,
             controle_tenu: false,
             maj_tenu: false,
             tableau: None,
@@ -181,6 +195,7 @@ impl State {
             outils_insertion: session.outils_insertion,
             mode: crate::app::state::ModeVue::default(),
             vignettes: Vec::new(),
+            vignettes_empreintes: std::collections::HashMap::new(),
             vignettes_generation: Arc::new(AtomicU64::new(0)),
             drag_projet: None,
             drag_etagere: None,
@@ -194,9 +209,10 @@ impl State {
             projets_tous: false,
             projets_recherche: String::new(),
             projets_recherche_visible: false,
-            survol_sommaire: None,
             sommaire_replie: false,
+            sommaire_replies: std::collections::HashSet::new(),
             projets_section_replie: false,
+            personnes_section_replie: false,
             projets_etage: "Mon étagère".to_string(),
             note_dialogue: None,
             extension: None,
@@ -204,6 +220,8 @@ impl State {
             callout: None,
             geste_confirme: false,
             conflit_refuse: None,
+            dernier_instantane: None,
+            instantane_refuse: None,
             importation: None,
             derniere_notice_supprimee: None,
             style_dependant_en_attente: None,
@@ -212,6 +230,9 @@ impl State {
             aide: false,
             editor: crate::editor::EditorState::default(),
             numeros_de_ligne: session.line_numbers,
+            panneau_ordre: session.panneau_ordre.clone(),
+            panneau_glisse: None,
+            panneau_survol: None,
             export_status: None,
             bibliography: Vec::new(),
             project,
@@ -333,7 +354,7 @@ impl State {
         // règle dans les siennes, et le panneau latéral les lit.
         self.reglages = crate::mise_en_page::charger(&self.project.dir);
         self.norme_document =
-            crate::project::norme_qui_correspond(&self.reglages).unwrap_or_default();
+            crate::project::norme_du_document_ou_correspondante(&self.project.dir, &self.reglages);
 
         self.bibliography = self
             .project
@@ -551,9 +572,11 @@ impl State {
             last_document: self.editor.path.clone(),
             theme_mode: self.theme,
             themes: self.chosen.clone(),
+            panneau_ordre: self.panneau_ordre.clone(),
             line_numbers: self.numeros_de_ligne,
             outils_mise_en_page: self.outils_mise_en_page,
             outils_insertion: self.outils_insertion,
+            accueil_vu: self.accueil.is_none(),
         });
     }
 
@@ -705,6 +728,7 @@ impl State {
         match self.sauvegarder_document(&chemin, false) {
             Ok(()) => {
                 self.save_session();
+                self.ecrire_l_instantane();
                 true
             }
             Err(SauvegardeRefusee::Conflit(empreinte)) => {
@@ -716,6 +740,36 @@ impl State {
                     "Sauvegarde impossible : {probleme}"
                 )));
                 false
+            }
+        }
+    }
+
+    /// Écrit l'instantané du projet — le projet entier dans un seul `.tw`,
+    /// à la racine du dossier, au plus une fois par minute.
+    ///
+    /// C'est le fichier qui fait le projet, comme un document Word : le
+    /// dossier reste la zone de travail, mais ce fichier en est l'équivalent
+    /// complet. Un refus (un fichier étranger porte déjà son nom) se dit une
+    /// fois, pas à chaque sauvegarde.
+    fn ecrire_l_instantane(&mut self) {
+        const INTERVALLE: std::time::Duration = std::time::Duration::from_secs(60);
+
+        if let Some(dernier) = self.dernier_instantane
+            && dernier.elapsed() < INTERVALLE
+        {
+            return;
+        }
+
+        match crate::project::portable::instantane(&self.project.dir) {
+            Ok(_) => {
+                self.dernier_instantane = Some(std::time::Instant::now());
+                self.instantane_refuse = None;
+            }
+            Err(probleme) => {
+                if self.instantane_refuse.as_deref() != Some(probleme.as_str()) {
+                    self.note = Some(crate::app::state::Note::erreur(probleme.clone()));
+                    self.instantane_refuse = Some(probleme);
+                }
             }
         }
     }
@@ -941,6 +995,7 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::BlocDescendre
         | Message::RechercheRemplacer
         | Message::RechercheRemplacerTout
+        | Message::RechercheRemplacerToutConfirme
         | Message::RestaurationRestaurer
         | Message::CompletionAccept
         | Message::ComposeurTerminer
@@ -1275,6 +1330,12 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::ProjetBase(..)
         | Message::ProjetFonctionnalite(..) => crate::app::projet_dialogue::update(state, message),
 
+        // L'accueil de première ouverture.
+        Message::AccueilTitre(..)
+        | Message::AccueilAuteur(..)
+        | Message::AccueilCommencer
+        | Message::AccueilPasser => crate::app::accueil::update(state, message),
+
         // La recherche dans les collections Zotero.
         Message::ZoteroRecherche(filtre) => {
             state.zotero_recherche = filtre;
@@ -1292,19 +1353,103 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
 
-        // Le survol d'une entrée de sommaire.
-        Message::SommaireSurvol(rang) => {
-            state.survol_sommaire = rang;
-            Task::none()
-        }
-
         Message::SommaireReplier => {
             state.sommaire_replie = !state.sommaire_replie;
             Task::none()
         }
 
+        // Aller au titre choisi : le curseur à sa ligne, l'aperçu à sa page
+        // quand la composition la connaît. Le panneau liste les titres écrits
+        // même sans composition — le clic doit donc marcher sans page.
+        Message::SommaireAller { ligne, page } => {
+            let Some(path) = state.editor.path.clone() else {
+                return Task::none();
+            };
+
+            if let Some(page) = page {
+                state.render.followed_page = Some(page);
+            }
+
+            let aller = crate::app::composeur::jump_to(state, &path, ligne.saturating_sub(1), 0);
+            let apercu = match page {
+                Some(page) => scroll_preview_to_page(state, page),
+                None => Task::none(),
+            };
+
+            // Le sommaire est polymorphe : en écriture il mène le curseur à sa
+            // ligne, en rendu il amène l'aperçu à sa page. Il ne change jamais
+            // de mode tout seul — c'est le lecteur qui décide où il lit.
+            Task::batch([aller, apercu])
+        }
+
+        // Replier une branche du sommaire, ou la rouvrir.
+        Message::SommairePlier(cle) => {
+            if !state.sommaire_replies.remove(&cle) {
+                state.sommaire_replies.insert(cle);
+            }
+
+            Task::none()
+        }
+
         Message::ProjetsSectionReplier => {
             state.projets_section_replie = !state.projets_section_replie;
+            Task::none()
+        }
+
+        Message::PersonnesSectionReplier => {
+            state.personnes_section_replie = !state.personnes_section_replie;
+            Task::none()
+        }
+
+        Message::PanneauSaisir(module) => {
+            state.panneau_glisse = Some(module);
+            state.panneau_survol = None;
+            Task::none()
+        }
+
+        Message::PanneauSurvol(module) => {
+            // Le survol ne dit quelque chose que pendant un déplacement.
+            if state.panneau_glisse.is_some() {
+                state.panneau_survol = Some(module);
+            }
+
+            Task::none()
+        }
+
+        Message::PanneauPoser => {
+            let source = state.panneau_glisse.take();
+            let cible = state.panneau_survol.take();
+            state.panneau_survol = None;
+
+            if let (Some(source), Some(module)) = (source, cible)
+                && source != module
+            {
+                let mut ordre: Vec<String> =
+                    crate::app::state::ordre_du_panneau(&state.panneau_ordre)
+                        .into_iter()
+                        .map(str::to_string)
+                        .collect();
+
+                if let (Some(de), Some(vers)) = (
+                    ordre.iter().position(|autre| autre == source),
+                    ordre.iter().position(|autre| autre == module),
+                ) {
+                    let deplace = ordre.remove(de);
+                    ordre.insert(vers, deplace);
+
+                    state.panneau_ordre = ordre;
+                    // L'ordre appartient à la session, pas au projet : il
+                    // survit au redémarrage sans entrer dans le document.
+                    state.save_session();
+
+                    state.note = Some(crate::app::state::Note::info(format!(
+                        "« {} » prend la place de « {} ».",
+                        crate::app::state::libelle_du_module(source),
+                        crate::app::state::libelle_du_module(module)
+                    )));
+                }
+            }
+
             Task::none()
         }
 
@@ -1397,6 +1542,8 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::ProjetImporte(..)
         | Message::ExportMarkdown
         | Message::ExportMarkdownChoisi(_)
+        | Message::ExportMarkdownStandard
+        | Message::ExportMarkdownStandardChoisi(_)
         | Message::ExportDocx
         | Message::ChapterOpened(..)
         | Message::ExtensionAnnuler
@@ -1419,6 +1566,7 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::StartRename(..)
         | Message::StyleCslImporter
         | Message::FileOpened(..)
+        | Message::OuvrirLeFichier(..)
         | Message::ImageChoisie(..)
         | Message::InsertCitation(..)
         | Message::NewChapter
@@ -1449,7 +1597,9 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::OpenThemesFolder
         | Message::SelectTheme(_)
         | Message::LoadTheme
-        | Message::ThemeLoaded(_) => crate::app::themes::update(state, message),
+        | Message::ThemeLoaded(_)
+        | Message::ThemesLivresRestaurer
+        | Message::ThemesLivresEcrire => crate::app::themes::update(state, message),
 
         // Le rendu : compilation, aperçu, zoom et défilement de la vue.
         Message::RenduInitialiser
@@ -1459,6 +1609,7 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::PdfDocumentPret(..)
         | Message::PageRendered(..)
         | Message::ViewportChanged(..)
+        | Message::ApercuGlisse
         | Message::PreviewZoom(..)
         | Message::PreviewZoomStep(..)
         | Message::TogglePreview
@@ -1490,7 +1641,9 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::RechercheSuivant
         | Message::RecherchePrecedent
         | Message::RechercheRemplacer
-        | Message::RechercheRemplacerTout => recherche(state, message),
+        | Message::RechercheRemplacerTout
+        | Message::RechercheRemplacerToutConfirme
+        | Message::RechercheAller(_) => recherche(state, message),
 
         // Émis par l'espace, traité dans la vue active.
         Message::ProjetModeleBascule => unreachable!("message traité par l’espace"),
@@ -1619,10 +1772,27 @@ fn recherche(state: &mut State, message: Message) -> Task<Message> {
                 etat.resultats_projet.clear();
                 etat.occurrences.clear();
                 etat.apercu.clear();
+                etat.liste_document.clear();
                 etat.courante = 0;
             }
 
             return rafraichir_la_recherche(state);
+        }
+
+        Message::RechercheAller(rang) => {
+            let Some(etat) = state.recherche.as_mut() else {
+                return Task::none();
+            };
+            let Some((debut, fin)) = etat.occurrences.get(rang).copied() else {
+                return Task::none();
+            };
+
+            etat.courante = rang;
+
+            return state
+                .editor
+                .selectionner_plage(debut, fin)
+                .map(Message::Editor);
         }
 
         Message::RechercheProjetOuvrir(chemin, debut, fin) => {
@@ -1675,7 +1845,8 @@ fn recherche(state: &mut State, message: Message) -> Task<Message> {
         Message::RechercheSuivant => return sauter_dans_la_recherche(state, 1),
         Message::RecherchePrecedent => return sauter_dans_la_recherche(state, -1),
         Message::RechercheRemplacer => return remplacer_courant(state),
-        Message::RechercheRemplacerTout => return remplacer_tout(state),
+        Message::RechercheRemplacerTout => return demander_le_remplacement_total(state),
+        Message::RechercheRemplacerToutConfirme => return remplacer_tout(state),
 
         _ => {}
     }
@@ -1752,6 +1923,7 @@ fn rafraichir_la_recherche(state: &mut State) -> Task<Message> {
     // L'aperçu des changements : ce que chaque occurrence devient — voir
     // avant de remplacer (R6). Un motif cassé n'a pas d'aperçu qui mente.
     etat.apercu = apercu.unwrap_or_default();
+    etat.liste_document = crate::app::recherche::liste_document(&texte, &etat.occurrences);
 
     // FIND-02 : surligner les occurrences dans l'éditeur — le motif
     // effectif : la regex du motif, ou le littéral échappé.
@@ -1827,8 +1999,46 @@ fn remplacer_courant(state: &mut State) -> Task<Message> {
     }
 }
 
-/// Remplace tout, d'un geste.
+/// Demande le remplacement total : la question dit le compte, et le geste
+/// n'a lieu qu'après le mot. Une annulation unique remet tout.
+fn demander_le_remplacement_total(state: &mut State) -> Task<Message> {
+    let Some(etat) = state.recherche.as_ref() else {
+        return Task::none();
+    };
+
+    // Le compte est recalculé sur le texte d'aujourd'hui : la barre peut
+    // dater d'avant une frappe, et la question doit dire le vrai nombre.
+    let (mode_regex, motif) = (etat.mode_regex, etat.motif.clone());
+    let texte = state.editor.content();
+    let Ok(occurrences) = crate::app::recherche::occurrences(mode_regex, &motif, &texte) else {
+        return Task::none();
+    };
+
+    let compte = occurrences.len();
+    if compte == 0 {
+        return Task::none();
+    }
+
+    let question = if compte == 1 {
+        "Remplacer l'occurrence trouvée ? Une seule annulation remet tout.".to_string()
+    } else {
+        format!("Remplacer les {compte} occurrences trouvées ? Une seule annulation remet tout.")
+    };
+
+    state.confirmation = Some(crate::app::state::Confirmation {
+        question,
+        action: Message::RechercheRemplacerToutConfirme,
+    });
+
+    Task::none()
+}
+
+/// Remplace tout, d'un geste, une fois la question répondue.
 fn remplacer_tout(state: &mut State) -> Task<Message> {
+    // La question est répondue : le panneau se referme, même si le message
+    // arrive sans être passé par le bouton du panneau.
+    state.confirmation = None;
+
     let Some(etat) = state.recherche.as_ref() else {
         return Task::none();
     };
@@ -1840,16 +2050,21 @@ fn remplacer_tout(state: &mut State) -> Task<Message> {
         crate::app::recherche::remplacer_tout(etat.mode_regex, &motif, &remplacement, &texte);
 
     match neuf {
-        Ok(neuf) => {
-            let compte = etat.occurrences.len();
+        Ok((neuf, compte)) => {
             let tache = state
                 .editor
                 .replace_span(0, texte.len(), &neuf)
                 .map(Message::Editor);
 
-            state.note = Some(crate::app::state::Note::info(format!(
-                "{compte} occurrence(s) remplacée(s)."
-            )));
+            // Le compte est celui du remplacement, pas celui de l'aperçu :
+            // si le texte a bougé depuis la dernière recherche, la note dit
+            // ce qui a vraiment eu lieu.
+            let note = if compte == 1 {
+                "1 occurrence remplacée.".to_string()
+            } else {
+                format!("{compte} occurrences remplacées.")
+            };
+            state.note = Some(crate::app::state::Note::info(note));
 
             Task::batch([tache, rafraichir_la_recherche(state)])
         }
@@ -2122,6 +2337,8 @@ pub(crate) fn liaison_zotero(state: &mut State, message: Message) -> Task<Messag
 /// table n'a pas à savoir — et c'est ce qui la rend vérifiable.
 #[derive(Debug, Default, Clone, Copy)]
 struct Situation {
+    /// L'accueil de première ouverture — `Échap` le passe.
+    accueil: bool,
     /// L'outil de tableau est ouvert — `Échap` annule.
     tableau: bool,
     /// La vue des projets est ouverte — `Échap` la ferme.
@@ -2192,6 +2409,7 @@ struct Situation {
 impl Situation {
     fn de(state: &State) -> Self {
         Situation {
+            accueil: state.accueil.is_some(),
             tableau: state.tableau.is_some(),
             projets: state.projets_vue,
             parametres: state.parametres_vue,
@@ -2384,6 +2602,18 @@ fn plan_touche(
     modifiers: iced::keyboard::Modifiers,
 ) -> Action {
     use iced::keyboard::{Key, key::Named};
+
+    // L'accueil de première ouverture est un formulaire : `Échap` le passe,
+    // les tabulations circulent, et les raccourcis de l'application restent
+    // derrière lui.
+    if etat.accueil {
+        return match key {
+            Key::Named(Named::Escape) => Action::Message(Message::AccueilPasser),
+            Key::Named(Named::Tab) if modifiers.shift() => Action::FocusPrecedent,
+            Key::Named(Named::Tab) => Action::FocusSuivant,
+            _ => Action::Rien,
+        };
+    }
 
     // Le formulaire d'une balise simple : Échap annule, Entrée insère,
     // Tabulation circule entre les champs.
@@ -2586,6 +2816,10 @@ fn plan_touche(
 
 /// Le message de fermeture de la fenêtre du dessus de la pile.
 fn fermeture_du_dessus(etat: Situation) -> Message {
+    if etat.accueil {
+        return Message::AccueilPasser;
+    }
+
     if etat.tableau {
         return Message::TableauAnnuler;
     }
@@ -2676,7 +2910,8 @@ fn fermeture_du_dessus(etat: Situation) -> Message {
 
 /// Quelque fenêtre est-elle ouverte ?
 pub(crate) fn fenetre_ouverte(state: &State) -> bool {
-    state.tableau.is_some()
+    state.accueil.is_some()
+        || state.tableau.is_some()
         || state.note_dialogue.is_some()
         || state.chart.is_some()
         || state.callout.is_some()
@@ -2861,6 +3096,15 @@ fn sauter_titre(state: &mut State, direction: i8) -> Task<Message> {
 /// C'est la seule condition qui justifie le travail lourd de l'aperçu :
 /// compilation Typst, PDF, rasterisation et couche texte. Une vue d'édition
 /// seule ne doit pas compiler tout un projet en arrière-plan.
+/// Le sommaire demande-t-il une composition pour ses pages ?
+///
+/// Le panneau ouvert et déplié les montre ; sans aperçu, rien d'autre ne les
+/// réclame. Replié, il ne coûte rien — et une écriture sans panneau ne
+/// compile pas davantage qu'avant.
+pub(crate) fn le_sommaire_demande_les_pages(state: &State) -> bool {
+    state.layout.sidebar_visible && !state.sommaire_replie && state.editor.is_intermediate()
+}
+
 pub(crate) fn a_une_vue_de_rendu(state: &State) -> bool {
     if state.mode == crate::app::state::ModeVue::Rendu {
         return true;
@@ -3078,7 +3322,7 @@ pub(crate) fn scroll_preview_to_page(state: &State, page: usize) -> Task<Message
 /// C'est l'ancre exacte d'une vue : au retour en mode rendu, le scrollable
 /// est reconstruit et repart de zéro ; cette opération le remet là où il
 /// était, sans arrondir à une page.
-fn scroll_preview_to_position(state: &State, y: f32) -> Task<Message> {
+pub(crate) fn scroll_preview_to_position(state: &State, y: f32) -> Task<Message> {
     iced::advanced::widget::operate(iced::advanced::widget::operation::scrollable::scroll_to::<
         Message,
     >(
@@ -3088,6 +3332,31 @@ fn scroll_preview_to_position(state: &State, y: f32) -> Task<Message> {
             y: Some(y.max(0.0)),
         },
     ))
+}
+
+/// Le message qu'un défilement **demandé par l'application** produirait.
+///
+/// Le scrollable ne signale ses déplacements que venus du geste : une
+/// opération `scroll_to` déplace la vue sans publier son `on_scroll`. Or
+/// l'aperçu doit savoir ce qu'il montre — quelles pages rasteriser, où poser
+/// l'indicateur. On refait donc ici le calcul de la vue, avec les mêmes
+/// fonctions et la même convention de repère, pour que l'élan du défilement
+/// traverse exactement le chemin d'un vrai défilement.
+pub(crate) fn apercu_defile(state: &State, y: f32) -> Message {
+    let sizes = crate::ui::preview::sizes_de_la_vue(&state.render);
+    let pages = crate::ui::preview::pages_de_la_vue(&state.render);
+    let fenetre = state.render.fenetre.unwrap_or(iced::Rectangle::new(
+        iced::Point::ORIGIN,
+        crate::ui::preview::default_viewport(),
+    ));
+    let (premiere, derniere) = crate::ui::preview::visible_pages(&sizes, y, y + fenetre.height);
+
+    Message::ViewportChanged(
+        pages.get(premiere).copied().unwrap_or(0),
+        pages.get(derniere).copied().unwrap_or(premiere),
+        fenetre,
+        Some((state.render.scroll.0, y)),
+    )
 }
 
 /// Rend la position verticale de l'aperçu, quand il a déjà été déplacé.
@@ -3110,6 +3379,10 @@ fn set_preview_zoom(state: &mut State, zoom: crate::app::state::PreviewZoomMode)
     if state.render.zoom == zoom {
         return Task::none();
     }
+
+    // Le zoom replace la vue : l'élan d'un geste précédent n'a plus de sens.
+    state.render.glisse = None;
+    state.render.dernier_defilement = None;
 
     let box_size = state
         .render
@@ -3241,11 +3514,20 @@ fn source_outline(
         let Some(path) = state.editor.path.clone() else {
             return Vec::new();
         };
-        let Some(document) = state.editor.document_pour_lecture() else {
-            return Vec::new();
-        };
+        let contenu = state.editor.content();
 
-        return map_outline_to_source(path, &state.editor.content(), &document, outline);
+        // Le rattachement n'a pas besoin de l'AST : il compare le texte composé
+        // aux lignes de titre écrites.
+        let mappes = map_outline_to_source(path.clone(), &contenu, outline);
+
+        // Une composition muette n'efface pas les titres du document : on
+        // liste alors ceux de la source, sans page. Mieux vaut un sommaire
+        // sans pagination qu'un sommaire vide.
+        return if mappes.is_empty() {
+            sommaire_de_la_source(path, &contenu)
+        } else {
+            mappes
+        };
     }
 
     let assembly_is_open = state
@@ -3263,37 +3545,63 @@ fn source_outline(
     let Ok(source) = std::fs::read_to_string(&path) else {
         return outline;
     };
-    let document = crate::langage::parse(&source);
-
-    map_outline_to_source(path, &source, &document, outline)
+    map_outline_to_source(path, &source, outline)
 }
 
 fn map_outline_to_source(
     path: std::path::PathBuf,
     source: &str,
-    document: &crate::langage::Document,
     outline: Vec<crate::typst::render::OutlineEntry>,
 ) -> Vec<crate::typst::render::OutlineEntry> {
-    let source_headings = crate::langage::parse::titres_source(source, document);
+    let source_headings = crate::langage::parse::titres_du_texte(source);
+
+    // Sans titre dans la source, il n'y a rien à rattacher : rendre le
+    // sommaire tel quel vaut mieux que le vider.
+    if source_headings.is_empty() {
+        return outline;
+    }
+
     let mut next_heading = 0;
 
     outline
         .into_iter()
         .filter_map(|mut entry| {
-            let found =
+            // Un titre venu d'un autre fichier — la page des sources, par
+            // exemple — porte déjà sa ligne : on ne le remappe pas.
+            let du_document = entry.file.as_ref().is_some_and(|fichier| {
+                fichier
+                    .file_name()
+                    .is_some_and(|nom| nom == crate::langage::pipeline::GENERATED_FILE)
+            });
+            if !du_document {
+                return Some(entry);
+            }
+
+            let texte = normalise_espace(&entry.text);
+
+            // Le texte d'abord : c'est la correspondance exacte.
+            let exact =
                 source_headings
                     .iter()
                     .enumerate()
                     .skip(next_heading)
                     .find(|(_, heading)| {
                         heading.level as usize == entry.level
-                            && heading
-                                .text
-                                .split_whitespace()
-                                .collect::<Vec<_>>()
-                                .join(" ")
-                                == entry.text.split_whitespace().collect::<Vec<_>>().join(" ")
+                            && normalise_espace(&heading.text) == texte
                     });
+
+            // À défaut, le prochain titre de même niveau : une balise, une
+            // citation, une emphase ne se lisent pas comme elles s'écrivent,
+            // si bien que le texte composé n'est plus celui de la source.
+            // L'ordre des titres, lui, reste celui du document.
+            let found = exact.or_else(|| {
+                source_headings
+                    .iter()
+                    .enumerate()
+                    .skip(next_heading)
+                    .find(|(_, heading)| heading.level as usize == entry.level)
+            });
+
             let (index, heading) = found?;
             next_heading = index + 1;
             entry.file = Some(path.clone());
@@ -3301,6 +3609,37 @@ fn map_outline_to_source(
             Some(entry)
         })
         .collect()
+}
+
+/// Le sommaire tiré de la source seule, quand la composition n'a rien donné.
+///
+/// Les pages manquent — la composition seule les connaît — mais les titres
+/// sont là, à leur ligne : le panneau garde son rôle de navigation.
+/// Le sommaire, lu dans le texte seul.
+///
+/// Ni la composition ni l'AST ne sont ici nécessaires : quand la composition ne
+/// rend rien — compilation en échec, aperçu jamais ouvert — les titres écrits
+/// doivent encore se lister. La lecture du texte ne dépend d'aucun état.
+fn sommaire_de_la_source(
+    path: std::path::PathBuf,
+    source: &str,
+) -> Vec<crate::typst::render::OutlineEntry> {
+    crate::langage::parse::titres_du_texte(source)
+        .into_iter()
+        .map(|titre| crate::typst::render::OutlineEntry {
+            level: titre.level as usize,
+            text: titre.text,
+            file: Some(path.clone()),
+            line: titre.line,
+            page: 0,
+        })
+        .collect()
+}
+
+/// Le texte d'un titre, ramené à des espaces simples — la comparaison ne doit
+/// pas dépendre des espaces insécables que la typographie a pu poser.
+fn normalise_espace(texte: &str) -> String {
+    texte.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Sélectionne dans la source le lien interne qui ne trouve plus sa cible.
@@ -3401,6 +3740,18 @@ fn subscription_timer(state: &State) -> Subscription<Message> {
 /// Écrire à chaque compilation réussie produisait une écriture disque toutes
 /// les 300 ms pendant la frappe ; la sauvegarde est maintenant différée et
 /// regroupée.
+/// L'élan du défilement de l'aperçu : un tick tant qu'il glisse.
+///
+/// L'abonnement n'existe que pendant le glissement — pas de réveil toutes les
+/// 16 ms pour un aperçu immobile.
+fn subscription_glisse(state: &State) -> Subscription<Message> {
+    if state.render.glisse.is_none() || !a_une_vue_de_rendu(state) {
+        return Subscription::none();
+    }
+
+    time::every(time::milliseconds(16)).map(|_| Message::ApercuGlisse)
+}
+
 fn subscription_save() -> Subscription<Message> {
     time::every(time::milliseconds(SAVE_INTERVAL_MS)).map(|_| Message::SaveTick)
 }
@@ -3470,6 +3821,11 @@ fn message_evenement(event: Event, status: Status) -> Option<Message> {
             controle: false,
             maj: false,
         }),
+        // Un fichier déposé sur la fenêtre s'ouvre comme un fichier venu de
+        // l'OS : un `.tw` de projet s'y décompresse.
+        Event::Window(iced::window::Event::FileDropped(chemin)) => {
+            Some(Message::OuvrirLeFichier(chemin))
+        }
         Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => match status {
             Status::Ignored => Some(Message::RawKey(key, modifiers)),
             // F11 est un raccourci de **fenêtre**, pas de l'éditeur : même
@@ -3701,6 +4057,7 @@ pub fn subscription(state: &State) -> Subscription<Message> {
         subscription_balise(state),
         subscription_composeur(state),
         subscription_memory(),
+        subscription_glisse(state),
     ])
 }
 
@@ -3732,8 +4089,8 @@ fn paper_colour(image: &crate::typst::render::PageImage) -> Option<iced::Color> 
 /// Tâche de démarrage : lire le thème du système avant le premier rendu, pour
 /// que la fenêtre n'apparaisse pas une frame en sombre avant de passer au
 /// clair (ou l'inverse).
-pub fn startup() -> Task<Message> {
-    Task::batch(vec![
+pub fn startup(a_ouvrir: Option<std::path::PathBuf>) -> Task<Message> {
+    let mut taches = vec![
         iced::system::theme().map(|mode| Message::SystemTheme(Some(mode))),
         // La densité du rendu vient de l'écran : elle doit être connue avant la
         // première rasterisation, sinon la première page se paie à la densité de
@@ -3741,7 +4098,15 @@ pub fn startup() -> Task<Message> {
         iced::window::latest()
             .and_then(iced::window::scale_factor)
             .map(Message::ScaleFactor),
-    ])
+    ];
+
+    // Un fichier passé au démarrage — double-clic, « Ouvrir avec… » — s'ouvre
+    // comme s'il venait d'être choisi.
+    if let Some(chemin) = a_ouvrir {
+        taches.push(Task::done(Message::OuvrirLeFichier(chemin)));
+    }
+
+    Task::batch(taches)
 }
 
 #[cfg(test)]
@@ -3821,6 +4186,20 @@ mod tests {
     /// `Échap` ferme la fenêtre du dessus, pas une autre.
     #[test]
     fn echap_ferme_celle_du_dessus() {
+        let accueil = Situation {
+            accueil: true,
+            fenetre: true,
+            ..Situation::default()
+        };
+        assert!(matches!(
+            plan_touche(
+                accueil,
+                &nomme(iced::keyboard::key::Named::Escape),
+                iced::keyboard::Modifiers::empty()
+            ),
+            Action::Message(Message::AccueilPasser)
+        ));
+
         let deux = Situation {
             fenetre: true,
             recherche: true,
@@ -3970,10 +4349,144 @@ mod tests {
 
     /// Le sommaire Typst pointe vers la ligne source `.tw`, pas vers le fichier
     /// généré en mémoire ; les titres sans équivalent source sont écartés.
+    /// Le pont réel : le sommaire compilé d'un `.tw` se rattache à ses lignes.
+    ///
+    /// La chaîne complète — pipeline, composition, introspection, mise en
+    /// correspondance — doit rendre les titres ; une sonde synthétique ne
+    /// dirait rien du document tel qu'il est composé.
+    #[test]
+    fn le_sommaire_compose_se_rattache_aux_lignes_du_tw() {
+        let root = std::env::temp_dir().join(format!(
+            "typst-writer-sommaire-source-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine");
+
+        let source = "# Un titre\n\nDu texte.\n\n## Une section\n\nEncore.\n";
+        let (entry, overrides) =
+            crate::langage::pipeline::compilation_unit(&root, "#set page(margin: 2cm)\n", source);
+
+        let outcome = crate::typst::render::compile(&root, &entry, &overrides);
+        assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+
+        // La composition seule connaît les pages : le rattachement doit les
+        // garder, sinon le sommaire les perdrait en chemin.
+        let pages_composees: Vec<usize> = outcome.outline.iter().map(|e| e.page).collect();
+
+        let mapped = map_outline_to_source(
+            std::path::PathBuf::from("document.tw"),
+            source,
+            outcome.outline,
+        );
+
+        assert_eq!(
+            mapped.len(),
+            2,
+            "les deux titres se rattachent : {:?}",
+            mapped
+                .iter()
+                .map(|entree| (entree.text.clone(), entree.line))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(mapped[0].line, 1);
+        assert_eq!(mapped[1].line, 5);
+
+        assert_eq!(
+            mapped.iter().map(|entree| entree.page).collect::<Vec<_>>(),
+            pages_composees,
+            "les pages composées traversent le rattachement"
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Un titre dont le texte composé diffère du texte écrit se rattache par
+    /// l'ordre.
+    ///
+    /// Une balise, une citation ou une emphase dans un titre ne se lisent pas
+    /// comme elles s'écrivent : exiger l'égalité du texte vidait alors tout
+    /// le sommaire, alors que le document a bien des titres.
+    /// Sans composition, le sommaire liste quand même les titres écrits.
+    ///
+    /// C'est le filet : une compilation muette ou fautive ne doit pas vider
+    /// le panneau d'un document qui a des titres.
+    #[test]
+    fn un_sommaire_sans_composition_liste_les_titres_de_la_source() {
+        let source = "# Un titre\n\nDu texte.\n\n## Une section\n";
+
+        let titres = sommaire_de_la_source(std::path::PathBuf::from("document.tw"), source);
+
+        assert_eq!(titres.len(), 2);
+        assert_eq!(titres[0].line, 1);
+        assert_eq!(titres[0].level, 1);
+        assert_eq!(titres[1].line, 5);
+        assert_eq!(titres[1].level, 2);
+        assert!(titres.iter().all(|titre| titre.page == 0));
+    }
+
+    #[test]
+    fn un_titre_dont_le_texte_change_se_rattache_par_l_ordre() {
+        let source = "# La foi, {{b He 11:1}}\n\n## Une section\n";
+        let generated = std::path::PathBuf::from("document.generated.typ");
+
+        let outline = vec![
+            crate::typst::render::OutlineEntry {
+                level: 1,
+                text: "La foi, Hébreux 11:1".to_string(),
+                file: Some(generated.clone()),
+                line: 1,
+                page: 0,
+            },
+            crate::typst::render::OutlineEntry {
+                level: 2,
+                text: "Une section".to_string(),
+                file: Some(generated),
+                line: 6,
+                page: 1,
+            },
+        ];
+
+        let path = std::path::PathBuf::from("document.tw");
+        let mapped = map_outline_to_source(path.clone(), source, outline);
+
+        assert_eq!(mapped.len(), 2, "les deux titres restent");
+        assert_eq!(mapped[0].line, 1);
+        assert_eq!(
+            mapped[1].line, 3,
+            "la section se rattache à sa ligne, malgré le titre précédent"
+        );
+        assert_eq!(mapped[0].file.as_deref(), Some(path.as_path()));
+    }
+
+    /// Un titre d'un autre fichier — la page des sources — garde son fichier
+    /// et sa ligne : le remapper l'enverrait au mauvais endroit.
+    #[test]
+    fn un_titre_d_un_autre_fichier_n_est_pas_remappe() {
+        let source = "# Un titre\n\nDu texte.\n";
+
+        let outline = vec![crate::typst::render::OutlineEntry {
+            level: 1,
+            text: "Sources".to_string(),
+            file: Some(std::path::PathBuf::from("main.typ")),
+            line: 120,
+            page: 4,
+        }];
+
+        let path = std::path::PathBuf::from("document.tw");
+        let mapped = map_outline_to_source(path, source, outline);
+
+        assert_eq!(mapped.len(), 1);
+        assert_eq!(
+            mapped[0].file.as_deref(),
+            Some(std::path::Path::new("main.typ"))
+        );
+        assert_eq!(mapped[0].line, 120);
+    }
+
     #[test]
     fn intermediate_outline_targets_editable_source_lines() {
         let source = "# Introduction\n\n## Section\n";
-        let document = crate::langage::parse(source);
         let generated = std::path::PathBuf::from("document.generated.typ");
         let outline = vec![
             crate::typst::render::OutlineEntry {
@@ -4000,7 +4513,7 @@ mod tests {
         ];
 
         let path = std::path::PathBuf::from("document.tw");
-        let mapped = map_outline_to_source(path.clone(), source, &document, outline);
+        let mapped = map_outline_to_source(path.clone(), source, outline);
 
         assert_eq!(mapped.len(), 2);
         assert_eq!(mapped[0].file.as_deref(), Some(path.as_path()));

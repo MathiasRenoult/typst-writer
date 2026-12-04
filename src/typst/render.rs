@@ -1079,6 +1079,9 @@ mod tests {
         assert_eq!(entry_covering(&outline, b, 1), Some(2), "l'autre chapitre");
         assert_eq!(entry_covering(&outline, a, 0), None, "avant tout titre");
     }
+
+    /// Le chemin inverse : la page lue dans le rendu retrouve le titre qui la
+    /// porte, puis sa ligne source.
     use std::fs;
     use std::time::Instant;
 

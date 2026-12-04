@@ -13,21 +13,47 @@ le style du projet.
 
 ## Markdown
 
-**Exporter en Markdown…** écrit le document au canonique. Les notes `^[…]` et
-les citations `@clé[…]` restent lisibles, quoique non standard. Les blocs
-Typst bruts restent ce qu'ils sont : le Markdown n'est pas un rendu Typst.
+**Exporter en Markdown…** écrit le document au canonique — la forme qui se
+relit dans typst-writer. Les notes `^[…]` et les citations `@clé[…]` y
+restent lisibles, quoique non standard. Les blocs Typst bruts restent ce
+qu'ils sont : le Markdown n'est pas un rendu Typst.
+
+## Markdown standard
+
+**Exporter en Markdown standard…** écrit le Markdown que Pandoc, Obsidian et
+Word lisent sans traducteur :
+
+- les notes `^[…]` deviennent de vraies notes de bas de page `[^1]`,
+  définies en fin de document, dans l'ordre où elles apparaissent ;
+- les citations `@clé[p. 45]` deviennent des appels `[@clé, p. 45]` — un
+  appel à plusieurs références reste **un** appel : `[@a, p. 1; @b]` ;
+- le code et les blocs Typst bruts ne sont jamais traduits : leurs crochets
+  et leurs arobases restent du texte.
+
+C'est la forme à choisir pour un manuscrit qui part vers Word, Obsidian ou
+un traitement de bibliographie par Pandoc.
 
 ## DOCX
 
 **Exporter en DOCX…** passe par LibreOffice. Titres, tableaux, citations et
-images y survivent ; **les notes deviennent du texte `[note: …]`** — une
-confirmation le rappelle avant de choisir la destination. Sans LibreOffice,
-le geste propose son remède : installer LibreOffice, ou exporter en Markdown.
+images y survivent, et **les notes de bas de page restent des notes de bas de
+page** : LibreOffice ne sait pas les lire dans le HTML intermédiaire, alors
+l'export les marque, puis les remet à leur place dans le `.docx` produit. Une
+structure de fichier imprévue ne casse rien : les notes redeviennent alors du
+texte lisible `[note: …]`, jamais perdues en silence. La composition exacte du
+document reste celle du PDF.
+
+Sans LibreOffice, le geste propose son remède : installer LibreOffice, ou
+exporter en Markdown.
 
 ## Projet `.tw` unique
 
 **Exporter le projet en `.tw` unique** rassemble la source et ses dépendances
-dans un seul fichier transportable. L'import reconstruit un projet.
+dans un seul fichier transportable : normes, styles CSL, bibliographie,
+glossaire, registre Zotero et ressources (en base64) — le même fichier que
+l'instantané écrit à chaque sauvegarde. L'ouvrir dans l'application (menu, ou
+double-clic depuis le système) le décompresse en projet ; le projet retient
+alors son origine et réécrit ce fichier à chaque sauvegarde.
 
 ## Archive de projet
 
@@ -47,8 +73,11 @@ avant.
 ## Exports en série
 
 Dans la bibliothèque, une sélection de projets donne accès aux exports PDF,
-`.tw`, normes, Markdown et DOCX. Ils vont dans un dossier choisi, un fichier
-par document, et n'écrasent jamais un fichier existant.
+`.tw`, normes, Markdown, Markdown standard et DOCX. Ils vont dans un dossier
+choisi, un fichier par document, et n'écrasent jamais un fichier existant :
+un second export écrit `these-2.md`. Le Markdown standard s'écrit
+`these-standard.md`, à côté du canonique `these.md` — les deux formes d'un
+même projet cohabitent sans se confondre.
 
 ## Vérifier
 

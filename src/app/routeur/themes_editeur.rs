@@ -30,6 +30,8 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             match premier {
                 Some(fichier) => {
                     state.editeur_theme = Some(fichier);
+                    // L'aperçu montre le thème qu'on édite, dès l'ouverture.
+                    crate::app::themes::retheme(state);
                 }
                 None => {
                     state.note = Some(crate::app::state::Note::erreur(
@@ -52,6 +54,8 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             if let Some(fichier) = fichier {
                 state.editeur_theme = Some(fichier);
                 state.editeur_theme_textes.clear();
+                // L'aperçu suit le thème qu'on ouvre, pas celui qu'on portait.
+                crate::app::themes::retheme(state);
             }
 
             Task::none()
@@ -60,7 +64,16 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         Message::ThemeEditeurColorPicker(champ) => {
             // La même roue que pour le texte, visée sur le champ du thème
             // (bug-report-7, point 11). Elle s'ouvre par-dessus l'éditeur.
-            let valeur = state.editeur_theme_textes.get(champ).cloned();
+            // La valeur montrée par le champ : la saisie en cours, ou la
+            // couleur effective du thème — pour que la roue s'ouvre sur la
+            // teinte qu'on voit, non sur du gris.
+            let valeur = state.editeur_theme_textes.get(champ).cloned().or_else(|| {
+                state
+                    .editeur_theme
+                    .as_ref()
+                    .and_then(|fichier| fichier.couleur(champ))
+                    .map(|couleur| couleur.hexa())
+            });
             let (teinte, saturation, valeur_v) = valeur
                 .as_deref()
                 .and_then(crate::ui::picker_couleur::hex_vers_hsv)
@@ -92,18 +105,9 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                     return Task::none();
                 };
 
-                match champ {
-                    "background" => fichier.colors.background = valeur,
-                    "surface" => fichier.colors.surface = valeur,
-                    "text" => fichier.colors.text = valeur,
-                    "accent" => fichier.colors.accent = valeur,
-                    "text_muted" => fichier.colors.text_muted = Some(valeur),
-                    "border" => fichier.colors.border = Some(valeur),
-                    "danger" => fichier.colors.danger = Some(valeur),
-                    "warning" => fichier.colors.warning = Some(valeur),
-                    "success" => fichier.colors.success = Some(valeur),
-                    _ => {}
-                }
+                // Le nom du champ suffit : l'interface n'a pas à connaître
+                // la structure du fichier, ni sa section.
+                let _ = fichier.regler_couleur(champ, valeur);
             }
 
             // Le thème s'applique en direct : l'éditeur suit le fond de
@@ -126,6 +130,8 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             {
                 state.editeur_theme = Some(theme);
                 state.editeur_theme_textes.clear();
+                // L'aperçu abandonne la copie de travail avec elle.
+                crate::app::themes::retheme(state);
             }
             Task::none()
         }
@@ -133,6 +139,9 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         Message::ThemeEditeurFermer => {
             state.editeur_theme = None;
             state.editeur_theme_textes.clear();
+            // L'application retrouve le thème qu'elle porte réellement : sans
+            // cela, l'aperçu garderait les couleurs de la copie abandonnée.
+            crate::app::themes::retheme(state);
             Task::none()
         }
 

@@ -27,4 +27,13 @@ done < "$trace"
 rm -f "$trace"
 rmdir "${base}/typst-writer" 2>/dev/null || true
 
+# Le type de fichier retiré, le cache se rafraîchit pour ne pas garder une
+# association vers un programme absent.
+if command -v update-mime-database >/dev/null 2>&1 && [ -d "${base}/mime" ]; then
+    update-mime-database "${base}/mime" >/dev/null 2>&1 || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1 && [ -d "${base}/applications" ]; then
+    update-desktop-database "${base}/applications" >/dev/null 2>&1 || true
+fi
+
 echo "typst-writer est retiré. Vos documents (dossier des données) sont intacts."

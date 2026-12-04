@@ -1,6 +1,6 @@
 # Installer typst-writer sous Linux
 
-La version 0.6.4 est publiée **sans paquet binaire ni artefact de test**.
+La version 0.6.5 est publiée **sans paquet binaire ni artefact de test**.
 Le code source est la référence.
 
 ## Compiler depuis les sources
@@ -21,7 +21,9 @@ Les versions antérieures fournissaient un paquet Linux installable sans
 `sudo`, avec son empreinte et son désinstallateur. Ces paquets restent
 disponibles dans leurs versions GitHub. Une fois installés, ils placent
 l'application dans `~/.local/bin/typst-writer` et l'entrée de menu dans
-`~/.local/share/applications/`. La désinstallation ne touche jamais aux
+`~/.local/share/applications/`. Le paquet déclare aussi le type `*.tw` et
+`Exec=typst-writer %f` : un projet s'ouvre d'un double-clic, se décompresse
+et s'installe dans la bibliothèque. La désinstallation ne touche jamais aux
 documents.
 
 ## Où vivent les données

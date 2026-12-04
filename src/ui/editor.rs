@@ -542,6 +542,7 @@ pub fn vue<'a>(
     // hauteur ou la largeur d'avant un redimensionnement et laisser les
     // dernières lignes invisibles.
     let editor: Element<'_, Message> = sensor::Sensor::new(editor)
+        .on_show(Message::EditeurViewport)
         .on_resize(Message::EditeurViewport)
         .into();
     let bloquee = crate::app::pointeur_bloque(state);

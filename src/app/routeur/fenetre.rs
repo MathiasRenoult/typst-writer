@@ -20,11 +20,11 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         }
 
         Message::EditeurViewport(size) => {
-            state
-                .editor
-                .editor
-                .set_viewport_size(size.width, size.height);
-            Task::none()
+            if state.mode != crate::app::state::ModeVue::Edition {
+                return Task::none();
+            }
+
+            state.editor.afficher(size).map(Message::Editor)
         }
 
         Message::WindowOpened(id) => {

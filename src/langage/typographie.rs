@@ -131,6 +131,21 @@ pub struct Regles {
     /// Les mots et formats de la balise `{{d ...}}` — siècles,
     /// millénaires, dates pleines.
     pub dates: crate::langage::dates::Regles,
+
+    /// Le style bibliographique effectif rend-il ses citations **en notes de
+    /// bas de page** ? Un appel écrit dans une note existante est alors
+    /// composé comme la notice — une note ne s'imbrique pas ; les styles
+    /// auteur-date et numériques laissent l'appel s'écrire normalement, page
+    /// comprise.
+    pub citations_en_notes: bool,
+
+    /// Le chemin Typst d'un style **dérivé** : sa mise en page
+    /// bibliographique est celle des citations, ce qui donne à une citation
+    /// écrite dans une note la forme que le `.csl` lui destine — localisateur
+    /// compris — sans créer de note dans la note. `None` quand le style est
+    /// intégré au moteur (compilé, sans source à transformer) : la note
+    /// reçoit alors la notice, et la page telle qu'écrite.
+    pub style_note_inline: Option<String>,
 }
 
 impl Regles {
@@ -153,6 +168,8 @@ impl Regles {
             index: crate::mise_en_page::modele::IndexCitations::default(),
             personnes: crate::project::personnes::Personnes::default(),
             index_personnes: crate::mise_en_page::modele::IndexPersonnes::default(),
+            citations_en_notes: true,
+            style_note_inline: None,
         }
     }
 
@@ -176,6 +193,8 @@ impl Regles {
             index: crate::mise_en_page::modele::IndexCitations::default(),
             personnes: crate::project::personnes::Personnes::default(),
             index_personnes: crate::mise_en_page::modele::IndexPersonnes::default(),
+            citations_en_notes: true,
+            style_note_inline: None,
         }
     }
 
@@ -198,6 +217,8 @@ impl Regles {
             index: crate::mise_en_page::modele::IndexCitations::default(),
             personnes: crate::project::personnes::Personnes::default(),
             index_personnes: crate::mise_en_page::modele::IndexPersonnes::default(),
+            citations_en_notes: true,
+            style_note_inline: None,
         }
     }
 
@@ -221,6 +242,8 @@ impl Regles {
             index: crate::mise_en_page::modele::IndexCitations::default(),
             personnes: crate::project::personnes::Personnes::default(),
             index_personnes: crate::mise_en_page::modele::IndexPersonnes::default(),
+            citations_en_notes: true,
+            style_note_inline: None,
         }
     }
 

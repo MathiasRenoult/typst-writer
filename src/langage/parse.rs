@@ -277,6 +277,7 @@ pub struct SourceHeading {
 ///
 /// Le balayage exclut les blocs Typst bruts et les titres échappés, car ils ne
 /// sont pas des blocs `Titre` du document structuré.
+#[cfg(test)]
 pub fn titres_source(texte: &str, document: &Document) -> Vec<SourceHeading> {
     let mut positions = Vec::new();
     let mut fence_ouverte = None;
@@ -341,6 +342,74 @@ pub fn titres_source(texte: &str, document: &Document) -> Vec<SourceHeading> {
             line,
         })
         .collect()
+}
+
+/// Les titres écrits dans le texte, sans passer par l'AST.
+///
+/// `titres_source` a besoin de l'AST pour vérifier qu'une ligne `=` est bien un
+/// titre et non du texte échappé ou un exemple dans un bloc de code. Quand
+/// l'AST n'est pas à jour — gros document dont l'analyse est différée, panneau
+/// lu avant toute analyse — il ne rend plus rien. Cette lecture-ci se contente
+/// du texte : elle peut se tromper sur un cas exotique, mais elle ne se tait
+/// jamais sur un document qui a des titres.
+pub fn titres_du_texte(texte: &str) -> Vec<SourceHeading> {
+    let mut titres = Vec::new();
+    let mut fence_ouverte = None;
+    let mut garde_ouverte = false;
+
+    for (index, ligne) in texte.lines().enumerate() {
+        if let Some(longueur) = fence_ouverte {
+            if ferme_fence(ligne, longueur) {
+                fence_ouverte = None;
+            }
+            continue;
+        }
+
+        if garde_ouverte {
+            if ligne.trim() == "{{/garde}}" {
+                garde_ouverte = false;
+            }
+            continue;
+        }
+
+        if ligne.trim() == "{{garde}}"
+            && texte
+                .lines()
+                .skip(index + 1)
+                .any(|suivante| suivante.trim() == "{{/garde}}")
+        {
+            garde_ouverte = true;
+            continue;
+        }
+
+        let longueur = longueur_fence(ligne);
+        if longueur >= 3 {
+            fence_ouverte = Some(longueur);
+            continue;
+        }
+
+        if ligne.trim_start().starts_with('\\') {
+            continue;
+        }
+
+        if let Some(level) = niveau_titre(ligne) {
+            let brut = ligne.trim_start().trim_start_matches('#').trim();
+            let text = match brut.rfind('<') {
+                Some(position) if brut.ends_with('>') => brut[..position].trim_end().to_string(),
+                _ => brut.to_string(),
+            };
+
+            if !text.is_empty() {
+                titres.push(SourceHeading {
+                    level,
+                    text,
+                    line: index + 1,
+                });
+            }
+        }
+    }
+
+    titres
 }
 
 /// Un bloc est-il un paragraphe, même habillé d'un décor ?
@@ -1894,7 +1963,7 @@ fn citation_collee_au_mot(reste: &str) -> bool {
 /// `; ` — `@dupont2023[p. 45]; @martin2020` — et s'y retrouvent toutes. Un
 /// mot entre deux rompt le groupe : `@a; puis @b` reste deux appels, donc
 /// deux notes.
-fn appel(texte: &str) -> Option<(Vec<Reference>, &str)> {
+pub(crate) fn appel(texte: &str) -> Option<(Vec<Reference>, &str)> {
     let (premiere, mut reste) = reference(texte)?;
     let mut references = vec![premiere];
 
@@ -2881,11 +2950,34 @@ mod tests {
     /// Les têtes d'une page de garde ne sont pas des têtes du document :
     /// elles ne décalent ni les chapitres ni leurs lignes.
     #[test]
-    fn titres_source_ignorent_les_pages_de_garde() {
+    fn les_titres_du_texte_se_lisent_sans_ast() {
+        let source = "# Premier\n\nDu texte.\n\n## Deuxième <section>\n\n```\n# Pas un titre\n```\n\n{{garde}}\n# Pas un titre non plus\n{{/garde}}\n\n# Troisième\n";
+
+        let titres = titres_du_texte(source);
+
+        assert_eq!(titres.len(), 3);
+        assert_eq!(titres[0].text, "Premier");
+        assert_eq!((titres[0].level, titres[0].line), (1, 1));
+        assert_eq!(
+            titres[1].text, "Deuxième",
+            "l'ancre ne fait pas partie du titre"
+        );
+        assert_eq!((titres[1].level, titres[1].line), (2, 5));
+        assert_eq!(titres[2].text, "Troisième");
+    }
+
+    #[test]
+    fn les_titres_du_texte_ignorent_les_lignes_echappees() {
+        let source = "\\# pas un titre\n\n# Un titre\n";
+
+        assert_eq!(titres_du_texte(source).len(), 1);
+    }
+
+    #[test]
+    fn les_titres_du_texte_ignorent_les_pages_de_garde() {
         let source =
             "{{garde}}\n# Dédicace\n\n## Sous-titre de garde\n{{/garde}}\n\n# Introduction\n";
-        let document = parse(source);
-        let titres = titres_source(source, &document);
+        let titres = titres_du_texte(source);
         assert_eq!(
             titres,
             vec![SourceHeading {

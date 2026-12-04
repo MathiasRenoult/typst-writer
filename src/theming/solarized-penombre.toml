@@ -1,21 +1,61 @@
 # Solarized pénombre — la nuit bleutée : profondeur et patience.
+#
+# Trois sections, trois lieux : [colors] l'interface, [editor] la page
+# d'écriture, [syntax] la coloration du `.tw`. Chaque rôle de [syntax] est
+# écrit pour la construction qu'il colore — un titre, une note `^[…]`, une
+# citation `@clé`, une balise `{{…}}` — et non déduit : c'est en
+# l'écrivant qu'on sait ce qu'on voit.
 
 [meta]
 name = "Solarized pénombre"
 appearance = "dark"
 
 [colors]
+# L'interface : fonds, texte, accents, messages.
 background = "#002B36"
 surface = "#073642"
+# Survolement et état actif : déduits de `surface`, de l'accent et du texte.
+surface_hover = "#123F4A"
+surface_active = "#0C4459"
 text = "#93A1A1"
-accent = "#268BD2"
 text_muted = "#657B83"
+accent = "#268BD2"
 border = "#134B57"
 danger = "#DC322F"
 warning = "#B58900"
 success = "#859900"
 
 [editor]
+# La page d'écriture : ce qu'on a sous les yeux pendant des heures.
 background = "#01313C"
+text = "#93A1A1"
 selection = "#268BD235"
 current_line = "#043E4B"
+gutter_background = "#01313C"
+line_number = "#657B83"
+scrollbar = "#073642"
+scroller = "#284E59"
+search_match = "#374B2A"
+search_match_current = "#64611B"
+bracket_match = "#268BD2"
+
+[syntax]
+# La coloration du `.tw` : chaque rôle, et ce qu'il colore.
+text = "#93A1A1"               # le texte sans couleur propre
+heading = "#268BD2"            # les titres               « # Titre »
+strong = "#B58900"             # le gras                  « **…** »
+emphasis = "#D33682"           # l'italique               « *…* »
+raw = "#2AA198"                # le code                  « `…` »
+link = "#6C71C4"               # les liens                « […](…) »
+note = "#839496"               # les notes de bas de page « ^[…] »
+citation = "#5BA89A"           # les citations            « @clé »
+tag = "#CB4B16"                # les balises              « {{…}} »
+keyword = "#859900"            # structure, puces, sauts de page « === »
+string = "#859900"             # les chaînes
+number = "#CB4B16"             # les nombres, pages citées « p. 45 »
+comment = "#657B83"            # les commentaires, citations de bloc
+function = "#268BD2"           # les fonctions
+type_name = "#B58900"          # les types
+constant = "#CB4B16"           # les constantes, les échappements « \x »
+operator = "#93A1A1"           # les opérateurs, paramètres de balise
+punctuation = "#839496"        # la ponctuation, les délimiteurs

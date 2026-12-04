@@ -9,6 +9,7 @@ use super::State;
 use crate::app::state::PreviewPosition;
 use crate::app::state::Splitter;
 use iced::Task;
+
 use iced::widget::image::Handle;
 
 pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
@@ -145,10 +146,13 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 state.render.words_depuis = None;
             }
 
-            // Sans vue de rendu, il n'y a rien à compiler ni à rasteriser.
-            // La compilation d'un gros document ne doit pas être le prix
-            // caché de l'écriture : elle reprend quand l'aperçu est demandé.
-            if !super::a_une_vue_de_rendu(state) {
+            // Sans vue de rendu, il n'y a rien à rasteriser. La compilation
+            // d'un gros document ne doit pas être le prix caché de l'écriture :
+            // elle reprend quand l'aperçu est demandé — sauf pour le sommaire,
+            // dont les titres se lisent dans le texte mais dont les **pages**
+            // ne viennent que d'une composition. Panneau ouvert et déplié, il
+            // la demande ; `compile_due` la ramène au repos.
+            if !super::a_une_vue_de_rendu(state) && !super::le_sommaire_demande_les_pages(state) {
                 return Task::none();
             }
 
@@ -465,6 +469,41 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             // Une place s'est libérée : ce qui attendait part.
             super::rasterisation::visible(state)
         }
+        Message::ApercuGlisse => {
+            let Some(glisse) = state.render.glisse else {
+                return Task::none();
+            };
+
+            let maintenant = std::time::Instant::now();
+            let dt = maintenant
+                .saturating_duration_since(glisse.instant)
+                .as_secs_f32()
+                .clamp(0.004, 0.05);
+            let maximal = crate::ui::preview::defilement_maximal(&state.render);
+
+            match crate::app::glisse::pas(glisse.vitesse, glisse.attendu, dt, maximal) {
+                crate::app::glisse::Pas::Eteint => {
+                    state.render.glisse = None;
+                    state.render.dernier_defilement = None;
+                    Task::none()
+                }
+                crate::app::glisse::Pas::Continue { y, vitesse } => {
+                    state.render.glisse = Some(crate::app::glisse::Glisse {
+                        vitesse,
+                        instant: maintenant,
+                        attendu: y,
+                    });
+
+                    suivre(state, y)
+                }
+                crate::app::glisse::Pas::Bord(y) => {
+                    state.render.glisse = None;
+                    state.render.dernier_defilement = None;
+
+                    suivre(state, y)
+                }
+            }
+        }
         Message::ViewportChanged(first, last, vue, scroll) => {
             // Le rectangle de fenêtre ne vient que d'un vrai défilement :
             // les sondes de taille du panneau le rapportent à l'origine,
@@ -545,6 +584,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             if direction != 0 {
                 state.render.scroll_direction = direction;
             }
+            amorcer_l_elan(state, scroll.1, std::time::Instant::now());
             state.render.scroll = scroll;
 
             // La place d'une page a changé : la taille d'affichage change, donc
@@ -931,4 +971,63 @@ fn extraire_texte(
         async move { crate::typst::texte::extraire(&document) },
         move |texte| Message::TexteApercuPret(empreinte.clone(), texte),
     )
+}
+
+/// Déplace l'aperçu et refait savoir à l'application ce qu'il montre.
+///
+/// Le scrollable ne signale ses déplacements que venus du geste ; un
+/// `scroll_to` déplace la vue sans publier son `on_scroll`. Sans le message
+/// de suivi, les pages ne seraient pas rasterisées pendant l'élan et
+/// l'indicateur de page resterait figé.
+fn suivre(state: &State, y: f32) -> Task<Message> {
+    let defiler =
+        crate::app::scroll_preview_to_position(state, crate::ui::preview::offset_absolu(y));
+    let suivi = Task::done(crate::app::apercu_defile(state, y));
+
+    Task::batch([defiler, suivi])
+}
+
+/// Amorce l'élan du défilement à partir d'un défilement observé.
+///
+/// Seul un déplacement **du geste** donne une vitesse. Un déplacement que
+/// l'application a demandé — glisse en cours, reprise après basculement, saut
+/// de page, ancre du zoom — n'en donne aucune : sinon la vue se relancerait
+/// toute seule après avoir été replacée.
+pub(crate) fn amorcer_l_elan(state: &mut State, y: f32, maintenant: std::time::Instant) {
+    // Notre propre glisse : le décalage est celui qu'on vient de demander.
+    if state
+        .render
+        .glisse
+        .is_some_and(|glisse| (y - glisse.attendu).abs() <= 1.5)
+    {
+        if let Some(glisse) = state.render.glisse.as_mut() {
+            glisse.attendu = y;
+        }
+
+        return;
+    }
+
+    // Le geste de zoom déplace la vue sans défilement de l'utilisateur.
+    if state.render.zoom_depuis.is_some() {
+        state.render.glisse = None;
+        state.render.dernier_defilement = Some((y, maintenant));
+
+        return;
+    }
+
+    let vitesse = state
+        .render
+        .dernier_defilement
+        .and_then(|(avant, instant)| {
+            let ecart = maintenant.saturating_duration_since(instant).as_secs_f32();
+
+            super::glisse::vitesse_du_geste(y - avant, ecart)
+        });
+
+    state.render.glisse = vitesse.map(|vitesse| super::glisse::Glisse {
+        vitesse,
+        instant: maintenant,
+        attendu: y,
+    });
+    state.render.dernier_defilement = Some((y, maintenant));
 }

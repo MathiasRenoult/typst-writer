@@ -9,7 +9,7 @@ normes, ou par **Normes** pour revenir.
 
 | Onglet | Ce qu'il règle | Documentation |
 | --- | --- | --- |
-| Bibliographie | style des citations et de la liste, `.csl`, styles Zotero | [Bibliographie](../plugins/bibliographie.md) |
+| Bibliographie | style des citations et de la liste, critères de la liste, `.csl`, styles Zotero | [Bibliographie](../plugins/bibliographie.md) |
 | Biblique | traduction, ordre, formes, chiffres, séparateurs, gabarit, index | [Références bibliques](../plugins/references-bibliques.md) |
 | Glossaire | renvoi vers le panneau des termes | [Glossaire](../plugins/glossaire.md) |
 | Graphiques | renvoi vers la fenêtre d'insertion | [Graphiques](../plugins/graphiques.md) |

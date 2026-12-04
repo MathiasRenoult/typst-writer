@@ -295,7 +295,6 @@ pub(crate) fn tail_height(sizes: &[(f32, f32)], last: usize) -> f32 {
 /// viewport, qui relancerait une rasterisation, qui changerait les pages
 /// dessinées — un cycle sans fin, qui alloue à chaque tour. Les écarts entre
 /// pages appartiennent donc aux pages, jamais à l'espacement de la colonne.
-#[cfg(test)]
 pub(crate) fn content_height(sizes: &[(f32, f32)]) -> f32 {
     2.0 * PANEL_PADDING
         + sizes
@@ -304,12 +303,31 @@ pub(crate) fn content_height(sizes: &[(f32, f32)]) -> f32 {
             .sum::<f32>()
 }
 
+/// Le plus grand défilement utile, dans le repère du contenu.
+///
+/// Le contenu moins la fenêtre, moins la marge du panneau (qui n'appartient
+/// pas au repère de [`RenderState::scroll`](crate::app::state::RenderState::scroll)).
+/// Zéro pour un document plus court que son panneau : il n'y a rien à
+/// faire glisser.
+pub(crate) fn defilement_maximal(render: &crate::app::state::RenderState) -> f32 {
+    let sizes = sizes_de_la_vue(render);
+    let contenu = content_height(&sizes);
+    let fenetre = render.fenetre.map_or(0.0, |fenetre| fenetre.height);
+
+    (contenu - fenetre - PANEL_PADDING).max(0.0)
+}
+
 /// Décalage de défilement qui amène la page `index` en tête du panneau.
 ///
 /// La marge intérieure du panneau n'appartient pas au repère du défilement :
 /// le décalage absolu du viewport vaut donc `page_offset` moins cette marge.
+/// Le défilement qui amène une page au haut de la vue.
+///
+/// Sans retrancher la marge du panneau : reculer de `PANEL_PADDING` plaçait le
+/// haut de la vue **dans l'écart** au-dessus de la page, et la barre d'état
+/// nommait alors la page précédente. La page visée doit toucher le haut.
 pub(crate) fn scroll_offset_for_page(sizes: &[(f32, f32)], index: usize) -> f32 {
-    (page_offset(sizes, index) - PANEL_PADDING).max(0.0)
+    page_offset(sizes, index).max(0.0)
 }
 
 /// Le décalage absolu du scrollable qui correspond à un défilement de contenu.
@@ -1268,9 +1286,15 @@ mod tests {
     fn scrolling_puts_the_wanted_page_at_the_top() {
         let sizes = vec![(100.0, 100.0); 3];
 
-        assert_eq!(scroll_offset_for_page(&sizes, 0), 0.0);
-        assert_eq!(scroll_offset_for_page(&sizes, 1), 100.0 + PAGE_GAP);
-        assert_eq!(scroll_offset_for_page(&sizes, 2), 2.0 * (100.0 + PAGE_GAP));
+        assert_eq!(scroll_offset_for_page(&sizes, 0), PANEL_PADDING);
+        assert_eq!(
+            scroll_offset_for_page(&sizes, 1),
+            PANEL_PADDING + 100.0 + PAGE_GAP
+        );
+        assert_eq!(
+            scroll_offset_for_page(&sizes, 2),
+            PANEL_PADDING + 2.0 * (100.0 + PAGE_GAP)
+        );
 
         // Le décalage suit toujours la géométrie de la page visée, quelle que
         // soit sa hauteur.
@@ -1278,7 +1302,7 @@ mod tests {
 
         assert_eq!(
             scroll_offset_for_page(&mixed, 2),
-            50.0 + PAGE_GAP + 200.0 + PAGE_GAP
+            PANEL_PADDING + 50.0 + PAGE_GAP + 200.0 + PAGE_GAP
         );
     }
 

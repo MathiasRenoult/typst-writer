@@ -19,6 +19,14 @@ création d'un projet comme les normes livrées. Le nom de la copie et le
 bouton d'enregistrement créent une nouvelle entrée à partir des réglages
 courants.
 
+Quand une norme est appliquée au document, son nom est retenu dans
+`norme.txt`, à côté de `mise-en-page.toml`. Le panneau présente donc toujours
+ce fichier comme la norme du document, même après une retouche des marges ou
+d'un autre réglage : il affiche alors « Modification de … ». Appliquer des
+normes personnalisées sans nom retire l'association. Supprimer une norme de
+la bibliothèque retire aussi l'association du document qui la portait, sans
+toucher à ses réglages déjà écrits.
+
 ## Les champs numériques
 
 Les champs numériques se règlent à la **molette** ou aux **flèches** ▲▼. La

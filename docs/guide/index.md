@@ -9,6 +9,7 @@ restent dans `docs/design/`.
 | Page | Ce qu'elle couvre |
 | --- | --- |
 | [Prise en main](prise-en-main.md) | lancer, écrire, voir, exporter |
+| [Le premier lancement](premier-lancement.md) | l'accueil, la première explication et les métadonnées |
 | [L'espace de travail](espace-travail.md) | panneaux, onglets, bibliothèque |
 | [Installer sous Linux](installation-linux.md) | le paquet et les sources |
 

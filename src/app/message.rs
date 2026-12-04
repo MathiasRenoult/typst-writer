@@ -24,6 +24,8 @@ pub enum FormatExport {
     Pdf,
     Tw,
     Markdown,
+    /// Le Markdown standard : notes de bas de page et citations Pandoc.
+    MarkdownStandard,
     Docx,
 }
 
@@ -57,6 +59,10 @@ pub enum Message {
 
     OpenFile,
     FileOpened(Option<(PathBuf, String)>),
+
+    /// Ouvre un fichier venu du dehors — argument de démarrage, ou fichier
+    /// déposé sur la fenêtre. Un projet `.tw` s'y décompresse.
+    OuvrirLeFichier(PathBuf),
 
     /// Ouvre un chapitre du projet (clic dans le panneau de travail).
     OpenChapter(PathBuf),
@@ -231,6 +237,19 @@ pub enum Message {
     /// ne changent qu'au redimensionnement : un défilement les retransmet
     /// identiques, et c'est cette égalité qui permet de ne rien refaire.
     ViewportChanged(usize, usize, iced::Rectangle, Option<(f32, f32)>),
+
+    /// Un pas de l'élan du défilement de l'aperçu.
+    ApercuGlisse,
+
+    /// Réorganiser les modules du panneau : saisir, survoler, poser.
+    PersonnesSectionReplier,
+    PanneauSaisir(&'static str),
+    PanneauSurvol(&'static str),
+    PanneauPoser,
+
+    /// Réinstaller les thèmes livrés : la demande, puis l'écriture.
+    ThemesLivresRestaurer,
+    ThemesLivresEcrire,
 
     /// Ajuste l'aperçu à la largeur ou à la hauteur, ou choisit un zoom libre.
     PreviewZoom(crate::app::state::PreviewZoomMode),
@@ -527,9 +546,18 @@ pub enum Message {
     /// Le compte rendu de l'export de la sélection.
     SelectionExportee(Result<String, String>),
     /// Une entrée de sommaire est survolée (ou quittée).
-    SommaireSurvol(Option<usize>),
     /// Le sommaire du panneau se replie ou se déplie.
     SommaireReplier,
+    /// Aller au titre choisi : sa ligne dans le document, sa page quand la
+    /// composition la connaît (zéro sinon).
+    SommaireAller {
+        ligne: usize,
+        /// La page du moteur, à partir de zéro — `None` quand aucune
+        /// composition ne l'a donnée.
+        page: Option<usize>,
+    },
+    /// Replier ou déplier les sous-titres d'un titre, désigné par sa clé.
+    SommairePlier(String),
     /// La section « Projets » du panneau se replie ou se déplie.
     ProjetsSectionReplier,
     /// La recherche des références se montre ou se cache.
@@ -685,6 +713,14 @@ pub enum Message {
     ProjetDepuisEtagere(String),
     ProjetCreer,
 
+    /// L'accueil de première ouverture : le titre et l'auteur proposés.
+    AccueilTitre(String),
+    AccueilAuteur(String),
+    /// Valider l'accueil : enregistrer les métadonnées et entrer.
+    AccueilCommencer,
+    /// Passer l'accueil sans rien écrire.
+    AccueilPasser,
+
     /// Exporte le projet en un seul `.tw` transportable.
     ProjetExportTw,
     /// Le `.tw` unique est écrit — ou pas.
@@ -710,8 +746,13 @@ pub enum Message {
 
     /// Exporte le document courant en Markdown.
     ExportMarkdown,
+
+    /// Le Markdown standard (Pandoc) : notes et citations traduites.
+    ExportMarkdownStandard,
     /// La destination choisie pour le Markdown, `None` si annulé.
     ExportMarkdownChoisi(Option<std::path::PathBuf>),
+    /// La destination choisie pour le Markdown standard, `None` si annulé.
+    ExportMarkdownStandardChoisi(Option<std::path::PathBuf>),
     /// Ouvre le dossier des données de l'application.
     OuvrirDossierDonnees,
     /// Ouvre la corbeille — ce qui a été retiré s'y retrouve.
@@ -835,6 +876,12 @@ pub enum Message {
     RechercheRemplacer,
 
     RechercheRemplacerTout,
+
+    /// Va à l'occurrence du document portant ce rang.
+    RechercheAller(usize),
+
+    /// Le remplacement total, une fois confirmé.
+    RechercheRemplacerToutConfirme,
 
     BlocMonter,
     /// Les gestes d'un élément de liste (bug-report-10, 3.2, 3.3, 3.6).

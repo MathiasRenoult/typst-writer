@@ -44,6 +44,53 @@ chargement d'un thème, son édition et sa suppression vivent ici. Les thèmes
 ne changent que l'application ; ils ne modifient pas la mise en page du
 document.
 
+Un thème a trois sections, et chacune dit **où ses couleurs se voient** :
+
+| Section | Ce qu'elle colore |
+|---|---|
+| `[colors]` | l'interface : panneaux, barres, boutons, messages |
+| `[editor]` | la page d'écriture : fond, texte, sélection, gouttière, repères |
+| `[syntax]` | le texte de la rédaction, selon ce qu'il est |
+
+L'éditeur de thème présente les mêmes champs, dans le même ordre, avec le
+lieu d'application en toutes lettres — « Notes de bas de page (« ^[…] ») »
+plutôt que « note ». Un **aperçu** montre, sous le nom du thème, un fragment
+du `.tw` composé avec ses couleurs : un titre, du gras et de l'italique, une
+note, une citation avec sa page, une balise, un lien, un saut de page. Chaque
+couleur s'y voit donc sur la construction qu'elle colore, et l'aperçu suit la
+copie de travail sans attendre l'enregistrement.
+
+Les rôles de `[syntax]` couvrent le `.tw` tel qu'il s'écrit :
+
+| Rôle | Où il se voit |
+|---|---|
+| `heading` | les titres (`# Titre`) |
+| `strong`, `emphasis` | le gras (`**…**`), l'italique (`*…*`) |
+| `raw` | le code (`` `…` ``) |
+| `link` | les liens (`[…](…)`) |
+| `note` | le corps d'une note de bas de page (`^[…]`) |
+| `citation` | une clé bibliographique (`@clé`) |
+| `tag` | une balise (`{{…}}`) |
+| `keyword` | structure, puces, sauts de page (`===`) |
+| `number` | les nombres, et les pages citées (`p. 45`) |
+| `comment` | les commentaires, les citations de bloc (`> texte`) |
+| `constant` | les échappements (`\x`) |
+| `text` | ce qui n'a pas d'autre couleur |
+
+Un rôle laissé vide est déduit des couleurs de l'interface. Les thèmes natifs
+(Clair, Sombre) reçoivent la même palette : la coloration ne dépend pas du
+thème choisi pour être complète.
+
+Les onze thèmes livrés déclarent **toutes** leurs couleurs, rôle par rôle :
+ce sont aussi des exemples à lire. Une épreuve vérifie que chacun les déclare
+et que chaque couleur se lit sur le fond de sa page d'écriture.
+
+Ces fichiers sont écrits dans le dossier des thèmes au premier lancement, puis
+laissés en paix : une mise à jour ne réécrit pas un thème que vous avez pu
+retoucher. Pour reprendre la version de l'application — nouveaux rôles
+compris —, la palette offre **Restaurer les thèmes livrés** : elle demande
+confirmation, puis réinstalle les onze fichiers.
+
 ## Les données
 
 Le panneau **Données** nomme le dossier local où vivent les projets, les

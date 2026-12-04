@@ -274,19 +274,27 @@ impl Resolved {
     /// Résout un thème du magasin.
     pub fn of(theme: &crate::theming::Theme) -> Self {
         let Some(file) = &theme.file else {
-            // Un thème natif délègue tout à iced et au widget : le choisir ne
-            // change donc rien à l'apparence qui existait avant les thèmes.
-            // C'est ce qui garantit un point de comparaison stable.
+            // Un thème natif délègue l'aspect de l'éditeur à iced, mais la
+            // coloration reste la nôtre : les portées du `.tw` — une note,
+            // une citation, une balise — n'existent pas dans le jeu
+            // `base16` du widget, et un marqueur reconnu mais non coloré ne
+            // se voit pas.
             let iced = match theme.appearance {
                 crate::theming::Appearance::Light => iced::Theme::Light,
                 crate::theming::Appearance::Dark => iced::Theme::Dark,
             };
 
             return Self {
+                editor: Some(EditorLook {
+                    style: iced_code_editor::from_iced_theme(&iced),
+                    syntax: palette_native(&iced),
+                }),
                 palette: Palette::from_theme(&iced),
                 iced,
                 typography: Typography::default(),
-                editor: None,
+                // Le thème natif garde la main sur l'aspect de l'éditeur,
+                // mais la coloration est la nôtre : c'est la seule façon que
+                // les marqueurs du `.tw` se voient, quel que soit le thème.
             };
         };
 
@@ -393,6 +401,61 @@ fn melange_fin(a: Color, b: Color, poids: f32) -> Color {
     }
 }
 
+/// Les teintes dont la coloration a besoin, quelle que soit leur origine.
+///
+/// Un thème de fichier les écrit ; un thème natif les prête à iced. La
+/// coloration, elle, ne connaît que ces six rôles — c'est ce qui lui permet
+/// d'être la même pour les deux, au lieu de dépendre du jeu `base16` du
+/// widget.
+struct Teintes {
+    text: Color,
+    fond: Color,
+    accent: Color,
+    muted: Color,
+    success: Color,
+    warning: Color,
+}
+
+impl Teintes {
+    /// Les teintes d'un thème écrit.
+    fn d_un_fichier(file: &crate::theming::ThemeFile) -> Self {
+        let colors = &file.colors;
+
+        Self {
+            text: colors.text.0,
+            // Le fond est celui de l'éditeur : c'est sur lui que syntect
+            // départage ses règles internes.
+            fond: editor_style(file).background,
+            accent: colors.accent.0,
+            muted: colors.text_muted(),
+            success: colors.success(),
+            warning: colors.warning(),
+        }
+    }
+
+    /// Les teintes d'un thème natif : celles d'iced, dérivées comme les
+    /// nôtres. Le texte atténué est un mélange du texte et du fond — la
+    /// coloration ignore la transparence, un alpha ne l'atténuerait pas.
+    fn d_un_theme(theme: &Theme) -> Self {
+        let palette = theme.palette();
+        let extended = theme.extended_palette();
+
+        Self {
+            text: palette.text,
+            fond: extended.background.base.color,
+            accent: palette.primary,
+            muted: extended.background.weak.text,
+            success: palette.success,
+            warning: palette.warning,
+        }
+    }
+
+    /// Une couleur déclarée par le thème, ou la teinte déduite.
+    fn pick(&self, declared: Option<crate::theming::HexColor>, fallback: Color) -> Color {
+        declared.map(|color| color.0).unwrap_or(fallback)
+    }
+}
+
 /// Les règles de coloration, **dans l'ordre d'application**.
 ///
 /// L'ordre est le point délicat : syntect retient la **dernière** règle qui
@@ -406,60 +469,149 @@ fn melange_fin(a: Color, b: Color, poids: f32) -> Color {
 /// Chaque rôle a une déduction à partir des couleurs d'interface : un thème qui
 /// ne dit rien de la coloration obtient malgré tout une palette cohérente, et
 /// non du texte brut.
-fn syntax_palette(file: &crate::theming::ThemeFile) -> iced_code_editor::SyntaxPalette {
-    let syntax = &file.syntax;
-    let colors = &file.colors;
-
-    let pick = |declared: Option<crate::theming::HexColor>, fallback: Color| {
-        declared.map(|color| color.0).unwrap_or(fallback)
-    };
-
-    let muted = colors.text_muted();
-    let accent = colors.accent.0;
-
-    // Le fond est celui de l'éditeur : c'est sur lui que syntect départage ses
-    // règles internes.
-    let background = editor_style(file).background;
-
+fn regles(teintes: &Teintes, syntax: &crate::theming::Syntax) -> Vec<iced_code_editor::SyntaxRule> {
     // Général d'abord, spécifique ensuite.
     let rules: Vec<(&str, Color)> = vec![
-        ("comment", pick(syntax.comment, muted)),
-        ("string", pick(syntax.string, colors.success())),
+        ("comment", teintes.pick(syntax.comment, teintes.muted)),
+        ("string", teintes.pick(syntax.string, teintes.success)),
         // `keyword` couvre `keyword.control`, `keyword.operator`, etc.
-        ("keyword", pick(syntax.keyword, accent)),
-        ("storage", pick(syntax.keyword, accent)),
+        ("keyword", teintes.pick(syntax.keyword, teintes.accent)),
+        ("storage", teintes.pick(syntax.keyword, teintes.accent)),
         // `constant` couvre `constant.numeric`, `constant.language`…
-        ("constant", pick(syntax.constant, colors.warning())),
-        ("entity.name.type", pick(syntax.type_name, colors.warning())),
-        ("support.type", pick(syntax.type_name, colors.warning())),
-        ("storage.type", pick(syntax.type_name, colors.warning())),
-        ("variable.function", pick(syntax.function, accent)),
-        ("support.function", pick(syntax.function, accent)),
-        ("entity.name.function", pick(syntax.function, accent)),
-        ("punctuation", pick(syntax.punctuation, muted)),
+        ("constant", teintes.pick(syntax.constant, teintes.warning)),
+        (
+            "entity.name.type",
+            teintes.pick(syntax.type_name, teintes.warning),
+        ),
+        (
+            "support.type",
+            teintes.pick(syntax.type_name, teintes.warning),
+        ),
+        (
+            "storage.type",
+            teintes.pick(syntax.type_name, teintes.warning),
+        ),
+        (
+            "variable.function",
+            teintes.pick(syntax.function, teintes.accent),
+        ),
+        (
+            "support.function",
+            teintes.pick(syntax.function, teintes.accent),
+        ),
+        (
+            "entity.name.function",
+            teintes.pick(syntax.function, teintes.accent),
+        ),
+        (
+            "punctuation",
+            teintes.pick(syntax.punctuation, teintes.muted),
+        ),
         // Spécifiques : après leurs règles générales, donc.
-        ("constant.numeric", pick(syntax.number, colors.warning())),
-        ("keyword.operator", pick(syntax.operator, muted)),
+        (
+            "constant.numeric",
+            teintes.pick(syntax.number, teintes.warning),
+        ),
+        (
+            "keyword.operator",
+            teintes.pick(syntax.operator, teintes.muted),
+        ),
         // Le balisage Markdown/Typst : titres, emphases, listes et citations.
-        ("markup.heading", pick(syntax.heading, accent)),
-        ("markup.bold", pick(syntax.strong, colors.warning())),
-        ("markup.italic", pick(syntax.emphasis, accent)),
-        ("markup.list", pick(syntax.keyword, accent)),
-        ("markup.quote", pick(syntax.comment, muted)),
-        ("markup.raw", pick(syntax.raw, colors.success())),
-        ("markup.underline.link", pick(syntax.link, accent)),
+        (
+            "markup.heading",
+            teintes.pick(syntax.heading, teintes.accent),
+        ),
+        ("markup.bold", teintes.pick(syntax.strong, teintes.warning)),
+        (
+            "markup.italic",
+            teintes.pick(syntax.emphasis, teintes.accent),
+        ),
+        ("markup.list", teintes.pick(syntax.keyword, teintes.accent)),
+        ("markup.quote", teintes.pick(syntax.comment, teintes.muted)),
+        ("markup.raw", teintes.pick(syntax.raw, teintes.success)),
+        (
+            "markup.underline.link",
+            teintes.pick(syntax.link, teintes.accent),
+        ),
+        // Le `.tw` tel qu'il s'écrit : une note, une citation et son
+        // localisateur, une balise, un saut de page, un échappement.
+        (
+            "markup.other.note",
+            teintes.pick(syntax.note, teintes.muted),
+        ),
+        (
+            "entity.name.label.citation",
+            teintes.pick(syntax.citation, teintes.accent),
+        ),
+        (
+            "constant.other.citation.locator",
+            teintes.pick(syntax.number, teintes.warning),
+        ),
+        ("entity.name.tag", teintes.pick(syntax.tag, teintes.warning)),
+        (
+            "variable.parameter.tag",
+            teintes.pick(syntax.operator, teintes.muted),
+        ),
+        (
+            "markup.other.pagebreak",
+            teintes.pick(syntax.keyword, teintes.accent),
+        ),
+        (
+            "constant.character.escape",
+            teintes.pick(syntax.constant, teintes.warning),
+        ),
     ];
 
+    rules
+        .into_iter()
+        .map(|(selector, color)| iced_code_editor::SyntaxRule {
+            selector: selector.to_string(),
+            color,
+        })
+        .collect()
+}
+
+/// La palette de coloration d'un thème écrit.
+fn syntax_palette(file: &crate::theming::ThemeFile) -> iced_code_editor::SyntaxPalette {
+    let teintes = Teintes::d_un_fichier(file);
+
     iced_code_editor::SyntaxPalette {
-        text: pick(syntax.text, colors.text.0),
-        background,
-        rules: rules
-            .into_iter()
-            .map(|(selector, color)| iced_code_editor::SyntaxRule {
-                selector: selector.to_string(),
-                color,
-            })
-            .collect(),
+        text: teintes.pick(file.syntax.text, teintes.text),
+        background: teintes.fond,
+        rules: regles(&teintes, &file.syntax),
+    }
+}
+
+/// La couleur d'une portée TextMate dans une palette.
+///
+/// La **dernière** règle qui couvre la portée l'emporte, par préfixe de
+/// sélecteur — c'est la règle du moteur : `punctuation` couvre
+/// `punctuation.definition.note.begin.tw`. Une portée que rien ne couvre
+/// garde la couleur du texte.
+pub(crate) fn couleur_de_portee(palette: &iced_code_editor::SyntaxPalette, portee: &str) -> Color {
+    palette
+        .rules
+        .iter()
+        .rev()
+        .find(|regle| {
+            portee == regle.selector || portee.starts_with(&format!("{}.", regle.selector))
+        })
+        .map(|regle| regle.color)
+        .unwrap_or(palette.text)
+}
+
+/// La palette de coloration d'un thème natif.
+///
+/// Sans elle, le widget retomberait sur le jeu `base16` du moteur : les
+/// portées du `.tw` — une note, une citation, une balise — n'y ont pas de
+/// règle, et reconnaître un marqueur sans le colorer ne se voit pas.
+fn palette_native(theme: &Theme) -> iced_code_editor::SyntaxPalette {
+    let teintes = Teintes::d_un_theme(theme);
+
+    iced_code_editor::SyntaxPalette {
+        text: teintes.text,
+        background: teintes.fond,
+        rules: regles(&teintes, &crate::theming::Syntax::default()),
     }
 }
 
@@ -502,6 +654,98 @@ accent = "#89b4fa"
         assert_ne!(
             file.colors.background.0, file.colors.surface.0,
             "les deux tons doivent différer, sinon les marges disparaissent"
+        );
+    }
+
+    /// Les constructions du `.tw` ont leur rôle dans la palette : une note,
+    /// une clé de citation, une balise, un saut de page. Sans règle, ces
+    /// portées retomberaient sur le texte ordinaire — la grammaire les
+    /// reconnaîtrait sans que rien ne se voie.
+    #[test]
+    fn la_coloration_du_tw_a_ses_roles() {
+        let fichier = crate::theming::ThemeFile::parse(MINIMAL, None).expect("thème valide");
+        let palette = syntax_palette(&fichier);
+
+        let couleur = |selecteur: &str| {
+            palette
+                .rules
+                .iter()
+                .find(|regle| regle.selector == selecteur)
+                .map(|regle| regle.color)
+        };
+
+        for selecteur in [
+            "markup.other.note",
+            "entity.name.label.citation",
+            "entity.name.tag",
+            "markup.other.pagebreak",
+            "constant.character.escape",
+        ] {
+            let teinte =
+                couleur(selecteur).unwrap_or_else(|| panic!("la règle {selecteur} existe"));
+            assert_ne!(
+                teinte, palette.text,
+                "{selecteur} doit se distinguer du texte ordinaire"
+            );
+            assert_ne!(
+                teinte, palette.background,
+                "{selecteur} doit se lire sur le fond"
+            );
+        }
+    }
+
+    /// Un thème natif reçoit lui aussi la palette du `.tw`.
+    ///
+    /// Sans elle, le widget retombait sur `base16`, qui ne connaît ni une
+    /// note de bas de page ni une balise : la grammaire les reconnaissait
+    /// sans que rien ne se voie.
+    /// L'aperçu du thème prend la couleur de la dernière règle qui couvre la
+    /// portée — celle que le moteur appliquerait au texte.
+    #[test]
+    fn la_couleur_d_une_portee_suit_la_derniere_regle() {
+        let fichier = crate::theming::ThemeFile::parse(MINIMAL, None).expect("thème valide");
+        let palette = syntax_palette(&fichier);
+
+        assert_ne!(
+            couleur_de_portee(&palette, "markup.heading"),
+            palette.text,
+            "un titre a sa propre règle"
+        );
+        assert_eq!(
+            couleur_de_portee(&palette, "punctuation.definition.note.begin.tw"),
+            couleur_de_portee(&palette, "punctuation"),
+            "la règle générale couvre ses portées fines"
+        );
+        assert_eq!(
+            couleur_de_portee(&palette, "une.portee.inconnue"),
+            palette.text,
+            "une portée sans règle garde la couleur du texte"
+        );
+    }
+
+    #[test]
+    fn un_theme_natif_recoit_la_palette_du_tw() {
+        let resolved = Resolved::of(&crate::theming::natives()[0]);
+        let look = resolved.editor.expect("un thème natif a sa palette");
+
+        for selecteur in [
+            "markup.other.note",
+            "entity.name.label.citation",
+            "entity.name.tag",
+            "markup.other.pagebreak",
+        ] {
+            assert!(
+                look.syntax
+                    .rules
+                    .iter()
+                    .any(|regle| regle.selector == selecteur),
+                "le rôle {selecteur} manque à la palette native"
+            );
+        }
+
+        assert_ne!(
+            look.syntax.text, look.syntax.background,
+            "le texte doit se lire sur le fond"
         );
     }
 

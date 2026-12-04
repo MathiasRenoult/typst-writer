@@ -308,6 +308,11 @@ fn projet_menu<'a>(palette: Palette) -> Element<'a, Message> {
             Message::ProjetImportSauvegarde,
         ),
         menu_item(palette, "Exporter en Markdown…", Message::ExportMarkdown),
+        menu_item(
+            palette,
+            "Exporter en Markdown standard…",
+            Message::ExportMarkdownStandard,
+        ),
         menu_item(palette, "Exporter en DOCX…", Message::ExportDocx),
     ];
 

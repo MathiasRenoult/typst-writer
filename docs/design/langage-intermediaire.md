@@ -84,10 +84,19 @@ Testaments des douze patriarches, apocalypses principales) suivent la même
 grammaire ; leur texte n'est pas embarqué, mais leur référence se compose et
 s'indexe.
 
-L'éditeur `.tw` utilise la grammaire de coloration Markdown (pas Typst). Les
-crochets, parenthèses et accolades se ferment automatiquement, sans doubler
-l'apostrophe française. Entrée poursuit les listes à puces/numérotées et les
-citations de bloc ; Entrée sur un marqueur vide quitte la structure.
+L'éditeur `.tw` a sa propre grammaire de coloration : les marqueurs du
+markdown de la couche simple (titres, emphases, listes, citations de bloc,
+liens, code), plus ce que le langage ajoute — les **notes** `^[…]` (le corps
+teinté, les crochets marqués), les **citations** `@clé[p. 45]` (la clé et son
+localisateur séparés), les **balises** `{{…}}` (nom, paramètres `clé=` et
+chaînes), les **sauts de page** `===`, les **échappements** `\x` et les
+**formules** `$…$` / `$$…$$`. Chaque portée a son rôle dans la palette du
+thème (voir `[syntax]`), et les thèmes natifs reçoivent la même palette : un
+marqueur reconnu mais non coloré ne se verrait pas.
+
+Les crochets, parenthèses et accolades se ferment automatiquement, sans
+doubler l'apostrophe française. Entrée poursuit les listes à puces/numérotées
+et les citations de bloc ; Entrée sur un marqueur vide quitte la structure.
 
 ### Inline
 
@@ -104,7 +113,7 @@ citations de bloc ; Entrée sur un marqueur vide quitte la structure.
 | Terme du glossaire | `{{g clé}}` | `#gls("clé")` |
 | Métadonnée | `{{m clé}}` | `#sys.inputs.at("clé", default: "")` |
 | Référence biblique | `{{Jean 3:16}}` ou `{{b Jean 3:16}}` | référence rendue par le plugin biblique |
-| Citation bibliographique | `@clé`, `@clé[p. 45]`, `@clé; @autre` | une note, jamais deux |
+| Citation bibliographique | `@clé`, `@clé[p. 45]`, `@clé; @autre` | une note dans le corps (style de notes) ; la notice et sa page dans une note |
 | Lien | `[texte](cible)` | `#link("cible")[texte]` |
 | Note de bas de page | `^[texte]` | `#footnote[texte]` |
 
@@ -115,7 +124,16 @@ pas aux identifiants Rust. Un `@` collé à la fin d'un mot est une adresse
 électronique, pas une citation : `user@example.com` reste du texte. Le style
 par défaut du projet est `chicago-notes` : Typst rend les citations
 bibliographiques en notes de bas de page, puis imprime la bibliographie. Un
-style défini explicitement dans `main.typ` reste prioritaire.
+style défini explicitement dans `main.typ` reste prioritaire. Le style des
+normes se pose sur **toutes** les bibliographies de l'assemblage — la
+directive du document, la section visible de `{{bib}}` et la bibliographie
+cachée qui résout les appels — sans quoi le moteur retomberait sur `ieee` et
+les appels deviendraient des `[1]`. Dans une note de bas de page, l'appel ne
+crée jamais une note dans la note : sous un style de notes, il compose
+directement la notice, suivie de la page après une virgule ; sous un style
+auteur-date ou numérique, il garde la forme du style, page comprise. Une note
+qui n'est que l'appel laisse, elle, la citation porter la note : le style en
+compose la forme exacte.
 
 ### Échappement
 

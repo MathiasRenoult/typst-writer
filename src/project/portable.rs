@@ -594,6 +594,24 @@ pub(crate) fn fichiers_du_projet(dir: &Path) -> Result<Vec<(String, PathBuf)>, S
                 continue;
             }
 
+            // L'instantané du projet n'est pas une pièce du projet : il le
+            // contient déjà, et l'inventorier le ferait entrer en lui-même.
+            if relatif_parent.is_empty() && nom.ends_with(".tw") {
+                let est_l_instantane = dir
+                    .file_name()
+                    .map(|nom_du_dossier| {
+                        nom == nom_du_dossier.to_string_lossy().to_string() + ".tw"
+                    })
+                    .unwrap_or(false)
+                    && std::fs::read(entree.path())
+                        .map(|octets| est_un_instantane(&octets))
+                        .unwrap_or(false);
+
+                if est_l_instantane {
+                    continue;
+                }
+            }
+
             let chemin = entree.path();
             if chemin.is_dir() {
                 dossiers.push((relatif, chemin));
@@ -618,7 +636,7 @@ enum Classement {
 fn classement(relatif: &str) -> Classement {
     if relatif.ends_with(".tw") || relatif.ends_with(".typ") {
         Classement::Source
-    } else if relatif.ends_with("mise-en-page.toml") {
+    } else if relatif.ends_with("mise-en-page.toml") || relatif == crate::project::NORME_DOCUMENT {
         Classement::Normes
     } else if relatif.starts_with("styles/") {
         Classement::Style
@@ -924,7 +942,7 @@ mod tests_interruption {
 /// Le projet entier dans un seul `.tw` : le document, et ses pièces
 /// embarquées — c'est le transfert en un fichier (bug-report-7, point 3).
 pub fn exporter_tw(dir: &Path) -> Result<String, String> {
-    let fichier = crate::langage::portable::FichierPortable {
+    let mut fichier = crate::langage::portable::FichierPortable {
         document: std::fs::read_to_string(dir.join("document.tw"))
             .or_else(|_| std::fs::read_to_string(dir.join("main.typ")))
             .unwrap_or_default(),
@@ -936,6 +954,60 @@ pub fn exporter_tw(dir: &Path) -> Result<String, String> {
             .unwrap_or_default(),
         ..Default::default()
     };
+
+    // Les styles bibliographiques : sans eux, la bibliographie ne se compose
+    // pas de la même façon une fois le projet transporté.
+    if let Ok(entrees) = std::fs::read_dir(dir.join("styles")) {
+        let mut styles: Vec<(String, String)> = entrees
+            .filter_map(Result::ok)
+            .map(|entree| entree.path())
+            .filter(|chemin| {
+                chemin
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .is_some_and(|extension| extension == "csl")
+            })
+            .filter_map(|chemin| {
+                let nom = chemin.file_name()?.to_str()?.to_string();
+                let contenu = std::fs::read_to_string(&chemin).ok()?;
+                Some((format!("styles/{nom}"), contenu))
+            })
+            .collect();
+        styles.sort();
+        fichier.styles = styles;
+    }
+
+    // Le registre de la collection Zotero : il dit ce que le projet suit.
+    if let Ok(zotero) = std::fs::read_to_string(dir.join("zotero.json")) {
+        fichier.zotero = zotero;
+    }
+
+    // Les ressources binaires — images, polices jointes : tout ce qui n'est
+    // ni source, ni norme, ni style, ni bibliographie. Elles voyagent en
+    // base64, pour que le `.tw` reste un fichier texte complet.
+    //
+    // Ce qui appartient à l'exécution n'y entre pas : le verrou d'une
+    // instance, les métadonnées (déjà dans `@meta`), et les fichiers que
+    // l'application régénère à l'ouverture.
+    const HORS_INSTANTANE: &[&str] =
+        &["verrou", "metadonnees.toml", "mise-en-page.typ", "main.typ"];
+
+    for (relatif, chemin) in fichiers_du_projet(dir)? {
+        if HORS_INSTANTANE.contains(&relatif.as_str()) {
+            continue;
+        }
+
+        if matches!(
+            classement(&relatif),
+            Classement::Source | Classement::Normes | Classement::Style | Classement::Bibliographie
+        ) {
+            continue;
+        }
+
+        if let Ok(octets) = std::fs::read(&chemin) {
+            fichier.ressources.push((relatif, octets));
+        }
+    }
 
     Ok(fichier.ecrire())
 }
@@ -950,6 +1022,20 @@ pub fn importer_tw(texte: &str, dir: &Path) -> Result<(), String> {
             "Ce fichier vient d\'une version plus récente : je ne le reconstruis pas à moitié."
                 .to_string(),
         );
+    }
+
+    // Un dossier qui contient déjà quelque chose n'est pas écrasé : le
+    // projet importé ne doit rien prendre à un autre.
+    if dir.exists()
+        && std::fs::read_dir(dir)
+            .map(|mut entrees| entrees.next().is_some())
+            .unwrap_or(false)
+    {
+        return Err(format!(
+            "{} contient déjà des fichiers : l'import n'écrase rien — \
+             choisissez une destination vide.",
+            dir.display()
+        ));
     }
 
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -977,6 +1063,16 @@ pub fn importer_tw(texte: &str, dir: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     }
 
+    for (chemin, contenu) in &fichier.styles {
+        ecrire_dans(dir, chemin, contenu.as_bytes())?;
+    }
+    if !fichier.zotero.trim().is_empty() {
+        ecrire_dans(dir, "zotero.json", fichier.zotero.as_bytes())?;
+    }
+    for (chemin, octets) in &fichier.ressources {
+        ecrire_dans(dir, chemin, octets)?;
+    }
+
     // L'assemblage, et son accroche : le projet se compose seul.
     let main = dir.join("main.typ");
     if !main.exists() {
@@ -987,9 +1083,326 @@ pub fn importer_tw(texte: &str, dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Écrit une pièce du `.tw` à sa place, sans jamais sortir du projet.
+///
+/// Un chemin absolu, une remontée `..` : le fichier n'a pas à écrire là.
+fn ecrire_dans(dir: &Path, relatif: &str, octets: &[u8]) -> Result<(), String> {
+    let cible = chemin_du_projet(dir, relatif)?;
+
+    if let Some(parent) = cible.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("{} ne se crée pas : {e}.", parent.display()))?;
+    }
+
+    std::fs::write(&cible, octets).map_err(|e| format!("{} ne s'écrit pas : {e}.", cible.display()))
+}
+
+/// Le chemin d'une pièce, refusé s'il sort du projet.
+fn chemin_du_projet(dir: &Path, relatif: &str) -> Result<PathBuf, String> {
+    let chemin = Path::new(relatif);
+
+    if chemin.is_absolute()
+        || chemin.components().any(|composant| {
+            matches!(
+                composant,
+                std::path::Component::ParentDir
+                    | std::path::Component::RootDir
+                    | std::path::Component::Prefix(_)
+            )
+        })
+    {
+        return Err(format!(
+            "« {relatif} » n'est pas un chemin du projet : l'import le refuse."
+        ));
+    }
+
+    Ok(dir.join(chemin))
+}
+
+/// L'instantané du projet : tout le projet dans un seul fichier `.tw`, à la
+/// racine du dossier.
+///
+/// C'est le fichier qui fait le projet — comme un document Word. Le dossier
+/// reste la zone de travail, mais ce fichier en est l'équivalent complet.
+pub fn instantane(dir: &Path) -> Result<PathBuf, String> {
+    let nom = dir
+        .file_name()
+        .map(|nom| nom.to_string_lossy().to_string())
+        .unwrap_or_else(|| "projet".to_string());
+
+    // Un projet extrait d'un fichier se réécrit **dans ce fichier** : c'est
+    // lui le projet. Sans origine, l'instantané vit à la racine du dossier.
+    let cible = origine(dir).unwrap_or_else(|| dir.join(format!("{nom}.tw")));
+
+    // Un fichier de ce nom qui n'est pas un instantané est le travail de
+    // quelqu'un : il n'est pas remplacé.
+    if cible.exists() {
+        let existant = std::fs::read(&cible)
+            .map_err(|e| format!("{} ne se lit pas : {e}.", cible.display()))?;
+
+        if !est_un_instantane(&existant) {
+            return Err(format!(
+                "{} existe déjà et n'est pas l'instantané du projet : \
+                 il n'est pas remplacé.",
+                cible.display()
+            ));
+        }
+    }
+
+    let texte = exporter_tw(dir)?;
+    crate::services::stockage::ecrire_atomique(&cible, &texte)
+        .map_err(|e| format!("{} ne s'écrit pas : {e}.", cible.display()))?;
+
+    Ok(cible)
+}
+
+/// Ce texte est-il un projet complet, en un seul `.tw` ? Sa clôture le dit.
+pub fn est_un_projet(texte: &str) -> bool {
+    est_un_instantane(texte.as_bytes())
+}
+
+/// Le fichier dont ce projet est l'instantané, s'il vient d'un fichier.
+///
+/// Un projet extrait d'un `.tw` garde son origine : c'est là que l'instantané
+/// se réécrit, pour que le fichier ouvert reste **le** projet — comme un
+/// document Word.
+pub fn origine(dir: &Path) -> Option<PathBuf> {
+    let texte = std::fs::read_to_string(dir.join(".origine")).ok()?;
+    let chemin = texte.trim();
+
+    (!chemin.is_empty()).then(|| PathBuf::from(chemin))
+}
+
+/// Extrait un projet depuis son `.tw` et rend le dossier de travail.
+///
+/// Le même fichier déjà extrait se rouvre sans être dupliqué ; un autre
+/// fichier du même nom reçoit un dossier libre (`these-2`) — rien ne s'écrase.
+pub fn extraire_projet(texte: &str, source: &Path, projets: &Path) -> Result<PathBuf, String> {
+    let source = source
+        .canonicalize()
+        .unwrap_or_else(|_| source.to_path_buf());
+
+    // Le même fichier déjà extrait se rouvre, sans devenir une copie.
+    if let Ok(entrees) = std::fs::read_dir(projets) {
+        for entree in entrees.filter_map(Result::ok) {
+            let dir = entree.path();
+
+            if !dir.is_dir() {
+                continue;
+            }
+
+            let Some(connue) = origine(&dir) else {
+                continue;
+            };
+
+            let connue = connue.canonicalize().unwrap_or(connue);
+
+            if connue == source {
+                return Ok(dir);
+            }
+        }
+    }
+
+    let nom = source
+        .file_stem()
+        .map(|nom| nom.to_string_lossy().to_string())
+        .filter(|nom| !nom.is_empty())
+        .unwrap_or_else(|| "projet".to_string());
+    let dir = dossier_libre(&projets.join(&nom));
+
+    importer_tw(texte, &dir)?;
+
+    // L'origine se note après l'extraction : un projet à moitié extrait n'a
+    // pas d'origine qui mente.
+    std::fs::write(dir.join(".origine"), format!("{}\n", source.display()))
+        .map_err(|e| format!("L'origine du projet ne s'écrit pas : {e}."))?;
+
+    Ok(dir)
+}
+
+/// Un dossier libre pour un projet extrait — `nom`, puis `nom-2`, `nom-3`…
+fn dossier_libre(base: &Path) -> PathBuf {
+    if !base.exists() {
+        return base.to_path_buf();
+    }
+
+    let nom = base
+        .file_name()
+        .map(|nom| nom.to_string_lossy().to_string())
+        .unwrap_or_else(|| "projet".to_string());
+
+    for numero in 2..1000 {
+        let candidat = base.with_file_name(format!("{nom}-{numero}"));
+
+        if !candidat.exists() {
+            return candidat;
+        }
+    }
+
+    // L'import refusera le dossier occupé, avec son message.
+    base.to_path_buf()
+}
+
+/// Ce fichier est-il un instantané de projet ? Sa clôture le dit.
+pub fn est_un_instantane(octets: &[u8]) -> bool {
+    octets
+        .windows(crate::langage::portable::OUVERTURE.len())
+        .any(|fenetre| fenetre == crate::langage::portable::OUVERTURE.as_bytes())
+}
+
 #[cfg(test)]
 mod tests_tw_unique {
-    use super::{exporter_tw, importer_tw};
+    use super::{
+        exporter_tw, extraire_projet, fichiers_du_projet, importer_tw, instantane, origine,
+    };
+
+    /// Un `.tw` de projet se décompresse en dossier de travail, sans
+    /// dupliquer un fichier déjà extrait, et son instantané réécrit le
+    /// fichier d'origine — le fichier ouvert reste le projet.
+    #[test]
+    fn un_projet_tw_se_decompresse_a_l_ouverture() {
+        let racine = std::env::temp_dir().join(format!("tw-extraction-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&racine);
+        let projets = racine.join("projets");
+        std::fs::create_dir_all(&projets).expect("projets");
+
+        // Un projet source, et son texte portatif.
+        let depart = racine.join("these");
+        std::fs::create_dir_all(depart.join("images")).expect("images");
+        std::fs::write(depart.join("document.tw"), "= Titre\n\nDu texte.\n").expect("document");
+        std::fs::write(depart.join("images/coupe.png"), b"\x89PNG").expect("image");
+        let texte = exporter_tw(&depart).expect("export");
+
+        let documents = racine.join("documents");
+        std::fs::create_dir_all(&documents).expect("documents");
+        let source = documents.join("these.tw");
+        std::fs::write(&source, &texte).expect("source");
+
+        let dir = extraire_projet(&texte, &source, &projets).expect("extraction");
+        assert_eq!(
+            dir,
+            projets.join("these"),
+            "le dossier porte le nom du fichier"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("document.tw")).expect("document"),
+            "= Titre\n\nDu texte.\n"
+        );
+        assert!(
+            dir.join("images/coupe.png").is_file(),
+            "l'image est revenue"
+        );
+        assert_eq!(
+            origine(&dir).map(|chemin| chemin.canonicalize().unwrap_or(chemin)),
+            Some(source.canonicalize().expect("source")),
+            "le projet retient le fichier dont il vient"
+        );
+
+        // Le même fichier se rouvre sans copie.
+        let encore = extraire_projet(&texte, &source, &projets).expect("réouverture");
+        assert_eq!(encore, dir);
+
+        // Un autre fichier du même nom reçoit un dossier libre.
+        let ailleurs = racine.join("ailleurs");
+        std::fs::create_dir_all(&ailleurs).expect("ailleurs");
+        let autre_source = ailleurs.join("these.tw");
+        std::fs::write(&autre_source, &texte).expect("autre source");
+        let autre = extraire_projet(&texte, &autre_source, &projets).expect("second extrait");
+        assert_eq!(autre, projets.join("these-2"));
+
+        // L'instantané d'un projet extrait réécrit son fichier d'origine.
+        std::fs::write(autre.join("document.tw"), "= Changé\n\nNouveau texte.\n")
+            .expect("document changé");
+        let cible = instantane(&autre).expect("instantané");
+        assert_eq!(
+            cible,
+            autre_source.canonicalize().unwrap_or(autre_source.clone()),
+            "l'instantané écrit dans le fichier ouvert"
+        );
+        let contenu = std::fs::read_to_string(&autre_source).expect("source réécrite");
+        assert!(contenu.contains("Nouveau texte."), "{contenu}");
+        assert!(
+            !autre.join("these-2.tw").exists(),
+            "pas de copie locale quand l'origine existe"
+        );
+
+        let _ = std::fs::remove_dir_all(&racine);
+    }
+
+    /// L'instantané : tout le projet dans un `.tw`, ressources binaires
+    /// comprises, et il se réimporte pièce pour pièce.
+    #[test]
+    fn l_instantane_porte_tout_le_projet() {
+        let racine = std::env::temp_dir().join(format!("tw-instantane-{}", std::process::id()));
+        let projet = racine.join("these");
+        let _ = std::fs::remove_dir_all(&racine);
+        std::fs::create_dir_all(projet.join("styles")).expect("styles");
+        std::fs::create_dir_all(projet.join("images")).expect("images");
+
+        std::fs::write(
+            projet.join("document.tw"),
+            "= Titre\n\n![la coupe](images/coupe.png)\n",
+        )
+        .expect("document");
+        std::fs::write(projet.join("styles/local.csl"), "<style/>").expect("style");
+        std::fs::write(projet.join("verrou"), "1234").expect("verrou");
+        std::fs::write(projet.join("images/coupe.png"), b"\x89PNG\r\n").expect("image");
+
+        let chemin = instantane(&projet).expect("instantané");
+        assert_eq!(
+            chemin,
+            projet.join("these.tw"),
+            "le fichier porte le nom du projet"
+        );
+
+        let texte = std::fs::read_to_string(&chemin).expect("texte");
+        assert!(texte.contains("@style styles/local.csl"), "{texte}");
+        assert!(texte.contains("@ressource images/coupe.png"), "{texte}");
+        assert!(texte.contains("base64:"), "l'image est du texte : {texte}");
+        assert!(
+            !texte.contains("@ressource verrou"),
+            "le verrou d'une instance ne voyage pas : {texte}"
+        );
+
+        // Le fichier se réimporte, pièce pour pièce.
+        let arrivee = racine.join("arrivee");
+        importer_tw(&texte, &arrivee).expect("import");
+        assert_eq!(
+            std::fs::read_to_string(arrivee.join("document.tw")).expect("document"),
+            "= Titre\n\n![la coupe](images/coupe.png)\n"
+        );
+        assert_eq!(
+            std::fs::read(arrivee.join("images/coupe.png")).expect("image"),
+            b"\x89PNG\r\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(arrivee.join("styles/local.csl")).expect("style"),
+            "<style/>\n"
+        );
+
+        // L'instantané ne s'inventorie pas lui-même.
+        let fichiers = fichiers_du_projet(&projet).expect("inventaire");
+        assert!(
+            !fichiers.iter().any(|(relatif, _)| relatif == "these.tw"),
+            "l'instantané n'est pas une pièce du projet : {fichiers:?}"
+        );
+
+        // Un fichier étranger portant le nom du projet n'est pas écrasé.
+        let autre = racine.join("autre");
+        std::fs::create_dir_all(&autre).expect("autre");
+        std::fs::write(autre.join("document.tw"), "du texte\n").expect("document");
+        std::fs::write(autre.join("autre.tw"), "mon texte à moi").expect("étranger");
+        assert!(
+            instantane(&autre).is_err(),
+            "un fichier étranger n'est pas remplacé"
+        );
+        assert_eq!(
+            std::fs::read_to_string(autre.join("autre.tw")).expect("intact"),
+            "mon texte à moi"
+        );
+
+        let _ = std::fs::remove_dir_all(&racine);
+    }
 
     /// Le transfert en un fichier : ce qui sort du projet y revient,
     /// pièce pour pièce.

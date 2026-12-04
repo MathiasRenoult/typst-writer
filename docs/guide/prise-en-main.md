@@ -11,6 +11,10 @@ si une écriture échoue, elle conserve la fenêtre ouverte et signale le
 problème. Une panne ou une interruption brutale peut toujours emporter les
 dernières frappes : gardez une copie de vos travaux importants.
 
+Au tout premier lancement, une carte d'accueil explique le fonctionnement de
+Typst Writer et propose le titre et l'auteur du document. Voir
+[Le premier lancement](premier-lancement.md).
+
 ## Les trois gestes du quotidien
 
 1. **Écrire** dans le panneau central. Le texte est du `document.tw` —

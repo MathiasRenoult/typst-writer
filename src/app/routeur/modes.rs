@@ -80,18 +80,34 @@ fn quitter_la_vue(state: &mut State, mode: crate::app::state::ModeVue) {
     if mode == crate::app::state::ModeVue::Edition {
         state.editor.memoriser_defilement();
     }
+
+    // L'élan d'une vue qu'on quitte n'a plus où s'appliquer : le garder
+    // ferait glisser l'aperçu à sa réouverture.
+    if mode == crate::app::state::ModeVue::Rendu {
+        state.render.glisse = None;
+        state.render.dernier_defilement = None;
+    }
 }
 
 /// Ramène la vue qui s'ouvre à l'endroit qu'elle occupait.
 ///
-/// Chaque mode garde son ancre : l'édition revient à son défilement exact, le
-/// rendu à sa position exacte. Une première ouverture du rendu part de la page
-/// du sommaire qui couvre le haut de l'édition — c'est la seule correspondance
+/// L'édition revient à son défilement exact ; au retour du rendu, elle se
+/// place d'abord sur le titre qui couvre la page lue. Le rendu garde sa
+/// position exacte. Une première ouverture du rendu part de la page du
+/// sommaire qui couvre le haut de l'édition — c'est la seule correspondance
 /// que Typst donne entre une ligne et une page.
 fn entrer_dans_la_vue(state: &mut State) -> Task<Message> {
     match state.mode {
         crate::app::state::ModeVue::Edition => {
-            state.editor.restaurer_defilement().map(Message::Editor)
+            // On revient **exactement** là où le défilement était : la
+            // position retenue en quittant l'édition est reprise telle
+            // quelle, au pixel près. La page du rendu ne la remplace pas —
+            // une page ne désigne qu'un titre, et un titre qu'une ligne :
+            // c'est une approximation, pas l'endroit qu'on avait sous les
+            // yeux. La reprise est appliquée au premier affichage de
+            // l'éditeur, quand son scrollable reconstruit existe enfin.
+            state.editor.demander_la_reprise();
+            Task::none()
         }
         crate::app::state::ModeVue::Rendu => {
             if state.render.fenetre.is_some() {

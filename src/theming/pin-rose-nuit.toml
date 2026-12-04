@@ -1,21 +1,61 @@
 # Pin rosé nuit — le velours : prune sombre, iris lumineux.
+#
+# Trois sections, trois lieux : [colors] l'interface, [editor] la page
+# d'écriture, [syntax] la coloration du `.tw`. Chaque rôle de [syntax] est
+# écrit pour la construction qu'il colore — un titre, une note `^[…]`, une
+# citation `@clé`, une balise `{{…}}` — et non déduit : c'est en
+# l'écrivant qu'on sait ce qu'on voit.
 
 [meta]
 name = "Pin rosé nuit"
 appearance = "dark"
 
 [colors]
+# L'interface : fonds, texte, accents, messages.
 background = "#191724"
 surface = "#262336"
+# Survolement et état actif : déduits de `surface`, de l'accent et du texte.
+surface_hover = "#353245"
+surface_active = "#3F3852"
 text = "#E0DEF4"
-accent = "#C4A7E7"
 text_muted = "#908CAA"
+accent = "#C4A7E7"
 border = "#393552"
 danger = "#EB6F92"
 warning = "#F6C177"
 success = "#9CCFD8"
 
 [editor]
+# La page d'écriture : ce qu'on a sous les yeux pendant des heures.
 background = "#1F1D2E"
+text = "#E0DEF4"
 selection = "#C4A7E735"
 current_line = "#232032"
+gutter_background = "#1F1D2E"
+line_number = "#908CAA"
+scrollbar = "#262336"
+scroller = "#4B485F"
+search_match = "#604E44"
+search_match_current = "#957756"
+bracket_match = "#C4A7E7"
+
+[syntax]
+# La coloration du `.tw` : chaque rôle, et ce qu'il colore.
+text = "#E0DEF4"               # le texte sans couleur propre
+heading = "#C4A7E7"            # les titres               « # Titre »
+strong = "#F6C177"             # le gras                  « **…** »
+emphasis = "#EB6F92"           # l'italique               « *…* »
+raw = "#9CCFD8"                # le code                  « `…` »
+link = "#9CCFD8"               # les liens                « […](…) »
+note = "#A8A3C0"               # les notes de bas de page « ^[…] »
+citation = "#8FC7B8"           # les citations            « @clé »
+tag = "#EA9A97"                # les balises              « {{…}} »
+keyword = "#C4A7E7"            # structure, puces, sauts de page « === »
+string = "#9CCFD8"             # les chaînes
+number = "#F6C177"             # les nombres, pages citées « p. 45 »
+comment = "#908CAA"            # les commentaires, citations de bloc
+function = "#9CCFD8"           # les fonctions
+type_name = "#F6C177"          # les types
+constant = "#EA9A97"           # les constantes, les échappements « \x »
+operator = "#908CAA"           # les opérateurs, paramètres de balise
+punctuation = "#A8A3C0"        # la ponctuation, les délimiteurs

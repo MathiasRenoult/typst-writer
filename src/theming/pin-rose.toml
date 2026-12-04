@@ -1,21 +1,61 @@
 # Pin rosé — la lumière rose : pétale pâle, encre prune.
+#
+# Trois sections, trois lieux : [colors] l'interface, [editor] la page
+# d'écriture, [syntax] la coloration du `.tw`. Chaque rôle de [syntax] est
+# écrit pour la construction qu'il colore — un titre, une note `^[…]`, une
+# citation `@clé`, une balise `{{…}}` — et non déduit : c'est en
+# l'écrivant qu'on sait ce qu'on voit.
 
 [meta]
 name = "Pin rosé"
 appearance = "light"
 
 [colors]
+# L'interface : fonds, texte, accents, messages.
 background = "#FAF4ED"
 surface = "#F2E9E1"
+# Survolement et état actif : déduits de `surface`, de l'accent et du texte.
+surface_hover = "#EAE1DC"
+surface_active = "#E2D7D8"
 text = "#575279"
+text_muted = "#8B8698"
 accent = "#907AA9"
-text_muted = "#9893A5"
 border = "#DFDAD9"
 danger = "#B4637A"
-warning = "#EA9D34"
+warning = "#C98424"
 success = "#56949F"
 
 [editor]
+# La page d'écriture : ce qu'on a sous les yeux pendant des heures.
 background = "#FFFAF3"
+text = "#575279"
 selection = "#907AA930"
 current_line = "#F4EDE6"
+gutter_background = "#FFFAF3"
+line_number = "#8B8698"
+scrollbar = "#F2E9E1"
+scroller = "#CEC6C7"
+search_match = "#EFD7B5"
+search_match_current = "#E1B981"
+bracket_match = "#907AA9"
+
+[syntax]
+# La coloration du `.tw` : chaque rôle, et ce qu'il colore.
+text = "#575279"               # le texte sans couleur propre
+heading = "#907AA9"            # les titres               « # Titre »
+strong = "#B57A1F"             # le gras                  « **…** »
+emphasis = "#B4637A"           # l'italique               « *…* »
+raw = "#286983"                # le code                  « `…` »
+link = "#56949F"               # les liens                « […](…) »
+note = "#797593"               # les notes de bas de page « ^[…] »
+citation = "#3E7B7A"           # les citations            « @clé »
+tag = "#D7827E"                # les balises              « {{…}} »
+keyword = "#907AA9"            # structure, puces, sauts de page « === »
+string = "#56949F"             # les chaînes
+number = "#B57A1F"             # les nombres, pages citées « p. 45 »
+comment = "#8B8698"            # les commentaires, citations de bloc
+function = "#286983"           # les fonctions
+type_name = "#B57A1F"          # les types
+constant = "#D7827E"           # les constantes, les échappements « \x »
+operator = "#797593"           # les opérateurs, paramètres de balise
+punctuation = "#797593"        # la ponctuation, les délimiteurs

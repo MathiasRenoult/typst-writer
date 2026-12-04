@@ -13,9 +13,11 @@ avec lui. Quand un document est ouvert, l'interface, l'éditeur et les plugins
 prennent sa mise en page et son paramétrage.
 
 Le nom du fichier est affiché dans la barre d'état, sous le nom du document :
-`Norme : mise-en-page.toml`. Quand les réglages appliqués correspondent
-exactement à une norme de la bibliothèque, son nom suit :
-`Norme : mise-en-page.toml · Thèse`. Une norme personnalisée n'affiche que le
+`Norme : mise-en-page.toml`. Quand une norme de la bibliothèque a été
+appliquée, son nom est retenu dans `norme.txt` à côté du document et il suit
+même après une retouche : `Norme : mise-en-page.toml · Thèse`. Un document
+antérieur, sans ce fichier, est reconnu par la comparaison exacte de ses
+réglages avec la bibliothèque. Une norme personnalisée n'affiche que le
 fichier ; une norme absente est dite `(absente)`.
 
 ## Les onglets
@@ -26,6 +28,7 @@ fichier ; une norme absente est dite `(absente)`.
 | Page | papier, orientation, marges | [Page](normes/page.md) |
 | Texte | police, taille, interligne, paragraphes, listes | [Texte](normes/texte.md) |
 | Citations | apparence des blocs `>` | [Citations](normes/citations.md) |
+| Notes | repère, relance, texte et filet des notes de bas de page | [Notes](normes/notes.md) |
 | Titres | numérotation, styles et espacements par niveau | [Titres](normes/titres.md) |
 | Figures et dates | légendes, numérotation, dates | [Figures et dates](normes/figures-dates.md) |
 | En-tête et pied | trois places, quick parts, numéros | [En-tête et pied](normes/en-tete-pied.md) |

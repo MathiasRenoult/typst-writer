@@ -150,12 +150,20 @@ fn compilation_unit_document_interne(
     let main = sans_les_reglages_de_page_herites(main);
     let main = main.as_str();
     let normes = crate::mise_en_page::charger(root);
+    // Le style effectif : celui que le document écrit fait autorité, sinon
+    // celui des normes. Il se calcule **avant** que l'assemblage ne masque ou
+    // ne retire les directives — après, l'information serait perdue.
+    // `style_des_normes` reste, lui, la référence du conflit : une directive
+    // qui impose un autre style se dit, sans que rien ne s'écrase.
+    let style_des_normes = normes.bibliographie.style.as_deref();
+    let style_ecrit = style_ecrit_dans(main);
+    let style_effectif = style_ecrit.as_deref().or(style_des_normes);
     let demande_explicite = document_demande_la_bibliographie(document);
     let assemblee = if bibliographie_explicite {
         if demande_explicite {
             retirer_les_bibliographies(main)
         } else {
-            cacher_les_bibliographies(main, root, normes.bibliographie.style.as_deref())
+            cacher_les_bibliographies(main, root, style_effectif)
         }
     } else {
         main.to_string()
@@ -201,11 +209,22 @@ fn compilation_unit_document_interne(
     // là qu'ils se choisissent, et le générateur les applique.
     let entry = appliquer_le_style_du_projet(
         &entry,
-        normes.bibliographie.style.as_deref(),
+        style_des_normes,
         &root.join("main.typ"),
         &mut rapports,
     );
-    let entry = preparer_la_bibliographie(root, &entry, &normes);
+    let entry = preparer_la_bibliographie(root, &entry);
+
+    // Le titre et le saut de page ne se posent que devant une bibliographie
+    // **visible** : une liste cachée (pas de `{{bib}}`) ne reçoit ni titre ni
+    // page blanche.
+    let bibliographie_visible = !bibliographie_explicite || demande_explicite;
+    let entry = if bibliographie_visible {
+        let entry = appliquer_les_notices(&entry, &normes.bibliographie);
+        placer_la_bibliographie(&entry, &normes)
+    } else {
+        entry
+    };
 
     // Un assemblage sans directive n'a pas encore de notices : on les charge
     // derrière une règle de spectacle qui ne réserve aucune place, uniquement
@@ -213,11 +232,23 @@ fn compilation_unit_document_interne(
     let entry = if bibliographie_explicite
         && !demande_explicite
         && !entry.contains("#bibliography")
-        && let Some(cachee) = bibliographie_cachee(root, normes.bibliographie.style.as_deref())
+        && let Some(cachee) = bibliographie_cachee(root, style_effectif)
     {
         format!("{cachee}\n{entry}")
     } else {
         entry
+    };
+
+    // La liste bibliographique : ses critères de composition, en tête du
+    // document compilé. Ils ne vivent pas dans le gabarit — celui d'un projet
+    // ancien reste en place jusqu'à ce que l'auteur applique des normes, et la
+    // mise en page attendue ne s'y verrait pas.
+    let regles_bibliographie =
+        crate::mise_en_page::gabarit::regles_bibliographie(&normes.bibliographie);
+    let entry = if regles_bibliographie.is_empty() {
+        entry
+    } else {
+        format!("{regles_bibliographie}\n{entry}")
     };
 
     let mut regles = normes.typographie.regles(&normes.references);
@@ -231,6 +262,30 @@ fn compilation_unit_document_interne(
         normes.legende_prefixe.clone()
     };
     regles.callouts = normes.parametres_plugins.callouts.clone();
+    // La classe du style effectif décide de la forme d'une citation écrite
+    // dans une note : un style de notes compose la notice, les autres
+    // laissent l'appel s'écrire — page comprise — dans la note de l'auteur.
+    let style_effectif_valide = style_effectif
+        .filter(|style| crate::typst::styles::style_valide(style))
+        .unwrap_or("chicago-notes");
+    regles.citations_en_notes = crate::typst::styles::style_en_notes(style_effectif_valide, root);
+
+    // Une citation écrite **dans une note** doit recevoir la forme que le
+    // fichier `.csl` lui destine — localisateur compris. Le moteur ne sait
+    // composer la mise en page des citations que dans la note qu'elle crée
+    // elle-même : une forme normale dans une note existante s'imbriquerait.
+    // On lui donne donc une copie du style dont la mise en page
+    // **bibliographique** est celle des citations, et la forme `full` rend
+    // alors exactement la forme de note. Un style intégré au moteur n'a pas
+    // de source à transformer : la note garde la notice, page telle qu'écrite.
+    if regles.citations_en_notes
+        && let Some(xml) = crate::typst::styles::xml_du_style(style_effectif_valide, root)
+        && let Some(derive) = crate::typst::styles::derive_inline(&xml)
+    {
+        let chemin = "styles/__notes-inline.csl".to_string();
+        corrections.push((root.join(&chemin), derive));
+        regles.style_note_inline = Some(chemin);
+    }
     // Les mots de la balise `{{d ...}}` viennent des normes (2026-11-03).
     regles.dates = crate::langage::dates::Regles {
         siecle: normes.dates.siecle.clone(),
@@ -322,6 +377,37 @@ fn compilation_unit_document_interne(
     // (bug-report-9).
     let generated = if generated.lines().any(is_bibliography_directive) {
         crate::project::model::brancher_les_bibliographies(root, &generated).unwrap_or(generated)
+    } else {
+        generated
+    };
+
+    // Le style se pose aussi sur la bibliographie **visible**, née dans le
+    // fichier généré. Sans lui, Typst retombe sur `ieee` : les appels
+    // deviennent des `[1]` et aucune note de bas de page n'existe — quelles
+    // que soient les normes chargées.
+    //
+    // Ses diagnostics se fondent dans ceux de l'assemblage : un style inconnu
+    // s'est déjà dit pour `main.typ`, il ne se répète pas pour le fichier
+    // généré.
+    let mut rapports_generes = Vec::new();
+    let generated = appliquer_le_style_du_projet(
+        &generated,
+        style_effectif,
+        &root.join(GENERATED_FILE),
+        &mut rapports_generes,
+    );
+    for rapport in rapports_generes {
+        if !rapports.iter().any(|deja| deja.message == rapport.message) {
+            rapports.push(rapport);
+        }
+    }
+
+    // Le titre, le saut de page et la portée de la liste valent aussi pour
+    // la section `{{bib}}`, qui naît ici : sans cela, les normes de placement
+    // ne s'appliquaient qu'aux directives restées dans `main.typ`.
+    let generated = if bibliographie_visible {
+        let generated = appliquer_les_notices(&generated, &normes.bibliographie);
+        placer_la_bibliographie(&generated, &normes)
     } else {
         generated
     };
@@ -642,10 +728,14 @@ fn bibliographie_cachee_depuis(
                 .join(", ")
         ),
     };
+    // Sans style choisi, la bibliographie cachée se comporte comme une
+    // directive héritée : le style de notes du produit, jamais le `ieee`
+    // par défaut de Typst. Sinon les appels deviennent des `[1]` dans le
+    // texte au lieu des notes attendues.
     let style = style
         .filter(|style| crate::typst::styles::style_valide(style))
-        .map(|style| format!(", style: \"{}\"", echapper_chaine_bibliographie(style)))
-        .unwrap_or_default();
+        .unwrap_or("chicago-notes");
+    let style = format!(", style: \"{}\"", echapper_chaine_bibliographie(style));
 
     // `#hide` conserve la place du contenu : une bibliographie cachée y
     // occupait une page entière et laissait une page blanche avant la garde.
@@ -660,22 +750,37 @@ fn echapper_chaine_bibliographie(texte: &str) -> String {
     texte.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
-/// Une bibliographie cachée pour les citations qui n'ont pas de directive
-/// dans `main.typ` — par exemple un assemblage neuf. Elle ne produit rien à
-/// l'écran, mais donne leurs notices aux appels `@clé`.
-fn bibliographie_cachee(root: &Path, style: Option<&str>) -> Option<String> {
+/// Les bibliothèques que le projet porte réellement : la locale et l'export
+/// Zotero quand ils existent, sinon la première `.bib` trouvée.
+///
+/// C'est la même liste pour la bibliographie cachée et pour la lecture des
+/// clés vivantes. Les séparer avait un coût réel : la locale vide masquait
+/// l'export Zotero, et toutes ses citations étaient neutralisées.
+fn bibliotheques_du_projet(root: &Path) -> Vec<String> {
     let mut noms: Vec<String> = Vec::new();
+
     for nom in ["references.bib", "references-zotero.bib"] {
         if root.join(nom).is_file() {
             noms.push(nom.to_string());
         }
     }
+
     if noms.is_empty()
         && let Some(chemin) = crate::project::find_bibliography(root)
         && let Some(nom) = chemin.file_name().and_then(|nom| nom.to_str())
     {
         noms.push(nom.to_string());
     }
+
+    noms
+}
+
+/// Une bibliographie cachée pour les citations qui n'ont pas de directive
+/// dans `main.typ` — par exemple un assemblage neuf. Elle ne produit rien à
+/// l'écran, mais donne leurs notices aux appels `@clé`.
+fn bibliographie_cachee(root: &Path, style: Option<&str>) -> Option<String> {
+    let noms = bibliotheques_du_projet(root);
+
     if noms.is_empty() {
         return None;
     }
@@ -746,6 +851,27 @@ fn is_bibliography_directive(line: &str) -> bool {
 
     line.strip_prefix("#bibliography")
         .is_some_and(|remainder| remainder.trim_start().starts_with('('))
+}
+
+/// Le style qu'une directive `#bibliography(…)` du document impose.
+///
+/// Il se lit **avant** que l'assemblage ne masque ou ne retire les
+/// directives : c'est la volonté de l'auteur, et elle fait autorité sur les
+/// normes — même quand la bibliographie visible naît, elle, dans le fichier
+/// généré.
+fn style_ecrit_dans(main: &str) -> Option<String> {
+    let (ouverture, fermeture) = bibliography_call_range(main)?;
+    let arguments = &main[ouverture + 1..fermeture];
+    let position = arguments.find("style:")?;
+    let valeur = arguments[position + "style:".len()..]
+        .split(',')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .trim_matches('"')
+        .trim();
+
+    (!valeur.is_empty()).then(|| valeur.to_string())
 }
 
 /// Applique le style du projet aux citations et à la bibliographie — et
@@ -849,49 +975,114 @@ fn appliquer_le_style_du_projet(
 /// Prépare l'appel bibliographique **déjà présent** : branchement des
 /// bibliothèques, style et placement. Aucun appel n'est ajouté, et le fichier
 /// sur disque n'est jamais modifié.
-fn preparer_la_bibliographie(
-    root: &Path,
-    main: &str,
-    normes: &crate::mise_en_page::modele::MiseEnPage,
-) -> String {
+fn preparer_la_bibliographie(root: &Path, main: &str) -> String {
     // Le branchement d'abord : les bibliothèques du projet sont citées,
     // et un fichier manquant ne l'est plus (bug-report-9) — le style
     // par défaut complète ensuite ce qui en manque.
     let main = crate::project::model::brancher_les_bibliographies(root, main)
         .unwrap_or_else(|| main.to_string());
 
-    let main = ensure_default_citation_style(&main);
-
-    placer_la_bibliographie(&main, normes)
+    ensure_default_citation_style(&main)
 }
 
-/// Le placement de la bibliographie : le saut de page avant, le titre de
-/// niveau 1 — les normes du document (bug-report-10, 1.1 et 1.2).
-fn placer_la_bibliographie(main: &str, normes: &crate::mise_en_page::modele::MiseEnPage) -> String {
-    if !normes.bibliographie.saut_de_page && !normes.bibliographie.titre_un {
+/// La liste porte-t-elle **toutes** les notices, ou seulement les œuvres
+/// citées ?
+///
+/// La forme de Typst pour « toute la bibliothèque » est `full: true` ; sans
+/// elle, la liste ne montre que ce qui est cité. Le drapeau ne s'ajoute qu'à
+/// une directive qui ne dit rien : un `full:` écrit par l'auteur reste son
+/// choix, comme pour le style.
+fn appliquer_les_notices(
+    main: &str,
+    bibliographie: &crate::mise_en_page::modele::Bibliographie,
+) -> String {
+    if !bibliographie.toutes_les_notices {
         return main.to_string();
     }
 
+    let Some((ouverture, fermeture)) = bibliography_call_range(main) else {
+        return main.to_string();
+    };
+
+    let arguments = &main[ouverture + 1..fermeture];
+    if arguments.contains("full:") {
+        return main.to_string();
+    }
+
+    let trimmed = arguments.trim_end();
+    let insertion = ouverture + 1 + trimmed.len();
+    let separateur = if trimmed.trim().is_empty() {
+        ""
+    } else if trimmed.ends_with(',') {
+        " "
+    } else {
+        ", "
+    };
+
+    format!(
+        "{}{separateur}full: true{}",
+        &main[..insertion],
+        &main[insertion..]
+    )
+}
+
+/// Le placement de la bibliographie : le saut de page avant, le titre —
+/// de niveau 1 s'il est demandé, ou le titre que l'auteur écrit.
+///
+/// Le titre du moteur cède toujours la place : au titre de niveau 1 qui le
+/// remplace, ou au titre personnalisé qui prend son texte.
+fn placer_la_bibliographie(main: &str, normes: &crate::mise_en_page::modele::MiseEnPage) -> String {
+    let bibliographie = &normes.bibliographie;
+    let titre = bibliographie.titre.trim();
+    let titre_personnalise = !titre.is_empty();
+
+    if !bibliographie.saut_de_page && !bibliographie.titre_un && !titre_personnalise {
+        return main.to_string();
+    }
+
+    let mut mot = String::new();
+    crate::langage::generer::echapper_texte(
+        if titre_personnalise {
+            titre
+        } else {
+            "Bibliographie"
+        },
+        &mut mot,
+        false,
+    );
+
     let mut out = String::new();
+    let mut place = false;
 
     for ligne in main.split_inclusive('\n') {
-        if is_bibliography_directive(ligne) && !out.contains("#bibliography") {
-            if normes.bibliographie.saut_de_page {
+        if is_bibliography_directive(ligne) && !place {
+            place = true;
+
+            if bibliographie.saut_de_page {
                 out.push_str("#pagebreak()\n\n");
             }
 
-            if normes.bibliographie.titre_un {
-                out.push_str("= Bibliographie\n\n");
+            // Un vrai titre de niveau 1 : même style, même numérotation et
+            // même place au sommaire qu'un chapitre écrit par l'auteur. Une
+            // forme construite avec `numbering: none` resterait de niveau 1
+            // pour le style, mais échapperait à la numérotation — et ne se
+            // lirait donc pas comme un titre.
+            if bibliographie.titre_un {
+                out.push_str(&format!("= {mot}\n\n"));
             }
 
-            // La liste ne se donne pas son propre titre quand le
-            // document lui donne le sien.
-            if normes.bibliographie.titre_un
+            // La liste ne se donne pas son propre titre quand le document lui
+            // en donne un — de niveau 1 ou personnalisé.
+            if (bibliographie.titre_un || titre_personnalise)
                 && !ligne.contains("title:")
                 && let Some(fermeture) = ligne.rfind(')')
             {
                 out.push_str(&ligne[..fermeture]);
-                out.push_str(", title: none)");
+                if bibliographie.titre_un {
+                    out.push_str(", title: none)");
+                } else {
+                    out.push_str(&format!(", title: [{mot}])"));
+                }
                 out.push_str(&ligne[fermeture + 1..]);
 
                 continue;
@@ -1325,6 +1516,124 @@ mod tests {
 
         std::fs::remove_dir_all(&root).ok();
     }
+    /// Sans directive dans `main.typ`, la bibliographie cachée branche la
+    /// locale et l'export Zotero : les clés de l'export restent vivantes même
+    /// quand la locale est vide.
+    #[test]
+    fn la_bibliographie_cachee_lit_aussi_l_export_zotero() {
+        let root = std::env::temp_dir().join(format!(
+            "typst-writer-langage-zotero-cachee-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine du projet");
+        std::fs::write(
+            root.join("references.bib"),
+            "% La bibliothèque locale est encore vide.\n",
+        )
+        .expect("bibliothèque locale");
+        std::fs::write(
+            root.join("references-zotero.bib"),
+            "@book{dupont2023, title = {Un titre}}\n",
+        )
+        .expect("export zotero");
+
+        let (entry, corrections, rapports) = super::compilation_unit_avec_diagnostics_explicite(
+            &root,
+            "#set page(paper: \"a6\")\n",
+            "Selon @dupont2023.\n",
+        );
+
+        assert!(
+            entry.contains("#show bibliography: it => none"),
+            "la bibliographie cachée est là : {entry}"
+        );
+        assert!(
+            entry.contains("\"references-zotero.bib\""),
+            "l’export Zotero est branché : {entry}"
+        );
+        assert!(
+            entry.contains("style: \"chicago-notes\""),
+            "la bibliographie cachée garde le style de notes : {entry}"
+        );
+
+        let genere = corrections
+            .iter()
+            .find(|(chemin, _)| chemin.ends_with("document.generated.typ"))
+            .map(|(_, contenu)| contenu.clone())
+            .expect("le généré");
+        assert!(
+            genere.contains("@dupont2023"),
+            "la citation Zotero reste vivante : {genere}"
+        );
+        assert!(
+            !genere.contains("[dupont2023]"),
+            "la citation Zotero n’est pas neutralisée : {genere}"
+        );
+        assert!(
+            !rapports
+                .iter()
+                .any(|rapport| rapport.message.contains("Citation « dupont2023 » inconnue")),
+            "aucun diagnostic de citation inconnue : {rapports:?}"
+        );
+
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// Une bibliothèque locale vide ne doit pas rendre les citations de
+    /// l'export Zotero inconnues : la directive peut citer les deux fichiers,
+    /// et **toutes** leurs clés sont vivantes.
+    #[test]
+    fn une_bibliotheque_locale_vide_ne_cache_pas_les_cles_zotero() {
+        let root = std::env::temp_dir().join(format!(
+            "typst-writer-langage-zotero-locale-vide-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine du projet");
+        std::fs::write(
+            root.join("references.bib"),
+            "% La bibliothèque locale est encore vide.\n",
+        )
+        .expect("bibliothèque locale");
+        std::fs::write(
+            root.join("references-zotero.bib"),
+            "@book{dupont2023, title = {Un titre}}\n",
+        )
+        .expect("export zotero");
+
+        let main = "#set page(paper: \"a6\")\n\n#bibliography((\"references.bib\", \"references-zotero.bib\"), style: \"chicago-notes\")\n";
+        let (entry, corrections, rapports) =
+            super::compilation_unit_avec_diagnostics(&root, main, "Selon @dupont2023.\n");
+
+        assert!(
+            entry.contains("\"references-zotero.bib\""),
+            "l’export Zotero reste branché : {entry}"
+        );
+
+        let genere = corrections
+            .iter()
+            .find(|(chemin, _)| chemin.ends_with("document.generated.typ"))
+            .map(|(_, contenu)| contenu.clone())
+            .expect("le généré");
+        assert!(
+            genere.contains("@dupont2023"),
+            "la citation Zotero reste vivante : {genere}"
+        );
+        assert!(
+            !genere.contains("[dupont2023]"),
+            "la citation Zotero n’est pas neutralisée : {genere}"
+        );
+        assert!(
+            !rapports
+                .iter()
+                .any(|rapport| rapport.message.contains("Citation « dupont2023 » inconnue")),
+            "aucun diagnostic de citation inconnue : {rapports:?}"
+        );
+
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     /// Une citation inconnue ne devient jamais une fausse référence — et
     /// désormais, elle ne se cache plus : la neutralisation se dit avec sa
     /// clé, sa ligne et son fichier (R3, fidélité des citations).
@@ -2251,7 +2560,9 @@ mod tests {
             "# Titre\n\nDu **gras**.\n",
         );
 
-        assert!(entry.starts_with("#set page(paper: \"a6\")"));
+        // Les règles de la liste bibliographique passent devant : le
+        // document de l'auteur, lui, reste intact.
+        assert!(entry.contains("#set page(paper: \"a6\")"));
         assert!(entry.contains("#include \"document.generated.typ\""));
         assert_eq!(overrides.len(), 1);
         assert_eq!(
@@ -2407,6 +2718,154 @@ mod tests {
             "aucun conflit de style sur un projet neuf : {rapports:?}"
         );
         let _ = corrections;
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Le sommaire d'un document à titres n'est pas vide.
+    ///
+    /// Une sonde de non-régression : la requête d'introspection peut rendre
+    /// zéro titre, ou ses entrées peuvent être écartées une à une (sans
+    /// position, sans ligne). Dans les deux cas le panneau n'affiche rien,
+    /// alors que le document a bien des titres.
+    #[test]
+    fn le_sommaire_d_un_document_a_titres_se_remplit() {
+        let root =
+            std::env::temp_dir().join(format!("typst-writer-sommaire-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine");
+
+        let (entry, overrides) = compilation_unit(
+            &root,
+            "#set page(margin: 2cm)\n",
+            "# Un titre\n\nDu texte.\n\n## Une section\n\nEncore du texte.\n",
+        );
+
+        let outcome = crate::typst::render::compile(&root, &entry, &overrides);
+
+        assert!(
+            outcome.errors.is_empty(),
+            "le document compile : {:?}",
+            outcome
+                .errors
+                .iter()
+                .map(|erreur| erreur.message.clone())
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            outcome.outline.len(),
+            2,
+            "deux titres, deux entrées : {:?}",
+            outcome
+                .outline
+                .iter()
+                .map(|entree| entree.text.clone())
+                .collect::<Vec<_>>()
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Une citation écrite dans une note reçoit la forme du `.csl` — le
+    /// localisateur compris — par un style dérivé que le moteur compose.
+    #[test]
+    fn le_localisateur_d_une_note_suit_le_style_du_projet() {
+        let root = std::env::temp_dir().join(format!(
+            "typst-writer-pipeline-note-csl-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("styles")).expect("racine du projet");
+
+        std::fs::write(
+            root.join("references.bib"),
+            "@book{dupont2023,\n  title = {Un ouvrage},\n  author = {Dupont, Alice},\n  year = {2023},\n}\n",
+        )
+        .expect("bibliographie d'essai");
+        std::fs::write(
+            root.join("styles/essai.csl"),
+            r#"<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0">
+  <info><title>Essai</title><id>http://example.com/essai</id><updated>2024-01-01T00:00:00+00:00</updated></info>
+  <citation>
+    <layout>
+      <names variable="author"><name name-as-sort-order="first"/></names>
+      <text variable="title" prefix=", " font-style="italic"/>
+      <text variable="issued" prefix=", "/>
+      <group prefix=", "><text variable="locator" prefix="p. "/></group>
+    </layout>
+  </citation>
+  <bibliography><layout><text variable="title"/></layout></bibliography>
+</style>
+"#,
+        )
+        .expect("style d'essai");
+
+        let main = "#set page(margin: 2cm)\n#bibliography(\"references.bib\", style: \"styles/essai.csl\")\n";
+        let (entry, overrides) = compilation_unit(
+            &root,
+            main,
+            "Voir^[comme le dit @dupont2023[649], voyez.]\n",
+        );
+
+        let genere = overrides
+            .iter()
+            .find(|(chemin, _)| chemin.ends_with(super::GENERATED_FILE))
+            .map(|(_, contenu)| contenu.clone())
+            .expect("le chapitre généré est fourni au moteur");
+        assert!(
+            genere.contains(
+                "#cite(<dupont2023>, form: \"full\", style: \"styles/__notes-inline.csl\", supplement: [649])"
+            ),
+            "la note emploie le style dérivé et lui donne la page : {genere}"
+        );
+        assert!(
+            overrides
+                .iter()
+                .any(|(chemin, contenu)| chemin.ends_with("__notes-inline.csl")
+                    && contenu.contains("variable=\"locator\"")),
+            "le style dérivé est fourni au moteur"
+        );
+
+        let outcome = crate::typst::render::compile(&root, &entry, &overrides);
+        assert!(
+            outcome.errors.is_empty(),
+            "le document compile : {:?}",
+            outcome
+                .errors
+                .iter()
+                .map(|erreur| erreur.message.clone())
+                .collect::<Vec<_>>()
+        );
+
+        let document = outcome.document.as_deref().expect("document compilé");
+        let notes = document
+            .introspector()
+            .query(&typst::model::FootnoteElem::ELEM.select());
+        assert_eq!(notes.len(), 1, "une note, une seule");
+
+        let mut texte = String::new();
+        fn ramasser(frame: &typst::layout::Frame, out: &mut String) {
+            for (_, item) in frame.items() {
+                match item {
+                    typst::layout::FrameItem::Text(t) => out.push_str(&t.text),
+                    typst::layout::FrameItem::Group(g) => ramasser(&g.frame, out),
+                    _ => {}
+                }
+            }
+        }
+        for page in document.pages() {
+            ramasser(&page.frame, &mut texte);
+        }
+
+        assert!(
+            texte.contains("p. 649"),
+            "le localisateur porte la forme du style : {texte}"
+        );
+        assert!(
+            texte.contains("Un ouvrage"),
+            "le style dérivé n'écarte pas la notice de la bibliographie : {texte}"
+        );
+
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -3101,17 +3560,24 @@ fn cles_vivantes(
     // jamais une citation (R5).
     etiquettes.extend(etiquettes_du_texte(entry));
 
-    // Toutes les bibliographies citées, et la conventionnelle — celles de
-    // l'assemblage **et** celles que portent les chapitres inclus : une clé
-    // n'est vivante que si une bibliographie du projet la connaît, où
-    // qu'elle soit citée.
-    let mut citees = vec![crate::project::find_bibliography(root)];
+    // Toutes les bibliothèques citées, et celles que le projet porte — la
+    // locale et l'export Zotero. Un assemblage sans directive reçoit plus tard
+    // une bibliographie cachée : les clés doivent être connues **avant** la
+    // correction des citations, sinon elles sont neutralisées à tort.
+    let mut citees: Vec<Option<PathBuf>> = bibliotheques_du_projet(root)
+        .into_iter()
+        .map(|nom| Some(root.join(nom)))
+        .collect();
 
     for ligne in entry.lines() {
-        if is_bibliography_directive(ligne)
-            && let Some(chemin) = ligne.split('"').nth(1)
-        {
-            citees.push(Some(root.join(chemin)));
+        if is_bibliography_directive(ligne) {
+            // Une directive peut citer plusieurs bibliothèques — la locale
+            // et l'export Zotero. Toutes portent leurs clés : n'en lire que
+            // la première rendait les citations Zotero inconnues dès qu'un
+            // `references.bib` local existait.
+            for chemin in chemins_bibliographie(ligne) {
+                citees.push(Some(root.join(chemin)));
+            }
         }
     }
 
@@ -3146,12 +3612,13 @@ fn cles_vivantes(
 
         for ligne in contenu.lines() {
             // La directive d'un chapitre : son chemin est relatif à **sa**
-            // place, pas à celle de l'assemblage.
-            if is_bibliography_directive(ligne)
-                && let Some(chemin_bib) = ligne.split('"').nth(1)
-            {
+            // place, pas à celle de l'assemblage. Toutes ses bibliothèques
+            // comptent, comme celles de l'assemblage.
+            if is_bibliography_directive(ligne) {
                 let base = chemin.parent().unwrap_or(root);
-                citees.push(Some(base.join(chemin_bib)));
+                for chemin_bib in chemins_bibliographie(ligne) {
+                    citees.push(Some(base.join(chemin_bib)));
+                }
             }
         }
     }
@@ -3436,7 +3903,7 @@ fn un_chemin_bibliographique_mort_ne_casse_pas_les_citations() {
     );
     assert!(
         entry.contains("#show bibliography: it => none")
-            && entry.contains("#bibliography(\"references.bib\")"),
+            && entry.contains("#bibliography(\"references.bib\", style: \"chicago-notes\")"),
         "la bibliothèque vivante prend le relais : {entry}"
     );
     let outcome = crate::typst::render::compile(&root, &entry, &corrections);
@@ -3472,7 +3939,7 @@ fn une_citation_sans_directive_ni_tag_trouve_sa_bibliographie_cachee() {
 
     assert!(
         entry.contains("#show bibliography: it => none")
-            && entry.contains("#bibliography(\"references.bib\")"),
+            && entry.contains("#bibliography(\"references.bib\", style: \"chicago-notes\")"),
         "l'assemblage neuf reçoit sa bibliothèque cachée : {entry}"
     );
     let outcome = crate::typst::render::compile(&root, &entry, &corrections);
@@ -4171,6 +4638,38 @@ mod epreuves_de_renvois {
             outcome.errors.is_empty(),
             "la citation en note compile par le pipeline : {:?}",
             outcome.errors
+        );
+
+        let document = outcome.document.as_deref().expect("document compilé");
+        use typst::foundations::NativeElement;
+        use typst::introspection::Introspector;
+        let notes = document
+            .introspector()
+            .query(&typst::model::FootnoteElem::ELEM.select());
+        assert_eq!(
+            notes.len(),
+            1,
+            "la citation ne crée pas de note dans la note"
+        );
+
+        fn frame_text(frame: &typst::layout::Frame, out: &mut String) {
+            for (_, item) in frame.items() {
+                match item {
+                    typst::layout::FrameItem::Text(text) => out.push_str(&text.text),
+                    typst::layout::FrameItem::Group(group) => frame_text(&group.frame, out),
+                    _ => {}
+                }
+            }
+        }
+
+        let mut texte = String::new();
+        for page in document.pages() {
+            frame_text(&page.frame, &mut texte);
+        }
+
+        assert!(
+            texte.contains("Dupont") && texte.contains("Un Titre"),
+            "la notice est composée dans la note : {texte}"
         );
     }
 
@@ -5479,6 +5978,601 @@ dates = "354-430"
         assert!(generated.contains("Augustin d'Hippone"), "{generated}");
         assert!(generated.contains("Index des personnes"), "{generated}");
         assert!(generated.contains("354-430"), "{generated}");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Le style des normes s'applique aussi à la bibliographie **visible**
+    /// (`{{bib}}`), qui naît dans le fichier généré : sans cela, Typst
+    /// retombe sur `ieee` et les citations du corps deviennent `[1]`.
+    #[test]
+    fn la_bibliographie_visible_recoit_le_style_des_normes() {
+        let root = std::env::temp_dir().join(format!(
+            "typst-writer-pipeline-style-visible-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine");
+        std::fs::write(
+            root.join("references.bib"),
+            "@book{dupont2023,\n  title = {Un titre},\n  author = {Dupont, Alice},\n  year = {2023},\n}\n",
+        )
+        .expect("bibliographie d'essai");
+        std::fs::write(root.join("main.typ"), crate::project::MAIN_TEMPLATE).expect("main");
+
+        let mut normes = crate::mise_en_page::modele::MiseEnPage::default();
+        normes.bibliographie.style = Some("apa".to_string());
+        crate::mise_en_page::appliquer(&root, &normes, false).expect("normes");
+
+        let (entry, corrections) = compilation_unit(
+            &root,
+            crate::project::MAIN_TEMPLATE,
+            "{{bib}}\n\nVoir @dupont2023[p. 45].\n",
+        );
+        let generated = corrections
+            .iter()
+            .find(|(chemin, _)| chemin.ends_with(GENERATED_FILE))
+            .map(|(_, texte)| texte)
+            .expect("le corps généré");
+
+        assert!(
+            generated.contains("style: \"apa\""),
+            "le style des normes manque à la bibliographie visible : {generated}"
+        );
+        let _ = entry;
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Sans style choisi, la bibliographie visible adopte le style de notes du
+    /// produit : les appels deviennent des notes de bas de page, jamais des
+    /// `[1]` que personne n'a demandés.
+    #[test]
+    fn la_bibliographie_visible_sans_style_choisi_rend_des_notes() {
+        let root = std::env::temp_dir().join(format!(
+            "typst-writer-pipeline-style-defaut-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine");
+        std::fs::write(root.join("references.bib"), "@book{cle, title = {T}}\n")
+            .expect("bibliographie d'essai");
+        std::fs::write(root.join("main.typ"), crate::project::MAIN_TEMPLATE).expect("main");
+
+        let (entry, corrections) = compilation_unit(
+            &root,
+            crate::project::MAIN_TEMPLATE,
+            "{{bib}}\n\nVoir @dupont2023.\n",
+        );
+        let generated = corrections
+            .iter()
+            .find(|(chemin, _)| chemin.ends_with(GENERATED_FILE))
+            .map(|(_, texte)| texte)
+            .expect("le corps généré");
+
+        assert!(
+            generated.contains("style: \"chicago-notes\""),
+            "le style de notes par défaut manque : {generated}"
+        );
+        let _ = entry;
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Une directive du document qui impose son style fait autorité, même
+    /// quand la bibliographie visible naît dans le fichier généré.
+    #[test]
+    fn le_style_ecrit_par_le_document_prime_sur_les_normes() {
+        let root = std::env::temp_dir().join(format!(
+            "typst-writer-pipeline-style-document-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine");
+        std::fs::write(root.join("references.bib"), "@book{cle, title = {T}}\n")
+            .expect("bibliographie d'essai");
+
+        let mut normes = crate::mise_en_page::modele::MiseEnPage::default();
+        normes.bibliographie.style = Some("apa".to_string());
+        crate::mise_en_page::appliquer(&root, &normes, false).expect("normes");
+
+        let main = "#bibliography(\"references.bib\", style: \"ieee\")\n";
+        let (entry, corrections) = compilation_unit(&root, main, "{{bib}}\n\nVoir @dupont2023.\n");
+        let generated = corrections
+            .iter()
+            .find(|(chemin, _)| chemin.ends_with(GENERATED_FILE))
+            .map(|(_, texte)| texte)
+            .expect("le corps généré");
+
+        assert!(
+            generated.contains("style: \"ieee\""),
+            "le style du document ne survit pas : {generated}"
+        );
+        let _ = entry;
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Les critères de la liste entrent dans l'assemblage compilé : un projet
+    /// ancien les reçoit sans qu'on réapplique des normes.
+    #[test]
+    fn les_criteres_de_la_liste_entrent_dans_l_assemblage() {
+        let root = std::env::temp_dir().join(format!(
+            "typst-writer-pipeline-criteres-liste-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine");
+        std::fs::write(root.join("references.bib"), "@book{cle, title = {T}}\n")
+            .expect("bibliographie d'essai");
+        std::fs::write(root.join("main.typ"), crate::project::MAIN_TEMPLATE).expect("main");
+
+        let mut normes = crate::mise_en_page::modele::MiseEnPage::default();
+        normes.bibliographie.espacement_entrees = "0.45em".to_string();
+        normes.bibliographie.taille_entrees = "10pt".to_string();
+        normes.bibliographie.interligne_entrees = "0.8em".to_string();
+        normes.bibliographie.justifie_entrees = false;
+        crate::mise_en_page::appliquer(&root, &normes, false).expect("normes");
+
+        let (entry, _corrections) = compilation_unit(
+            &root,
+            crate::project::MAIN_TEMPLATE,
+            "{{bib}}\n\nVoir @cle.\n",
+        );
+
+        for regle in [
+            "#show bibliography: set block(above: 0.45em, below: 0.45em)",
+            "#show bibliography: set par(spacing: 0.45em)",
+            "#show bibliography: set text(size: 10pt)",
+            "#show bibliography: set par(leading: 0.8em)",
+            "#show bibliography: set par(justify: false)",
+        ] {
+            assert!(entry.contains(regle), "« {regle} » manque : {entry}");
+        }
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// La portée de la liste : toutes les notices du fichier, ou seulement
+    /// les œuvres citées — et la preuve par le rendu, pas par la chaîne.
+    #[test]
+    fn la_portee_de_la_liste_suit_les_normes() {
+        let composer = |toutes: bool| -> String {
+            let root = std::env::temp_dir().join(format!(
+                "typst-writer-portee-{toutes}-{}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).expect("racine");
+            std::fs::write(
+                root.join("references.bib"),
+                "@book{citee, title = {Oeuvre citée}, author = {Alpha, Anne}, year = {2001}}\n\
+                 @book{ignoree, title = {Oeuvre ignorée}, author = {Zeta, Zoé}, year = {2002}}\n",
+            )
+            .expect("bibliographie d'essai");
+            std::fs::write(root.join("main.typ"), crate::project::MAIN_TEMPLATE).expect("main");
+
+            let mut normes = crate::mise_en_page::modele::MiseEnPage::default();
+            normes.bibliographie.toutes_les_notices = toutes;
+            crate::mise_en_page::appliquer(&root, &normes, false).expect("normes");
+
+            let (entry, corrections) = compilation_unit(
+                &root,
+                crate::project::MAIN_TEMPLATE,
+                "Voir @citee.\n\n{{bib}}\n",
+            );
+
+            let genere = corrections
+                .iter()
+                .find(|(chemin, _)| chemin.ends_with(GENERATED_FILE))
+                .map(|(_, texte)| texte)
+                .expect("le corps généré");
+            if toutes {
+                assert!(
+                    genere.contains("full: true"),
+                    "la liste entière est demandée : {genere}"
+                );
+            } else {
+                assert!(
+                    !genere.contains("full:"),
+                    "seules les œuvres citées : {genere}"
+                );
+            }
+
+            let outcome = crate::typst::render::compile(&root, &entry, &corrections);
+            assert!(
+                outcome.errors.is_empty(),
+                "le document doit compiler : {:?}",
+                outcome
+                    .errors
+                    .iter()
+                    .map(|erreur| erreur.message.clone())
+                    .collect::<Vec<_>>()
+            );
+
+            let document = outcome.document.as_deref().expect("document");
+            let mut texte = String::new();
+            for page in document.pages() {
+                crate::typst::styles::extraire_texte(&page.frame, &mut texte);
+            }
+
+            let _ = std::fs::remove_dir_all(&root);
+            texte
+        };
+
+        let toutes = composer(true);
+        assert!(
+            toutes.contains("Alpha") && toutes.contains("Zeta"),
+            "toutes les notices sont imprimées : {toutes}"
+        );
+
+        let citees = composer(false);
+        assert!(
+            citees.contains("Alpha"),
+            "l'œuvre citée est imprimée : {citees}"
+        );
+        assert!(
+            !citees.contains("Zeta"),
+            "l'œuvre jamais citée ne l'est pas : {citees}"
+        );
+    }
+
+    /// Le saut de page et le titre des normes valent aussi pour la section
+    /// `{{bib}}` : sans cela, ils ne s'appliquaient qu'aux directives
+    /// restées dans `main.typ`.
+    #[test]
+    fn le_placement_de_la_bibliographie_vaut_pour_la_section_visible() {
+        let root = std::env::temp_dir().join(format!(
+            "typst-writer-pipeline-placement-visible-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine");
+        std::fs::write(root.join("references.bib"), "@book{cle, title = {T}}\n")
+            .expect("bibliographie d'essai");
+        std::fs::write(root.join("main.typ"), crate::project::MAIN_TEMPLATE).expect("main");
+
+        let mut normes = crate::mise_en_page::modele::MiseEnPage::default();
+        normes.bibliographie.saut_de_page = true;
+        normes.bibliographie.titre_un = true;
+        normes.bibliographie.titre = "Sources".to_string();
+        crate::mise_en_page::appliquer(&root, &normes, false).expect("normes");
+
+        let (_entry, corrections) = compilation_unit(
+            &root,
+            crate::project::MAIN_TEMPLATE,
+            "{{bib}}\n\nVoir @cle.\n",
+        );
+        let generated = corrections
+            .iter()
+            .find(|(chemin, _)| chemin.ends_with(GENERATED_FILE))
+            .map(|(_, texte)| texte)
+            .expect("le corps généré");
+
+        assert!(
+            generated.contains("#pagebreak()"),
+            "le saut de page manque : {generated}"
+        );
+        assert!(
+            generated.contains("= Sources"),
+            "le titre écrit par l'auteur manque : {generated}"
+        );
+        assert!(
+            generated.contains("title: none"),
+            "le titre du moteur n'est pas mis de côté : {generated}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Un titre personnalisé sans titre de niveau 1 passe par la directive :
+    /// c'est le moteur qui compose le titre, avec le mot de l'auteur.
+    #[test]
+    fn un_titre_de_bibliographie_personnalise_remplace_celui_du_moteur() {
+        let root = std::env::temp_dir().join(format!(
+            "typst-writer-pipeline-titre-personnalise-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine");
+        std::fs::write(root.join("references.bib"), "@book{cle, title = {T}}\n")
+            .expect("bibliographie d'essai");
+        std::fs::write(root.join("main.typ"), crate::project::MAIN_TEMPLATE).expect("main");
+
+        let mut normes = crate::mise_en_page::modele::MiseEnPage::default();
+        normes.bibliographie.titre = "Références".to_string();
+        crate::mise_en_page::appliquer(&root, &normes, false).expect("normes");
+
+        let (_entry, corrections) = compilation_unit(
+            &root,
+            crate::project::MAIN_TEMPLATE,
+            "{{bib}}\n\nVoir @cle.\n",
+        );
+        let generated = corrections
+            .iter()
+            .find(|(chemin, _)| chemin.ends_with(GENERATED_FILE))
+            .map(|(_, texte)| texte)
+            .expect("le corps généré");
+
+        assert!(
+            generated.contains("title: [Références]"),
+            "le titre de l'auteur n'entre pas dans la directive : {generated}"
+        );
+        assert!(
+            !generated.contains("= Références"),
+            "aucun titre de niveau 1 n'est ajouté : {generated}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Sans `{{bib}}`, la liste est cachée : ni titre ni saut de page ne
+    /// doivent s'imprimer devant elle.
+    #[test]
+    fn sans_section_visible_aucun_titre_n_est_imprime() {
+        let root = std::env::temp_dir().join(format!(
+            "typst-writer-pipeline-titre-cache-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine");
+        std::fs::write(root.join("references.bib"), "@book{cle, title = {T}}\n")
+            .expect("bibliographie d'essai");
+        std::fs::write(root.join("main.typ"), crate::project::MAIN_TEMPLATE).expect("main");
+
+        let mut normes = crate::mise_en_page::modele::MiseEnPage::default();
+        normes.bibliographie.saut_de_page = true;
+        normes.bibliographie.titre_un = true;
+        crate::mise_en_page::appliquer(&root, &normes, false).expect("normes");
+
+        let (entry, corrections, _) = compilation_unit_avec_diagnostics_explicite(
+            &root,
+            crate::project::MAIN_TEMPLATE,
+            "Voir @cle, sans section bibliographique.\n",
+        );
+        let generated = corrections
+            .iter()
+            .find(|(chemin, _)| chemin.ends_with(GENERATED_FILE))
+            .map(|(_, texte)| texte)
+            .expect("le corps généré");
+
+        assert!(
+            entry.contains("#show bibliography: it => none"),
+            "la liste doit rester cachée : {entry}"
+        );
+        assert!(
+            !entry.contains("= Bibliographie") && !generated.contains("= Bibliographie"),
+            "aucun titre ne s'imprime devant une liste cachée : {entry}\n{generated}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// La preuve par le rendu : avec `{{bib}}` et les normes par défaut, un
+    /// appel du corps devient **une note de bas de page** — la section
+    /// visible porte bien le style de notes, pas le `ieee` du moteur.
+    #[test]
+    fn un_appel_du_corps_devient_une_note_avec_la_bibliographie_visible() {
+        let (texte, notes) = composer_une_note_avec_citation(
+            None,
+            "Selon @dupont2023[p. 12], le fait est établi.\n\n{{bib}}\n",
+        );
+
+        assert_eq!(notes, 1, "l'appel du corps crée une note : {texte}");
+        assert!(
+            texte.contains("Dupont") && texte.contains("p. 12"),
+            "la note porte la forme du style et sa page : {texte}"
+        );
+    }
+
+    /// La preuve par le rendu : la note de l'auteur contient l'appel du style
+    /// — page comprise — et aucune note ne s'imbrique.
+    #[test]
+    fn une_citation_dans_une_note_est_composee_selon_le_style() {
+        let (defaut, notes_defaut) = composer_une_note_avec_citation(None, NOTE_AVEC_CITATION);
+        assert_eq!(
+            notes_defaut, 1,
+            "le style de notes ne crée pas de note dans la note : {defaut}"
+        );
+        assert!(
+            defaut.contains("Dupont") && defaut.contains(", p. 45"),
+            "la notice et la page se lisent dans la note : {defaut}"
+        );
+
+        let (auteur_date, notes_auteur_date) =
+            composer_une_note_avec_citation(Some("apa"), NOTE_AVEC_CITATION);
+        assert_eq!(
+            notes_auteur_date, 1,
+            "un style auteur-date ne crée aucune note : {auteur_date}"
+        );
+        assert!(
+            auteur_date.contains("(Dupont, 2023, p. 45)"),
+            "l'appel garde la forme du style : {auteur_date}"
+        );
+    }
+
+    /// La source d'une note qui mêle prose et citation.
+    const NOTE_AVEC_CITATION: &str =
+        "Une note^[Voir @dupont2023[p. 45].] et la suite.\n\n{{bib}}\n";
+
+    /// Une note qui n'est **que** la citation ne fabrique aucune note :
+    /// c'est la citation qui porte la note, donc le style compose sa vraie
+    /// forme de note — « Alice Dupont, … », et non la notice « Dupont, Alice. ».
+    #[test]
+    fn une_note_qui_n_est_que_la_citation_suit_la_forme_de_note_du_style() {
+        let (texte, notes) = composer_une_note_avec_citation(
+            None,
+            "Un fait^[@dupont2023[p. 45]] notoire.\n\n{{bib}}\n",
+        );
+
+        assert_eq!(notes, 1, "une seule note, celle de la citation : {texte}");
+        assert!(
+            texte.contains("Alice Dupont"),
+            "la forme de note du style, pas la notice : {texte}"
+        );
+        assert!(
+            texte.contains("p. 45"),
+            "la page est composée par le style : {texte}"
+        );
+    }
+
+    /// Compose un vrai document dont une note porte une citation, et rend le
+    /// texte des pages avec le nombre de notes de bas de page.
+    fn composer_une_note_avec_citation(style: Option<&str>, source: &str) -> (String, usize) {
+        use typst::foundations::NativeElement;
+        use typst::introspection::Introspector;
+
+        // Les épreuves tournent en parallèle : chaque composition a sa racine,
+        // sinon la première efface les fichiers de la seconde.
+        static RANG: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let rang = RANG.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "typst-writer-note-citation-{}-{}-{rang}",
+            style.unwrap_or("defaut"),
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine");
+        std::fs::write(
+            root.join("references.bib"),
+            "@book{dupont2023,\n  title = {Un ouvrage de référence},\n  author = {Dupont, Alice},\n  year = {2023},\n  publisher = {Éditions du Seuil},\n}\n",
+        )
+        .expect("bibliographie d'essai");
+        std::fs::write(root.join("main.typ"), crate::project::MAIN_TEMPLATE).expect("main");
+
+        let mut normes = crate::mise_en_page::modele::MiseEnPage::default();
+        normes.bibliographie.style = style.map(str::to_string);
+        crate::mise_en_page::appliquer(&root, &normes, false).expect("normes");
+
+        let (entry, corrections) = compilation_unit(&root, crate::project::MAIN_TEMPLATE, source);
+        let outcome = crate::typst::render::compile(&root, &entry, &corrections);
+        assert!(
+            outcome.errors.is_empty(),
+            "le document doit compiler : {:?}",
+            outcome
+                .errors
+                .iter()
+                .map(|erreur| erreur.message.clone())
+                .collect::<Vec<_>>()
+        );
+
+        let document = outcome.document.as_deref().expect("document compilé");
+        let notes = document
+            .introspector()
+            .query(&typst::model::FootnoteElem::ELEM.select())
+            .len();
+        let mut texte = String::new();
+        for page in document.pages() {
+            crate::typst::styles::extraire_texte(&page.frame, &mut texte);
+            texte.push('\n');
+        }
+
+        let _ = std::fs::remove_dir_all(&root);
+        (texte, notes)
+    }
+}
+
+#[cfg(test)]
+mod tests_titre_biblio {
+    use super::*;
+
+    /// L'option « titre de niveau 1 » donne exactement ce qu'un chapitre écrit
+    /// par l'auteur reçoit : même niveau au sommaire, même style, et la même
+    /// numérotation du document. Une forme construite avec `numbering: none`
+    /// resterait de niveau 1 pour le style, mais échapperait au numéro — et ne
+    /// se lirait pas comme un titre.
+    #[test]
+    fn le_titre_de_la_bibliographie_est_un_titre_de_niveau_un() {
+        let root =
+            std::env::temp_dir().join(format!("typst-writer-titre-niveau-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine");
+        std::fs::write(root.join("references.bib"), "@book{cle, title = {T}}\n").expect("bib");
+
+        let mut normes = crate::mise_en_page::modele::MiseEnPage::default();
+        normes.bibliographie.titre_un = true;
+        normes.bibliographie.titre = "Sources".to_string();
+        normes.titres.numerotation = "1.".to_string();
+        crate::mise_en_page::appliquer(&root, &normes, false).expect("normes");
+
+        let main = crate::mise_en_page::gabarit::accroche();
+        std::fs::write(root.join("main.typ"), &main).expect("main");
+
+        let (entry, corrections, _) = compilation_unit_avec_diagnostics_explicite(
+            &root,
+            &main,
+            "# Chapitre\n\nTexte.\n\n{{bib}}\n\nVoir @cle.\n",
+        );
+        let outcome = crate::typst::render::compile(&root, &entry, &corrections);
+
+        assert!(
+            outcome.errors.is_empty(),
+            "le document doit compiler : {:?}",
+            outcome
+                .errors
+                .iter()
+                .map(|erreur| erreur.message.clone())
+                .collect::<Vec<_>>()
+        );
+
+        let chapitre = outcome
+            .outline
+            .iter()
+            .find(|entree| entree.text == "Chapitre")
+            .expect("le chapitre est au sommaire");
+        let sources = outcome
+            .outline
+            .iter()
+            .find(|entree| entree.text == "Sources")
+            .expect("la bibliographie est au sommaire");
+
+        assert_eq!(sources.level, 1, "la bibliographie est de niveau 1");
+        assert_eq!(
+            sources.level, chapitre.level,
+            "le même niveau que le chapitre écrit par l'auteur"
+        );
+
+        // Le style composé : la même taille que le titre de niveau 1.
+        let document = outcome.document.as_deref().expect("document");
+        fn tailles(frame: &typst::layout::Frame, out: &mut Vec<(String, f32)>) {
+            for (_, item) in frame.items() {
+                match item {
+                    typst::layout::FrameItem::Text(texte) => {
+                        out.push((texte.text.to_string(), texte.size.to_pt() as f32))
+                    }
+                    typst::layout::FrameItem::Group(groupe) => tailles(&groupe.frame, out),
+                    _ => {}
+                }
+            }
+        }
+        let mut vues = Vec::new();
+        for page in document.pages() {
+            tailles(&page.frame, &mut vues);
+        }
+        let taille = |mot: &str| {
+            vues.iter()
+                .find(|(texte, _)| texte == mot)
+                .map(|(_, taille)| *taille)
+                .unwrap_or_else(|| panic!("« {mot} » n'est pas composé : {vues:?}"))
+        };
+        assert_eq!(
+            taille("Sources"),
+            taille("Chapitre"),
+            "la bibliographie porte le style du niveau 1"
+        );
+
+        // Et la numérotation du document : le chapitre est 1, la bibliographie 2.
+        let mut compose = String::new();
+        for page in document.pages() {
+            fn texte(frame: &typst::layout::Frame, out: &mut String) {
+                for (_, item) in frame.items() {
+                    match item {
+                        typst::layout::FrameItem::Text(texte) => out.push_str(&texte.text),
+                        typst::layout::FrameItem::Group(groupe) => texte(&groupe.frame, out),
+                        _ => {}
+                    }
+                }
+            }
+            texte(&page.frame, &mut compose);
+        }
+        assert!(
+            compose.contains("2.Sources") || compose.contains("2. Sources"),
+            "la bibliographie prend son numéro comme un titre : {compose:?}"
+        );
 
         let _ = std::fs::remove_dir_all(&root);
     }

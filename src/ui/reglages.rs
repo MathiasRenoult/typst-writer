@@ -92,7 +92,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
             .on_press(Message::MiseEnPageExporter)
             .padding([5, 12]),
         button(palette.label("Fichiers…").size(theme::jetons::DETAIL))
-            .on_press(Message::MiseEnPagePanneau(10))
+            .on_press(Message::MiseEnPagePanneau(11))
             .padding([5, 12]),
     ]
     .spacing(8)
@@ -173,6 +173,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
         (picto!(icon_file).into(), "Page"),
         (picto!(icon_type).into(), "Texte"),
         (picto!(icon_text_quote).into(), "Citations"),
+        (picto!(icon_notebook_text).into(), "Notes"),
         (picto!(icon_heading).into(), "Titres"),
         (picto!(icon_calendar).into(), "Figures et dates"),
         (picto!(icon_layout).into(), "En-tête et pied"),
@@ -189,17 +190,18 @@ pub fn view(state: &State) -> Element<'_, Message> {
         1 => corps_page(palette, reglages),
         2 => corps_texte(palette, reglages, &state.police_combo),
         3 => corps_citations(palette, reglages, &state.police_combo),
-        4 => corps_titres(palette, reglages),
-        5 => corps_figures_dates(palette, reglages),
-        6 => corps_entete_pied(palette, reglages, &dialogue.metadonnees),
-        7 => corps_typographie(palette, reglages),
-        8 => column![
+        4 => corps_notes(palette, reglages),
+        5 => corps_titres(palette, reglages),
+        6 => corps_figures_dates(palette, reglages),
+        7 => corps_entete_pied(palette, reglages, &dialogue.metadonnees),
+        8 => corps_typographie(palette, reglages),
+        9 => column![
             corps_couleurs(palette, reglages),
             corps_decor(palette, reglages)
         ]
         .spacing(20),
-        9 => corps_addons(palette, dialogue),
-        10 => crate::ui::normes_fichiers::corps(palette, dialogue),
+        10 => corps_addons(palette, dialogue),
+        11 => crate::ui::normes_fichiers::corps(palette, dialogue),
         _ => column![corps_metadonnees(palette, dialogue)].spacing(20),
     };
     // ---- Le pied : ce qui ne va pas, et les gestes ----
@@ -928,6 +930,89 @@ fn corps_citations<'a>(
         ]
         .spacing(10),
     )]
+    .spacing(20)
+}
+
+/// L'onglet Notes : le repère, le texte et le filet des notes de bas de page.
+fn corps_notes<'a>(
+    palette: Palette,
+    reglages: &crate::mise_en_page::modele::MiseEnPage,
+) -> iced::widget::Column<'a, Message> {
+    let notes = &reglages.notes;
+
+    column![
+        section(
+            palette,
+            "Le repère",
+            column![
+                ligne(
+                    palette,
+                    "Numérotation",
+                    "Un motif Typst — 1, a, i, A, * ; vide : 1.",
+                    saisie(
+                        palette,
+                        &notes.numerotation,
+                        Champ::NotesNumerotation,
+                        "1"
+                    )
+                ),
+                row![case(
+                    "Repartir à un sur chaque page",
+                    notes.relance_par_page,
+                    Champ::NotesRelanceParPage
+                )],
+            ]
+            .spacing(10),
+        ),
+        section(
+            palette,
+            "Le texte et le filet",
+            column![
+                ligne(
+                    palette,
+                    "Taille, interligne",
+                    "Vide : la taille et l'interligne du texte courant.",
+                    row![
+                        saisie_numerique(palette, &notes.taille, Champ::NotesTaille, "9pt"),
+                        saisie_numerique(
+                            palette,
+                            &notes.interligne,
+                            Champ::NotesInterligne,
+                            "0.65em"
+                        ),
+                    ]
+                    .spacing(8)
+                ),
+                ligne(
+                    palette,
+                    "Filet",
+                    "Sa longueur — 30%, 5cm — ou « aucun » pour le retirer ; vide : le défaut.",
+                    saisie(
+                        palette,
+                        &notes.separateur,
+                        Champ::NotesSeparateur,
+                        "30%"
+                    )
+                ),
+                ligne(
+                    palette,
+                    "Espace avant, retrait",
+                    "L'espace au-dessus de la première note, et le retrait de son texte ; vide : les défauts.",
+                    row![
+                        saisie_numerique(
+                            palette,
+                            &notes.espace_avant,
+                            Champ::NotesEspaceAvant,
+                            "1em"
+                        ),
+                        saisie_numerique(palette, &notes.retrait, Champ::NotesRetrait, "1em"),
+                    ]
+                    .spacing(8)
+                ),
+            ]
+            .spacing(10),
+        ),
+    ]
     .spacing(20)
 }
 
@@ -1984,6 +2069,67 @@ pub(crate) fn corps_bibliographie(
 
     // ---- Zotero : ses styles installés, choisis et copiés dans le
     // projet — Zotero n'est jamais modifié. Absents, ils le disent ----
+    // (La liste, elle, vient avant : c'est elle qu'on règle.)
+    corps = corps.push(section(
+        palette,
+        "La liste",
+        column![
+            ligne(
+                palette,
+                "Titre",
+                "Le titre imprimé — vide : « Bibliographie ».",
+                saisie(
+                    palette,
+                    &reglages.bibliographie.titre,
+                    Champ::BiblioTitre,
+                    "Bibliographie"
+                )
+            ),
+            ligne(
+                palette,
+                "Écart entre les notices",
+                "L'espace vertical entre deux notices ; 0.6em sépare sans disperser.",
+                saisie_numerique(
+                    palette,
+                    &reglages.bibliographie.espacement_entrees,
+                    Champ::BiblioEspacementEntrees,
+                    "0.6em"
+                )
+            ),
+            ligne(
+                palette,
+                "Interligne, taille",
+                "L'interligne et la taille des notices ; vide : ceux du texte courant.",
+                row![
+                    saisie_numerique(
+                        palette,
+                        &reglages.bibliographie.interligne_entrees,
+                        Champ::BiblioInterligneEntrees,
+                        "0.65em"
+                    ),
+                    saisie_numerique(
+                        palette,
+                        &reglages.bibliographie.taille_entrees,
+                        Champ::BiblioTailleEntrees,
+                        "10pt"
+                    ),
+                ]
+                .spacing(8)
+            ),
+            row![case(
+                "Notices justifiées",
+                reglages.bibliographie.justifie_entrees,
+                Champ::BiblioJustifieEntrees
+            )],
+            row![case(
+                "Toutes les notices, même non citées",
+                reglages.bibliographie.toutes_les_notices,
+                Champ::BiblioToutesLesNotices
+            )],
+        ]
+        .spacing(10),
+    ));
+
     if dialogue.styles_zotero.is_empty() {
         corps = corps.push(section(
             palette,

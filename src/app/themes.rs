@@ -22,6 +22,38 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
 
+        Message::ThemesLivresRestaurer => {
+            // Un geste nommé, une question posée : les fichiers livrés
+            // peuvent avoir été retouchés, et les écraser sans le dire
+            // effacerait un travail.
+            state.confirmation = Some(crate::app::state::Confirmation {
+                question: "Réinstaller les thèmes livrés ? Vos modifications sur ces fichiers \
+                           seront perdues."
+                    .to_string(),
+                action: Message::ThemesLivresEcrire,
+            });
+
+            Task::none()
+        }
+
+        Message::ThemesLivresEcrire => {
+            state.confirmation = None;
+
+            match crate::theming::restaurer_les_livres() {
+                Ok(nombre) => {
+                    refresh_themes(state);
+                    state.note = Some(crate::app::state::Note::info(format!(
+                        "Les {nombre} thèmes livrés sont réinstallés."
+                    )));
+                }
+                Err(erreur) => {
+                    state.note = Some(crate::app::state::Note::erreur(erreur));
+                }
+            }
+
+            Task::none()
+        }
+
         Message::RefreshThemes => {
             refresh_themes(state);
 
@@ -176,6 +208,22 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
 /// à chaque rendu — en l'occurrence l'éditeur, dont les couleurs sont une
 /// copie prise au moment du réglage.
 pub(super) fn retheme(state: &mut State) {
+    // Pendant l'édition d'un thème, l'aperçu suit la **copie de travail** :
+    // c'est le sens d'un éditeur de thème, et la raison pour laquelle chaque
+    // champ le rappelle. Le fichier, lui, n'est écrit qu'à l'enregistrement.
+    if let Some(fichier) = state.editeur_theme.clone() {
+        let theme = crate::theming::Theme {
+            name: fichier.meta.name.clone(),
+            appearance: fichier.meta.appearance,
+            file: Some(fichier),
+        };
+
+        state.resolved = crate::design::theme::Resolved::of(&theme);
+        state.editor.retheme(&state.resolved);
+
+        return;
+    }
+
     let appearance = state.theme.appearance(state.system_theme);
 
     let index = crate::theming::select(&state.themes, appearance, &state.chosen);

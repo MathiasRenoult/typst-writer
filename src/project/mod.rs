@@ -702,11 +702,26 @@ pub fn sauvegarder_version(
     )
 }
 
+/// Les copies les plus récentes qu'un document garde toujours.
+const COPIES_RECENTES: usize = 20;
+
+/// Au-delà des copies récentes, une par heure est gardée sur cette fenêtre —
+/// de quoi revenir à un moment précis d'une séance de travail.
+const HEURES_GARDEES: u64 = 24;
+
+/// Et une par jour sur celle-ci — de quoi revenir à une version d'il y a un
+/// mois, quand une suppression ne s'est pas vue tout de suite.
+const JOURS_GARDES: u64 = 30;
+
 /// Conserve une version d'un document dans `sauvegardes/`, sans jamais
 /// écraser une copie déjà là : les copies d'une même seconde se suivent.
 ///
 /// La rétention s'applique à toutes les copies du document, quelles qu'en
-/// soient l'origine et la forme du nom : les vingt dernières sont gardées.
+/// soient l'origine et la forme du nom. Vingt minutes d'historique ne
+/// suffisaient pas à un travail de thèse : au-delà des vingt copies
+/// récentes, une version est gardée par heure sur vingt-quatre heures et par
+/// jour sur trente jours. Les copies plus anciennes sont retirées — la place
+/// reste bornée, l'histoire reste longue.
 pub fn conserver_une_version(
     projet: &std::path::Path,
     nom: &str,
@@ -725,22 +740,61 @@ pub fn conserver_une_version(
     ecrire_atomique_octets(&copie, octets)?;
 
     let prefixe = format!("{nom}.");
-    let mut copies: Vec<std::path::PathBuf> = std::fs::read_dir(&dossier)?
+    let mut copies: Vec<(u64, std::path::PathBuf)> = std::fs::read_dir(&dossier)?
         .filter_map(Result::ok)
         .map(|entree| entree.path())
-        .filter(|copie| {
-            copie
-                .file_name()
-                .and_then(|nom_copie| nom_copie.to_str())
-                .is_some_and(|nom_copie| nom_copie.starts_with(&prefixe))
+        .filter_map(|copie| {
+            let nom_copie = copie.file_name()?.to_str()?;
+            let reste = nom_copie.strip_prefix(&prefixe)?;
+            let heure = reste.split('-').next()?.parse::<u64>().ok()?;
+            Some((heure, copie))
         })
         .collect();
-    copies.sort();
-    copies.reverse();
-    for vieille in copies.into_iter().skip(20) {
+    // De la plus récente à la plus ancienne : le premier de chaque heure ou
+    // de chaque jour est celui qu'on garde.
+    copies.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+
+    for vieille in a_supprimer(&copies, heure) {
         let _ = std::fs::remove_file(vieille);
     }
     Ok(())
+}
+
+/// Les copies à retirer, selon la rétention des sauvegardes.
+///
+/// `copies` est triée de la plus récente à la plus ancienne. Les vingt
+/// premières sont gardées ; ensuite, la première copie de chaque heure sur
+/// vingt-quatre heures, puis la première de chaque jour sur trente jours.
+/// Une horloge qui recule ne fait jamais disparaître une copie récente : une
+/// heure dans le futur retombe dans la fenêtre des heures.
+fn a_supprimer(copies: &[(u64, std::path::PathBuf)], maintenant: u64) -> Vec<std::path::PathBuf> {
+    let mut gardees = vec![false; copies.len()];
+
+    for garde in gardees.iter_mut().take(COPIES_RECENTES) {
+        *garde = true;
+    }
+
+    let mut heures = std::collections::HashSet::new();
+    let mut jours = std::collections::HashSet::new();
+
+    for (rang, (heure, _)) in copies.iter().enumerate().skip(COPIES_RECENTES) {
+        let age = maintenant.saturating_sub(*heure);
+
+        if age < HEURES_GARDEES * 3600 {
+            if heures.insert(*heure / 3600) {
+                gardees[rang] = true;
+            }
+        } else if age < JOURS_GARDES * 86_400 && jours.insert(*heure / 86_400) {
+            gardees[rang] = true;
+        }
+    }
+
+    copies
+        .iter()
+        .zip(gardees)
+        .filter(|(_, garde)| !garde)
+        .map(|((_, chemin), _)| chemin.clone())
+        .collect()
 }
 
 /// Récupère les temporaires qu'une interruption a laissés auprès d'un document.
@@ -835,6 +889,13 @@ pub struct Session {
     #[serde(default)]
     pub themes: crate::theming::Chosen,
 
+    /// L'ordre des modules du panneau de gauche.
+    ///
+    /// Des identifiants, jamais des positions : un module ajouté plus tard
+    /// prend sa place sans déplacer les choix déjà faits.
+    #[serde(default)]
+    pub panneau_ordre: Vec<String>,
+
     /// Les numéros de ligne de l'éditeur.
     ///
     /// Une préférence d'application, sans rapport avec la mise en page du
@@ -856,6 +917,14 @@ pub struct Session {
     /// retirer un geste existant.
     #[serde(default = "actifs_par_defaut")]
     pub outils_insertion: bool,
+
+    /// L'accueil de première ouverture a-t-il été vu ?
+    ///
+    /// Absent d'une session antérieure : vrai, pour ne pas imposer l'accueil
+    /// aux utilisateurs qui ont déjà leurs projets. Une session neuve le met
+    /// faux ; c'est ce qui distingue le premier démarrage.
+    #[serde(default = "accueil_vu_par_defaut")]
+    pub accueil_vu: bool,
 }
 
 /// Le défaut des préférences de barre : présentes.
@@ -863,9 +932,16 @@ fn actifs_par_defaut() -> bool {
     true
 }
 
+/// Une ancienne session n'a pas vu l'accueil de cette version : elle ne doit
+/// pas le voir s'ouvrir au milieu de son travail.
+fn accueil_vu_par_defaut() -> bool {
+    true
+}
+
 impl Default for Session {
     fn default() -> Self {
         Self {
+            panneau_ordre: Vec::new(),
             espace: None,
             project: None,
             last_document: None,
@@ -874,6 +950,7 @@ impl Default for Session {
             line_numbers: false,
             outils_mise_en_page: true,
             outils_insertion: true,
+            accueil_vu: false,
         }
     }
 }
@@ -2340,6 +2417,95 @@ mod tests {
         std::fs::remove_dir_all(&dossier).expect("nettoyage");
     }
 
+    /// La rétention des sauvegardes : vingt copies récentes, une par heure
+    /// sur vingt-quatre heures, une par jour sur trente jours.
+    #[test]
+    fn la_retention_des_sauvegardes_garde_les_recentes_puis_les_reperes() {
+        // Un « maintenant » aligné sur un minuit, pour que les jours soient
+        // des seaux nets.
+        let maintenant: u64 = 20_833 * 86_400;
+        let copie = |heure: u64| {
+            (
+                heure,
+                std::path::PathBuf::from(format!("document.tw.{heure}")),
+            )
+        };
+
+        // Une copie par heure sur trente heures : les vingt récentes, une
+        // par heure sur les quatre heures restantes de la fenêtre, puis la
+        // première de chaque jour calendaire au-delà — l'heure 24 ouvre un
+        // jour, les heures 25 à 29 tombent dans le précédent.
+        let horaires: Vec<_> = (0..30)
+            .map(|rang| copie(maintenant - rang * 3600))
+            .collect();
+        let supprimees = a_supprimer(&horaires, maintenant);
+
+        for recente in &horaires[..20] {
+            assert!(
+                !supprimees.contains(&recente.1),
+                "les vingt copies récentes ne sont jamais retirées"
+            );
+        }
+        assert_eq!(
+            supprimees.len(),
+            4,
+            "seules les heures 26 à 29 tombent dans un jour déjà représenté : {supprimees:?}"
+        );
+
+        // Une copie par jour sur soixante jours : vingt récentes, dix jours
+        // de la fenêtre des trente jours, le reste retiré.
+        let quotidiens: Vec<_> = (0..60)
+            .map(|rang| copie(maintenant - rang * 86_400))
+            .collect();
+        assert_eq!(
+            a_supprimer(&quotidiens, maintenant).len(),
+            30,
+            "trente jours d'historique, pas un de plus"
+        );
+    }
+
+    /// La rétention s'applique au dossier : les fichiers retirés le sont
+    /// vraiment, et le plus récent — celui qu'on vient d'écrire — reste.
+    #[test]
+    fn la_retention_s_applique_au_dossier() {
+        let projet = std::env::temp_dir().join(format!("tw-retention-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&projet);
+        std::fs::create_dir_all(&projet).expect("projet");
+
+        let maintenant: u64 = 20_833 * 86_400;
+        for rang in 1..40 {
+            conserver_une_version(
+                &projet,
+                "document.tw",
+                format!("version {rang}").as_bytes(),
+                maintenant - rang * 3600,
+            )
+            .expect("copie");
+        }
+        conserver_une_version(&projet, "document.tw", b"la plus recente", maintenant)
+            .expect("copie");
+
+        let restantes: Vec<String> = std::fs::read_dir(sauvegardes_dir(&projet))
+            .expect("dossier")
+            .filter_map(Result::ok)
+            .map(|entree| entree.file_name().to_string_lossy().into_owned())
+            .collect();
+
+        assert!(
+            restantes
+                .iter()
+                .any(|nom| nom == &format!("document.tw.{maintenant}")),
+            "la copie la plus récente reste : {restantes:?}"
+        );
+        assert_eq!(
+            restantes.len(),
+            26,
+            "vingt récentes, quatre repères horaires, deux jours calendaires : {restantes:?}"
+        );
+
+        let _ = std::fs::remove_dir_all(&projet);
+    }
+
     #[test]
     fn les_sauvegardes_concurrentes_ne_se_partagent_pas_de_temporaire() {
         let dossier =
@@ -3043,6 +3209,10 @@ mod tests {
             session.outils_mise_en_page && session.outils_insertion,
             "une session ancienne garde les outils de la barre"
         );
+        assert!(
+            session.accueil_vu,
+            "une session ancienne ne doit pas voir l'accueil de première ouverture"
+        );
     }
 
     /// Les deux réglages de la barre survivent au redémarrage — et une
@@ -3077,6 +3247,7 @@ mod tests {
     #[test]
     fn a_session_keeps_the_chosen_theme() {
         let session = Session {
+            panneau_ordre: Vec::new(),
             espace: None,
             project: Some(PathBuf::from("/tmp/projet")),
             last_document: None,
@@ -3088,6 +3259,7 @@ mod tests {
             line_numbers: true,
             outils_mise_en_page: true,
             outils_insertion: true,
+            accueil_vu: true,
         };
 
         let text = serde_json::to_string_pretty(&session).unwrap();
@@ -3121,6 +3293,7 @@ mod tests {
         save_session_to(
             &path,
             &Session {
+                panneau_ordre: Vec::new(),
                 espace: None,
                 project: None,
                 last_document: None,
@@ -3132,6 +3305,7 @@ mod tests {
                 line_numbers: true,
                 outils_mise_en_page: true,
                 outils_insertion: true,
+                accueil_vu: true,
             },
         );
 
@@ -3167,6 +3341,10 @@ mod tests {
 
         assert_eq!(missing.theme_mode, crate::base::theme::ThemeMode::System);
         assert_eq!(missing.themes, crate::theming::Chosen::default());
+        assert!(
+            !missing.accueil_vu,
+            "une session absente demande l'accueil de première ouverture"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -3266,10 +3444,87 @@ pub fn norme(nom: &str) -> Option<MiseEnPage> {
         .map(|(_, mise)| mise)
 }
 
+/// Le nom du fichier qui retient la norme de la bibliothèque **associée au
+/// document**.
+///
+/// Une norme n'est pas seulement une égalité de réglages : un document peut
+/// la retoucher et rester le document de cette norme. Le nom est donc écrit
+/// à côté du document, et non déduit à chaque ouverture d'une comparaison
+/// exacte qui échouerait dès le premier réglage modifié.
+pub const NORME_DOCUMENT: &str = "norme.txt";
+
+/// La première ligne du fichier d'association : elle distingue notre fichier
+/// d'un `norme.txt` que l'auteur aurait écrit lui-même. Un fichier inconnu
+/// n'est jamais écrasé ni supprimé.
+const NORME_DOCUMENT_ENTETE: &str = "# Typst Writer — norme associée au document";
+
+/// Le nom de la norme associée au document, s'il existe encore.
+pub fn norme_du_document(dir: &Path) -> Option<String> {
+    let texte = std::fs::read_to_string(dir.join(NORME_DOCUMENT)).ok()?;
+    let mut lignes = texte.lines();
+    if lignes.next()?.trim() != NORME_DOCUMENT_ENTETE {
+        return None;
+    }
+
+    let nom = lignes.next()?.trim();
+    (!nom.is_empty()).then(|| nom.to_string())
+}
+
+/// Associe une norme au document — ou efface l'association pour un nom vide.
+///
+/// Le fichier est petit et remplacé atomiquement : une écriture interrompue
+/// ne laisse jamais un nom tronqué à côté du document. Si un `norme.txt`
+/// étranger existe déjà, il est refusé plutôt qu'écrasé.
+pub fn associer_norme_au_document(dir: &Path, nom: &str) -> Result<(), String> {
+    let nom = nom.trim();
+
+    if nom.is_empty() {
+        return dissocier_norme_du_document(dir);
+    }
+
+    let chemin = dir.join(NORME_DOCUMENT);
+    if chemin.exists() && norme_du_document(dir).is_none() {
+        return Err(format!(
+            "« {} » existe déjà et n'appartient pas à Typst Writer : il n'est pas remplacé.",
+            chemin.display()
+        ));
+    }
+
+    ecrire_atomique(&chemin, &format!("{NORME_DOCUMENT_ENTETE}\n{nom}\n"))
+        .map_err(|erreur| format!("Associer la norme « {nom} » au document : {erreur}"))
+}
+
+/// Oublie la norme associée au document.
+pub fn dissocier_norme_du_document(dir: &Path) -> Result<(), String> {
+    if norme_du_document(dir).is_none() {
+        return Ok(());
+    }
+
+    match std::fs::remove_file(dir.join(NORME_DOCUMENT)) {
+        Ok(()) => Ok(()),
+        Err(erreur) if erreur.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(erreur) => Err(format!(
+            "Retirer l'association de norme du document : {erreur}"
+        )),
+    }
+}
+
+/// La norme à présenter pour un document : l'association explicite d'abord,
+/// puis l'égalité exacte avec la bibliothèque pour les documents antérieurs
+/// à ce fichier.
+pub fn norme_du_document_ou_correspondante(dir: &Path, reglages: &MiseEnPage) -> String {
+    norme_du_document(dir)
+        .filter(|nom| norme(nom).is_some())
+        .or_else(|| norme_qui_correspond(reglages))
+        .unwrap_or_default()
+}
+
 /// La norme de la bibliothèque qui est **exactement** ces réglages.
 ///
 /// C'est ce qui fait d'un document un porteur de normes connues — ou un
-/// porteur de « Normes personnalisées » (bug-report-9).
+/// porteur de « Normes personnalisées » (bug-report-9). Un document déjà
+/// associé est reconnu par [`norme_du_document`], même si ses réglages ont
+/// été retouchés.
 pub fn norme_qui_correspond(reglages: &MiseEnPage) -> Option<String> {
     correspondance(&normes_sans_connexion().ok()?, reglages)
 }
@@ -3280,6 +3535,50 @@ fn correspondance(normes: &[(String, MiseEnPage)], reglages: &MiseEnPage) -> Opt
         .iter()
         .find(|(_, mise)| mise == reglages)
         .map(|(nom, _)| nom.clone())
+}
+
+/// L'association de norme vit à côté du document : elle se relit, se remplace
+/// et s'efface sans jamais toucher au fichier `mise-en-page.toml`.
+#[cfg(test)]
+mod tests_de_l_association_de_norme {
+    use super::*;
+
+    fn dossier(nom: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("tw-norme-document-{nom}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dossier de test");
+        dir
+    }
+
+    #[test]
+    fn une_norme_associee_se_relit_et_s_efface() {
+        let dir = dossier("aller-retour");
+
+        assert_eq!(norme_du_document(&dir), None);
+        associer_norme_au_document(&dir, "  Thèse  ").expect("association");
+        assert_eq!(norme_du_document(&dir), Some("Thèse".to_string()));
+        assert_eq!(
+            std::fs::read_to_string(dir.join(NORME_DOCUMENT)).unwrap(),
+            "# Typst Writer — norme associée au document\nThèse\n",
+            "le nom est écrit proprement, avec la marque de l'application"
+        );
+
+        dissocier_norme_du_document(&dir).expect("dissociation");
+        assert_eq!(norme_du_document(&dir), None);
+        dissocier_norme_du_document(&dir).expect("une absence n'est pas une erreur");
+
+        // Un fichier homonyme écrit par l'auteur n'est ni avalé ni supprimé.
+        std::fs::write(dir.join(NORME_DOCUMENT), "Mes notes\n").expect("fichier étranger");
+        assert!(associer_norme_au_document(&dir, "Thèse").is_err());
+        dissocier_norme_du_document(&dir).expect("étranger préservé");
+        assert_eq!(
+            std::fs::read_to_string(dir.join(NORME_DOCUMENT)).unwrap(),
+            "Mes notes\n"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(test)]

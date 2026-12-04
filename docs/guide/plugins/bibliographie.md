@@ -36,6 +36,10 @@ parseur bibliographique avant d'être acceptée.
 | Bibliothèque locale `references.bib` | la fiche réécrit les champs de son entrée, et rien d'autre | oui |
 | Collection Zotero liée | Zotero maîtrise la collection ; la synchronisation reprend ses valeurs | lecture seule |
 
+Quand les deux fichiers existent, le document lit **les deux** : une
+bibliothèque locale encore vide ne masque donc jamais les notices de l'export
+Zotero. Les clés communes restent signalées comme ambiguës.
+
 ## Lier un projet à Zotero
 
 Le bouton **Lier une collection Zotero…** liste les collections de la
@@ -66,7 +70,11 @@ famille@grudem[p. 981]
 ```
 
 Un appel groupé produit une seule note de bas de page. Une adresse
-électronique (`user@example.com`) reste du texte. Voir
+électronique (`user@example.com`) reste du texte. Dans une note de bas de
+page, l'appel ne crée jamais une note dans la note : sous un style de notes,
+la notice est composée à sa place, la page après une virgule, telle qu'écrite ;
+sous un style
+auteur-date ou numérique, l'appel garde la forme du style. Voir
 [Citations et références](../ecrire/citations.md).
 
 ## La bibliographie imprimée
@@ -85,14 +93,45 @@ style importé est copié dans `styles/` sans écraser l'original.
 
 Le choix **Le document décide (sa directive)** laisse le style fixé par
 `main.typ` faire autorité. L'aperçu sous le choix est rendu par le moteur du
-projet ; un style invalide est refusé et rien n'est prévisualisé.
+projet ; un style invalide est refusé et rien n'est prévisualisé. Le style des
+normes s'applique à **toutes** les bibliographies : celle de `main.typ`, la
+section visible née de `{{bib}}` et la bibliographie cachée qui résout les
+appels `@clé` quand aucune section n'est demandée. Sans style choisi, c'est
+`chicago-notes` : les appels deviennent des notes de bas de page, jamais des
+`[1]`.
 
 L'onglet règle aussi :
 
 - **Un saut de page avant la bibliographie** ;
-- **La bibliographie en titre de niveau 1** ;
+- **La bibliographie en titre de niveau 1** — un vrai titre : même style,
+  même place au sommaire et la même numérotation que les autres titres de
+  niveau 1 ;
 - l'aperçu du rendu par le moteur ;
 - l'import d'un `.csl` et les styles Zotero.
+
+## La liste imprimée
+
+La liste a ses propres critères, sous **Plugins → Bibliographie → La liste** :
+
+| Champ | Ce qu'il fait |
+| --- | --- |
+| **Titre** | le mot imprimé ; vide : « Bibliographie » |
+| **Écart entre les notices** | l'espace vertical entre deux entrées ; `0.6em` par défaut, là où le moteur laissait un trou d'un bloc entier |
+| **Interligne, taille** | l'interligne et la taille des notices ; vide : ceux du texte courant |
+| **Notices justifiées** | justifiées comme le texte (défaut), ou laissées à gauche |
+| **Toutes les notices, même non citées** | coché (défaut) : toute la bibliothèque est imprimée ; décoché : seules les œuvres citées |
+
+Les valeurs s'écrivent comme des longueurs Typst : `0.6em`, `8pt`, `3mm`.
+Les critères de la liste s'appliquent à chaque rendu, y compris dans un projet
+ancien : ils n'attendent pas qu'on réapplique des normes. Un champ vide
+n'émet aucune règle et laisse le défaut du moteur.
+
+Par défaut, la liste imprime **toutes** les notices du fichier — c'est ce que
+l'application faisait avant que le choix existe, et une liste ne se rétrécit
+pas dans le dos de l'auteur. Décochez la case pour ne garder que les œuvres
+citées : sur un export Zotero de plusieurs centaines de notices, le PDF cesse
+d'imprimer ce que le texte n'appelle jamais. Un `full:` écrit dans `main.typ`
+reste le choix du document.
 
 Un style défini explicitement dans `main.typ` reste prioritaire. Une
 bibliographie sans directive n'apparaît pas, même si un `references.bib`

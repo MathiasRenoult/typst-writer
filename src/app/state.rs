@@ -88,6 +88,19 @@ impl ParametresPanneau {
     }
 }
 
+/// L'accueil de première ouverture : les premiers mots, puis le titre et
+/// l'auteur du document. Les champs restent facultatifs ; « Plus tard » ne
+/// perd rien, et les métadonnées se retrouvent dans les normes.
+#[derive(Debug, Clone, Default)]
+pub struct Accueil {
+    /// Le titre du document, proposé à la création.
+    pub titre: String,
+    /// L'auteur du document, proposé à la création.
+    pub auteur: String,
+    /// Le refus d'écriture, quand les métadonnées n'ont pas pu être sauvées.
+    pub erreur: Option<String>,
+}
+
 /// Le dialogue de projet : créer, ou renommer celui qu'on nomme.
 #[derive(Clone)]
 pub struct ProjetDialogue {
@@ -413,10 +426,11 @@ pub struct State {
     /// fonctionnalités branchées pour montrer ou cacher leurs gestes
     /// (demande de l'auteur).
     pub reglages: crate::mise_en_page::modele::MiseEnPage,
-    /// Le nom de la norme de la bibliothèque qui correspond exactement aux
-    /// réglages appliqués — vide pour une norme personnalisée. Il ne se
-    /// relit pas à chaque image : il est recalculé aux moments où le
-    /// document change de normes.
+    /// Le nom de la norme associée au document — vide pour une norme
+    /// personnalisée. Le document peut retoucher une norme et rester celui de
+    /// cette norme : l'association vit dans `norme.txt` et ne se déduit pas
+    /// d'une égalité exacte. Il ne se relit pas à chaque image : il est
+    /// recalculé aux moments où le document change de normes.
     pub norme_document: String,
     /// Les rendus partagés par empreinte de texte : un seul PDF par
     /// fichier, quelle que soit la fenêtre qui le montre (bug-report-10).
@@ -492,6 +506,10 @@ pub struct State {
     /// Le dialogue de projet ouvert — créer, ou renommer `cible`.
     pub projet_dialogue: Option<ProjetDialogue>,
 
+    /// L'accueil de première ouverture, tant qu'il n'a pas été fermé.
+    /// `None` : l'utilisateur a déjà vu l'accueil (ou l'a passé).
+    pub accueil: Option<Accueil>,
+
     /// `Ctrl` est-il tenu ? La molette du zoom n'en dit rien elle-même.
     pub controle_tenu: bool,
 
@@ -533,11 +551,28 @@ pub struct State {
     /// La recherche des projets idem.
     pub projets_recherche_visible: bool,
     /// L'entrée de sommaire survolée : le texte se teinte sous la main.
-    pub survol_sommaire: Option<usize>,
+    /// Les titres dont les sous-titres sont repliés, par clé — niveau, texte,
+    /// rang parmi les homonymes. La ligne ne voyage pas : elle bouge dès qu'on
+    /// écrit au-dessus, et la branche se rouvrirait à chaque paragraphe ajouté.
+    pub sommaire_replies: HashSet<String>,
     /// Le sommaire du panneau, replié par l'auteur.
     pub sommaire_replie: bool,
     /// La section « Projets » du panneau, repliée par l'auteur.
     pub projets_section_replie: bool,
+
+    /// La section « Personnes citées », repliée par l'auteur.
+    pub personnes_section_replie: bool,
+
+    /// L'ordre des modules du panneau de gauche, retenu par l'auteur.
+    ///
+    /// Copié de la session au démarrage, réécrit à chaque déplacement : c'est
+    /// le panneau qui est réorganisé, pas le document — rien n'entre dans le
+    /// projet.
+    pub panneau_ordre: Vec<String>,
+
+    /// Le module qu'on est en train de déplacer, et celui qu'on survole.
+    pub panneau_glisse: Option<&'static str>,
+    pub panneau_survol: Option<&'static str>,
     /// L'étagère choisie à la liste des projets — « Mon étagère »,
     /// « Tous », ou le nom d'une étagère : un menu, pas une bascule.
     pub projets_etage: String,
@@ -558,6 +593,13 @@ pub struct State {
 
     /// Les vignettes des projets : nom → pixels RGBA.
     pub vignettes: Vec<(String, Vec<u8>, u32, u32)>,
+
+    /// L'empreinte de chaque couverture, calculée **une fois**, à son arrivée.
+    ///
+    /// La vue la calculait elle-même en hachant tout le tampon RGBA : quelques
+    /// centaines de kilooctets par image, et par message — c'est ce qui faisait
+    /// ramer le panneau au moindre défilement de la bibliothèque.
+    pub vignettes_empreintes: HashMap<String, u64>,
 
     /// Jeton d'annulation du rafraîchissement des vignettes : changer de
     /// valeur interrompt la boucle qui compilerait les projets en arrière-plan.
@@ -611,6 +653,14 @@ pub struct State {
     /// l'empreinte de ce qu'il a mis sur disque. Un autre changement extérieur
     /// est une question neuve ; le même ne se représente pas à chaque sauvegarde.
     pub conflit_refuse: Option<u64>,
+
+    /// Le dernier instantané du projet écrit : le projet entier dans un seul
+    /// `.tw`, réécrit au plus une fois par minute.
+    pub dernier_instantane: Option<std::time::Instant>,
+
+    /// Le dernier refus d'écrire l'instantané, dit une fois et non à chaque
+    /// sauvegarde — un même obstacle ne se répète pas.
+    pub instantane_refuse: Option<String>,
 
     /// L'import en attente de décision : la transformation est montrée avant
     /// d'entrer dans le texte, et l'original ne se touche jamais.
@@ -1107,6 +1157,61 @@ impl RenduPartage {
     }
 }
 
+/// Les modules du panneau de gauche, dans l'ordre où ils peuvent se ranger.
+///
+/// Les identifiants sont ceux du fichier de session : les changer
+/// réinitialiserait les ordres déjà retenus.
+pub const MODULES_DU_PANNEAU: &[&str] = &[
+    "sommaire",
+    "bible",
+    "bibliographie",
+    "glossaire",
+    "personnes",
+    "projets",
+];
+
+/// L'ordre des modules, complété et nettoyé.
+///
+/// Un ordre enregistré peut être incomplet (une session ancienne, un module
+/// ajouté depuis) ou porter un identifiant inconnu (un module retiré) : les
+/// connus gardent leur rang, les inconnus s'ignorent, et les absents
+/// rejoignent la fin dans l'ordre de référence. Rien ne se perd, rien ne se
+/// duplique.
+/// Le nom d'un module, tel que le panneau l'écrit.
+pub fn libelle_du_module(identifiant: &str) -> &'static str {
+    match identifiant {
+        "sommaire" => "Sommaire",
+        "bible" => "Statistiques bibliques",
+        "bibliographie" => "Bibliographie",
+        "glossaire" => "Glossaire",
+        "personnes" => "Personnes citées",
+        "projets" => "Projets",
+        _ => "Module",
+    }
+}
+
+pub fn ordre_du_panneau(ordre: &[String]) -> Vec<&'static str> {
+    let mut rang: Vec<&'static str> = Vec::new();
+
+    for identifiant in ordre {
+        if let Some(module) = MODULES_DU_PANNEAU
+            .iter()
+            .find(|module| **module == identifiant.as_str())
+            && !rang.contains(module)
+        {
+            rang.push(module);
+        }
+    }
+
+    for module in MODULES_DU_PANNEAU {
+        if !rang.contains(module) {
+            rang.push(module);
+        }
+    }
+
+    rang
+}
+
 #[derive(Default)]
 pub struct RenderState {
     /// Contenu du dernier rendu terminé.
@@ -1270,6 +1375,16 @@ pub struct RenderState {
     /// partie avant la reconstruction peut ne plus avoir de cible. La vue
     /// elle-même signale son premier affichage, qui est le moment sûr.
     pub reprise_apercu: bool,
+
+    /// L'élan du défilement de l'aperçu, quand il glisse encore.
+    ///
+    /// Le geste donne la vitesse, les ticks la consument : sans lui, la page
+    /// s'arrête au dernier événement du pavé tactile, d'un coup.
+    pub glisse: Option<crate::app::glisse::Glisse>,
+
+    /// Le dernier défilement observé et son instant — la vitesse du geste
+    /// s'en déduit. `None` quand aucun geste n'est en cours.
+    pub dernier_defilement: Option<(f32, std::time::Instant)>,
 
     /// Le sens du dernier défilement : `1` vers le bas, `-1` vers le haut,
     /// `0` immobile. Il sert à précharger d'abord la page vers laquelle on
@@ -2657,6 +2772,59 @@ mod tests {
 }
 
 #[cfg(test)]
+mod tests_de_l_ordre_du_panneau {
+    use super::*;
+
+    fn ordre(valeurs: &[&str]) -> Vec<String> {
+        valeurs.iter().map(|valeur| valeur.to_string()).collect()
+    }
+
+    /// Un ordre vide rend l'ordre de référence : c'est l'état d'une session
+    /// neuve, et d'une session écrite avant que les modules se déplacent.
+    #[test]
+    fn un_ordre_vide_rend_l_ordre_de_reference() {
+        assert_eq!(ordre_du_panneau(&[]), MODULES_DU_PANNEAU.to_vec());
+    }
+
+    /// L'ordre retenu est suivi, les modules absents rejoignent la fin dans
+    /// l'ordre de référence, et les identifiants inconnus s'ignorent.
+    #[test]
+    fn l_ordre_retenu_prime_et_se_complete() {
+        let range = ordre(&["projets", "glossaire", "bibliographie"]);
+
+        assert_eq!(
+            ordre_du_panneau(&range),
+            vec![
+                "projets",
+                "glossaire",
+                "bibliographie",
+                "sommaire",
+                "bible",
+                "personnes",
+            ]
+        );
+    }
+
+    /// Un identifiant retiré de l'application ne casse pas la session, et un
+    /// doublon ne se répète pas.
+    #[test]
+    fn un_identifiant_inconnu_ou_double_ne_casse_rien() {
+        let range = ordre(&["glossaire", "module.disparu", "glossaire", "sommaire"]);
+
+        assert_eq!(
+            ordre_du_panneau(&range),
+            vec![
+                "glossaire",
+                "sommaire",
+                "bible",
+                "bibliographie",
+                "personnes",
+                "projets",
+            ]
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests_du_rendu_partage {
     use super::*;

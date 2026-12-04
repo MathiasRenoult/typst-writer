@@ -1,126 +1,91 @@
-# Typst Writer 0.6.4
+# Typst Writer 0.6.5
 
-**Une seule syntaxe, et une mise en page qui appartient au document.**
+**Le sommaire qui mène quelque part.**
 
-La 0.6.4 rassemble le nettoyage du langage, la refonte des marges et du
-placement, les corrections de typographie et de listes, et une documentation
-découpée par fonction et par plugin.
+Cette version rassemble le travail des dernières semaines : un sommaire qui se
+lit, se replie et mène au bon endroit — dans le texte comme dans le PDF —, un
+panneau de travail qui se range comme on veut, un accueil de première
+ouverture, et une bonne série de corrections de défilement et de performance.
 
-> **Rupture de syntaxe.** Les anciennes graphies ne sont plus lues. Un
-> document qui contient encore `{…}`, `{glo:…}`, `{date:…}`, `{callout …}`,
-> `{encadré}`, `{position=…}`, `{chart …}`, `[[TOC]]` ou les noms longs doit
-> être migré vers `{{…}}` et les noms courts. Les fichiers ne sont pas
-> réécrits : les anciennes balises restent du texte et perdent seulement leur
-> effet. Sauvegardez une copie avant d'ouvrir un projet ancien.
+## Le sommaire
 
-## Les changements de la 0.6.4
+- Les titres trop longs sont abrégés avec des points de suspension, selon la
+  **largeur réelle du panneau** : élargissez le panneau, la coupe recule.
+- Le **numéro de page** s'affiche à droite dès qu'une composition l'a donné. Il
+  est compté comme le lecteur le compte (la première page est la page 1).
+- Un clic mène à la ligne du titre dans l'éditeur. En vue rendu, il amène le
+  **PDF** à la page du titre — le sommaire ne vous arrache plus à votre
+  lecture en changeant de mode.
+- Une **flèche** à gauche des titres qui ont des sous-titres replie ou déplie
+  toute la branche : les sous-chapitres d'un chapitre se ferment d'un geste.
+- Les rangées sont des boutons de leur hauteur : plus de zone de clic à côté de
+  la ligne, plus de survol qui saute d'une entrée à l'autre.
 
-### Une syntaxe unique `{{…}}`
+## Lire et écrire
 
-- Toutes les balises, tous les blocs et toutes les directives s'écrivent avec
-  deux accolades : `{{…}}`. La forme courte est la seule lue : `c`, `d`, `g`,
-  `b`, `m`, `p`, `t`, `s`, `bib`, `gs`, `idx`, `ip`, `e`, `gr`, `ch`,
-  `place`, `callout` et `garde`.
-- Les anciennes formes `{…}`, les noms longs (`{{index}}`, `{{sommaire}}`,
-  `{{bibliographie}}`, `{{graphique …}}`…) et `[[TOC]]` ne produisent plus de
-  bloc. Une balise incomplète reste visible dans le texte et ne casse pas la
-  compilation.
-- La palette d'insertion propose les formes prêtes à remplir : tons de
-  callout, neuf placements, cinq graphiques, références bibliques longues et
-  courtes, formes de personnes, variantes du glossaire, date du jour et saut
-  de page.
-- Le formulaire d'une balise existante se rouvre par clic droit et remplace
-  la balise au lieu d'en ajouter une seconde.
+- Le **retour en édition** reprend le défilement exact, au pixel.
+- Un saut vers un titre fait vraiment défiler la vue : un défaut de mesure
+  faisait croire au widget que sa fenêtre montrait tout le document, si bien
+  que tout défilement programmé se bornait à zéro.
+- L'aperçu a de l'**élan** : le geste du pavé tactile continue sur sa lancée et
+  s'arrête en douceur.
+- La **coloration du langage** distingue les notes, les citations et les
+  balises, avec des rôles de couleur réglables par thème.
+- L'**accueil de première ouverture** pose les premiers mots, le titre et
+  l'auteur une fois pour toutes.
 
-### Marges, page de garde et placement
+## Citations, notes et bibliographie
 
-- Les marges personnalisées gouvernent le corps et toutes les pages
-  normales. La page de garde et la page de titre gardent une marge propre de
-  2 cm pour rester des compositions indépendantes.
-- `#set page(margin: 2cm)` et `#set text(...)` du modèle historique ne
-  masquent plus les normes : ils sont retirés en mémoire à la compilation.
-- Un **groupe placé** accepte plusieurs blocs : titres, paragraphes,
-  métadonnées et listes. `{{place haut}} … {{/place}}` fonctionne dans le
-  corps comme dans une page de garde ; les positions sont `haut`, `centre`,
-  `bas`, `gauche`, `droite` et les quatre coins. `x=`, `y=` et `largeur=`
-  ajoutent les décalages et la largeur du groupe. Le groupe se déplace d'un
-  seul geste.
+- Une citation placée dans une note est composée par une **copie du style CSL**
+  dont la bibliographie prend la forme de la citation : le localisateur est
+  étiqueté par le style (« p. 45 »), jamais ajouté par l'application.
+- Les **notes de bas de page** se règlent : numérotation, relance par page,
+  taille, interligne, séparateur, espace avant, retrait.
+- La bibliographie peut ne lister que les notices citées.
 
-### Paragraphes, listes et typographie
+## Fichiers et sauvegardes
 
-- Une ligne non vide est un paragraphe. Une ligne vide est une respiration,
-  deux lignes vides — ou `===` seul — ouvrent une nouvelle page, et `---`
-  seul pose un séparateur horizontal.
-- Les listes ont leur propre interligne et leurs espaces avant/après ; vides,
-  elles reprennent les valeurs des paragraphes. Les paragraphes ont aussi des
-  espaces avant/après distincts de l'espace historique.
-- L'interligne se choisit comme dans un traitement de texte : Simple, 1,15,
-  1,5, Double ou valeur libre.
-- Les espaces avant et après les titres suivent une priorité explicite : le
-  niveau, puis le réglage global nouveau, puis l'ancien réglage par niveau,
-  puis l'ancien réglage global. Modifier un réglage global efface les
-  surcharges qui le masqueraient.
-- Les points de suspension reçoivent l'espace de fin de phrase demandée, sans
-  espace devant une parenthèse, un crochet ou une accolade fermante. Les
-  apostrophes droites entre deux lettres deviennent l'apostrophe
-  typographique, et les citations bibliques ne laissent plus d'espace parasite
-  à la ponctuation qui les suit.
-- Les blocs de citation ont désormais leur propre onglet dans les normes.
+- Un projet tient dans **un seul fichier `.tw`**, réécrit à la sauvegarde.
+- Les sauvegardes sont gardées par paliers : vingt récentes, une par heure sur
+  vingt-quatre heures, une par jour sur trente jours.
+- La **restauration** montre la comparaison avec le texte en cours avant de
+  remplacer quoi que ce soit.
 
-### Normes et compilation
+## Exports et recherche
 
-- **Appliquer** les normes relance réellement une compilation : il n'est plus
-  nécessaire de fermer et rouvrir l'application après une modification.
-- La fenêtre des normes porte les réglages des titres, des listes, des
-  citations, de l'en-tête et du pied, des dates, des couleurs et du décor dans
-  des onglets séparés ; le panneau des plugins reste une seconde vue du même
-  fichier de normes.
-- Les espacements de titres, de listes, de citations et d'en-tête/pied sont
-  émis par le gabarit Typst et déplacent réellement le corps.
+- **Markdown standard** : notes en `[^1]`, appels `[@clé, p. 45]`.
+- **DOCX** : de vraies notes de bas de page, plus un simple renvoi entre
+  crochets.
+- La recherche liste les occurrences du document et le remplacement total est
+  compté puis annulable d'un seul geste.
 
-### Documentation
+## Performance
 
-- Le guide est découpé en chapitres : `ecrire/` contient une page par
-  fonction, `normes/` une page par onglet, et `plugins/` une page par plugin.
-- `docs/guide/ecrire/balises.md` réunit la référence de toutes les balises,
-  de leurs options et des formes qui ne sont plus lues.
-- Les pages d'application — espace de travail, palette, aperçu, exports,
-  recherche, fichiers — ont leur propre page. Les anciennes pages de plugin
-  redirigent vers les pages détaillées.
-- Les liens relatifs, les tableaux Markdown et les blocs de code du guide ont
-  été vérifiés ; les exemples emploient la syntaxe canonique.
+- La bibliothèque de projets ne rame plus : l'empreinte d'une couverture se
+  calcule une fois, à son arrivée, au lieu d'être recalculée à chaque message.
+- Plus aucune analyse de document dans les chemins du tic de rendu.
 
-## Télécharger et installer
+## Installation
 
-Cette version est livrée **en source uniquement** : pas de binaire, pas
-d'archive de test, pas d'action GitHub. Le code se compile avec une chaîne
-Rust à jour :
+Cette version est publiée **sans paquet binaire** : elle se construit depuis
+les sources.
 
 ```sh
-cargo build --release --locked
+git clone https://github.com/MathiasRenoult/typst-writer.git
+cd typst-writer
+cargo build --release
 ./target/release/typst-writer
 ```
 
-La vérification de cette version a été faite sur la machine Linux de
-l'auteur. Aucune promesse de compatibilité n'est faite pour Windows ou macOS
-dans cette livraison.
+Rust stable récent et les dépendances système de Typst sont nécessaires ; voir
+`docs/guide/installation-linux.md`.
 
-## Ce qui reste inchangé
+## Limites connues
 
-Les projets, les bibliographies, les normes et les sauvegardes restent
-locaux ; aucune donnée n'est envoyée. Le document source reste un fichier
-texte `document.tw`, lisible et portable. Les anciens documents restent
-intacts sur le disque, même si leurs anciennes balises ne produisent plus
-d'effet.
-
-## Documentation
-
-- [Prise en main](docs/guide/prise-en-main.md)
-- [Écrire](docs/guide/ecrire.md)
-- [Référence des balises](docs/guide/ecrire/balises.md)
-- [Les normes](docs/guide/normes.md)
-- [Les plugins](docs/guide/plugins/index.md)
-- [La palette](docs/guide/palette.md)
-- [Raccourcis](docs/guide/raccourcis.md)
-
-Bonne écriture.
+- Le repli des branches du sommaire n'est pas conservé d'une session à
+  l'autre.
+- La coupe des titres s'appuie sur une largeur moyenne de caractère : un titre
+  aux glyphes très larges peut encore déborder.
+- Dans un DOCX exporté, une citation placée **dans une note** reste brute
+  (`@dupont2023[p. 45]`) : les notes sont réelles, leur contenu citation n'est
+  pas encore composé.

@@ -6,6 +6,8 @@
 //! ~/.typst-writer/projets/<nom>/
 //!   main.typ              l'assemblage et les normes
 //!   document.tw           source d'écriture unique
+//!   mise-en-page.toml     les normes appliquées
+//!   norme.txt             le nom de la norme de bibliothèque associée
 //!   references.bib        références du projet
 //!   chapitres/*.typ       anciens fichiers conservés après migration
 //! ```

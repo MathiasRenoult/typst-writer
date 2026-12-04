@@ -1,21 +1,61 @@
 # Moka — le café au lait : chaleur brunie sur papier crème.
+#
+# Trois sections, trois lieux : [colors] l'interface, [editor] la page
+# d'écriture, [syntax] la coloration du `.tw`. Chaque rôle de [syntax] est
+# écrit pour la construction qu'il colore — un titre, une note `^[…]`, une
+# citation `@clé`, une balise `{{…}}` — et non déduit : c'est en
+# l'écrivant qu'on sait ce qu'on voit.
 
 [meta]
 name = "Moka"
 appearance = "light"
 
 [colors]
+# L'interface : fonds, texte, accents, messages.
 background = "#F4EDE2"
 surface = "#EAE0CE"
+# Survolement et état actif : déduits de `surface`, de l'accent et du texte.
+surface_hover = "#E3D8C7"
+surface_active = "#DECEBA"
 text = "#5B4A3C"
-accent = "#A0714F"
 text_muted = "#93826E"
+accent = "#A0714F"
 border = "#D6C6AC"
 danger = "#B4604E"
 warning = "#B58849"
 success = "#7D8B5C"
 
 [editor]
+# La page d'écriture : ce qu'on a sous les yeux pendant des heures.
 background = "#F7F1E7"
+text = "#5B4A3C"
 selection = "#A0714F30"
 current_line = "#EDE4D2"
+gutter_background = "#F7F1E7"
+line_number = "#93826E"
+scrollbar = "#EAE0CE"
+scroller = "#CCBFAC"
+search_match = "#E3D2B8"
+search_match_current = "#D3B790"
+bracket_match = "#A0714F"
+
+[syntax]
+# La coloration du `.tw` : chaque rôle, et ce qu'il colore.
+text = "#5B4A3C"               # le texte sans couleur propre
+heading = "#8A5A3B"            # les titres               « # Titre »
+strong = "#B58849"             # le gras                  « **…** »
+emphasis = "#7D6B8A"           # l'italique               « *…* »
+raw = "#7D8B5C"                # le code                  « `…` »
+link = "#5F7D8A"               # les liens                « […](…) »
+note = "#8E7A63"               # les notes de bas de page « ^[…] »
+citation = "#4E7F7A"           # les citations            « @clé »
+tag = "#A0714F"                # les balises              « {{…}} »
+keyword = "#8A5A3B"            # structure, puces, sauts de page « === »
+string = "#7D8B5C"             # les chaînes
+number = "#B58849"             # les nombres, pages citées « p. 45 »
+comment = "#93826E"            # les commentaires, citations de bloc
+function = "#5F7D8A"           # les fonctions
+type_name = "#B58849"          # les types
+constant = "#A0714F"           # les constantes, les échappements « \x »
+operator = "#93826E"           # les opérateurs, paramètres de balise
+punctuation = "#93826E"        # la ponctuation, les délimiteurs

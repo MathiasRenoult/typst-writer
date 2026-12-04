@@ -217,6 +217,11 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                         if let Err(erreur) = crate::mise_en_page::appliquer(&dir, &reglages, false)
                         {
                             state.note = Some(crate::app::state::Note::erreur(erreur));
+                        } else if !dialogue.norme.trim().is_empty()
+                            && let Err(erreur) =
+                                crate::project::associer_norme_au_document(&dir, &dialogue.norme)
+                        {
+                            state.note = Some(crate::app::state::Note::erreur(erreur));
                         }
                     }
 

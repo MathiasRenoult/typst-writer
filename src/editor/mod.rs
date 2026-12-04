@@ -43,6 +43,14 @@ pub struct EditorState {
     /// du scrollable disparaît avec lui. Cette valeur, elle, survit et permet
     /// de revenir exactement là où l'on lisait.
     ancre_defilement: f32,
+
+    /// Le prochain affichage de la vue d'édition doit replacer ce défilement.
+    ///
+    /// La tâche de défilement rendue par `update` peut partir avant que
+    /// l'arbre de widgets ne soit reconstruit : le scrollable n'existe pas
+    /// encore. La vue signale son premier affichage une fois la disposition
+    /// faite ; c'est là que la reprise est appliquée.
+    reprise_a_restaurer: bool,
 }
 
 /// Taille du texte de rédaction.
@@ -57,7 +65,8 @@ pub const BODY_SIZE: f32 = 17.0;
 /// nom de langage : `typ` est déclarée par le jeu embarqué via `two-face`.
 pub const SYNTAX: &str = "typ";
 
-/// Extension de coloration Markdown utilisée par `document.tw`.
+/// Extension de la grammaire `.tw` : markdown, marqueurs du langage et
+/// formules. Le nom est celui que la définition `sublime-syntax` déclare.
 pub const MARKDOWN_SYNTAX: &str = "tw";
 
 /// L'extension de grammaire selon le fichier ouvert.
@@ -88,7 +97,10 @@ fn apply_look(
             editor.set_theme(style);
             editor.set_syntax_palette(Some(look.syntax.clone()));
         }
-        // Un thème natif délègue au widget, comme avant les thèmes.
+        // Aucun aspect d'éditeur : le widget garde ses propres couleurs.
+        // Ce cas ne se produit plus — les thèmes natifs reçoivent eux aussi
+        // une palette complète —, mais un thème sans éditeur ne doit pas
+        // laisser l'éditeur sans couleurs.
         None => {
             let mut style = iced_code_editor::from_iced_theme(&resolved.iced);
             style.background = resolved.palette.background;
@@ -131,6 +143,7 @@ impl Default for EditorState {
             document: None,
             document_dirty: false,
             ancre_defilement: 0.0,
+            reprise_a_restaurer: false,
         };
 
         // La recherche propre au crate — sans expressions régulières ni rappel
@@ -159,6 +172,7 @@ impl EditorState {
             document,
             document_dirty,
             ancre_defilement: 0.0,
+            reprise_a_restaurer: false,
         };
 
         // La recherche propre au crate — sans expressions régulières ni rappel
@@ -254,6 +268,7 @@ impl EditorState {
         if !self.is_intermediate() {
             return None;
         }
+
         if self.document_dirty {
             Some(crate::langage::parse(&self.editor.content()))
         } else {
@@ -945,6 +960,14 @@ impl EditorState {
         self.editor.defiler_vers_curseur()
     }
 
+    /// Amène une ligne dans la vue, deux lignes de respiration au-dessus.
+    ///
+    /// Le défilement du curseur ne suffit pas après un saut : il ne retient
+    /// pas l'offset visé, et la vue peut rester où elle était.
+    pub fn defiler_vers_la_ligne(&mut self, ligne: usize) -> Task<EditorMessage> {
+        self.editor.defiler_vers_la_ligne(ligne, 2)
+    }
+
     /// Retient la position verticale de la vue avant de la quitter.
     ///
     /// Le widget de défilement est reconstruit quand on revient en édition ;
@@ -956,6 +979,47 @@ impl EditorState {
     /// Ramène la vue à l'ancre retenue — au pixel près.
     pub fn restaurer_defilement(&mut self) -> Task<EditorMessage> {
         self.editor.defiler_vers_offset(self.ancre_defilement)
+    }
+
+    /// Demande à la vue de replacer son défilement à son prochain affichage.
+    ///
+    /// C'est le seul moment sûr : la tâche de `restaurer_defilement` peut
+    /// partir avant que le scrollable de la vue ne soit reconstruit.
+    pub fn demander_la_reprise(&mut self) {
+        self.reprise_a_restaurer = true;
+    }
+
+    /// La reprise est-elle encore en attente ? (pour les épreuves et les
+    /// diagnostics, jamais pour décider d'un rendu).
+    #[allow(dead_code)] // Lue par les épreuves de l'application.
+    pub fn reprise_en_attente(&self) -> bool {
+        self.reprise_a_restaurer
+    }
+
+    /// La vue d'édition vient d'être affichée : remesure-la, vide les caches
+    /// d'affichage de l'ancienne vue, puis applique la reprise si elle est
+    /// demandée.
+    ///
+    /// `Sensor` livre la taille réelle après la disposition. `set_viewport_size`
+    /// rafraîchit les métriques et borne l'ancre ; `preparer_reaffichage`
+    /// réinitialise la fenêtre de cache du widget. Sans cette étape, le
+    /// scrollable reconstruit repart à zéro et le canvas peut peindre une
+    /// plage calculée pour l'ancienne vue — du texte absent jusqu'au premier
+    /// défilement.
+    pub fn afficher(&mut self, taille: iced::Size) -> Task<EditorMessage> {
+        if taille.width <= 0.0 || taille.height <= 0.0 {
+            return Task::none();
+        }
+
+        self.editor.set_viewport_size(taille.width, taille.height);
+        self.editor.preparer_reaffichage();
+
+        if !self.reprise_a_restaurer {
+            return Task::none();
+        }
+
+        self.reprise_a_restaurer = false;
+        self.restaurer_defilement()
     }
 
     /// Affiche ou masque les numéros de ligne.
@@ -1853,6 +1917,36 @@ mod tests {
 
         assert!((editor.editor.viewport_width() - 420.0).abs() < 0.5);
         assert!((editor.editor.viewport_height() - 180.0).abs() < 0.5);
+    }
+
+    /// Revenir en édition reconstruit le scrollable : l'ancre n'est fiable
+    /// qu'une fois la vue réellement affichée. La reprise doit y être
+    /// appliquée, et non partir dans le vide avant la reconstruction.
+    #[test]
+    fn la_reprise_d_affichage_restaure_l_ancre_apres_la_mise_en_page() {
+        let mut editor = EditorState::new_file(
+            PathBuf::from("document.tw"),
+            "Une ligne de texte.\nDeuxième ligne.\n".repeat(120),
+        );
+        editor.editor.set_viewport_size(420.0, 180.0);
+
+        let _ = editor.editor.defiler_vers_offset(240.0);
+        editor.memoriser_defilement();
+        let _ = editor.editor.defiler_vers_offset(0.0);
+        editor.demander_la_reprise();
+
+        let tache = editor.afficher(iced::Size::new(420.0, 180.0));
+
+        assert!(
+            (editor.editor.viewport_scroll() - 240.0).abs() < 0.5,
+            "la vue retrouve son ancre : {}",
+            editor.editor.viewport_scroll()
+        );
+        assert!(!editor.reprise_en_attente(), "la reprise est consommée");
+        assert!(
+            tache.units() > 0,
+            "le scrollable reconstruit reçoit bien l'ordre de défiler"
+        );
     }
 
     /// Un décalage demandé ne doit jamais dépasser le contenu : un ancien

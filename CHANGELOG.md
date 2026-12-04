@@ -9,6 +9,53 @@ correspondante.
 > actuel ne les reconnaît plus : elles sont conservées ici comme histoire, pas
 > comme syntaxe disponible.
 
+## 0.6.5 — le sommaire qui mène quelque part (2026-12-04)
+
+- **Sommaire du panneau.** Les titres trop longs sont abrégés selon la largeur
+  réelle du panneau, pas selon un nombre fixe de caractères. Le numéro de page
+  s'affiche à droite dès qu'une composition l'a donné, compté comme le lecteur
+  le compte. Un clic mène à la ligne du titre dans l'éditeur, ou à sa page dans
+  le PDF quand on lit le rendu — sans jamais changer de mode. Une flèche propre
+  à chaque titre parent replie la branche, et les sous-chapitres se ferment un
+  par un.
+- **Zones de clic du sommaire.** Chaque rangée est un bouton de sa hauteur :
+  plus de bande cliquable plus courte que la ligne, plus de trous, plus de
+  survol qui saute d'une entrée à l'autre.
+- **Le saut mène vraiment au titre.** La hauteur de vue du widget valait celle
+  du document entier, si bien que tout défilement programmé se bornait à zéro :
+  le saut ramenait en haut. La vue suit désormais le saut, l'ancre de la vue
+  s'y met, et le PDF s'arrête sur la page visée — barre d'état comprise.
+- **Panneau de travail.** Modules réordonnables par glisser-déposer, ordre
+  retenu dans la session ; sections repliables ; commande « Restaurer les
+  thèmes livrés » dans la palette.
+- **Accueil de première ouverture.** Les premiers mots, le titre et l'auteur se
+  posent une fois, et l'accueil ne revient plus.
+- **Coloration `.tw`.** Notes `^[…]`, citations `@clé[p. 45]` et balises
+  `{{…}}` ont leurs rôles de couleur, réglables par thème — les thèmes livrés
+  compris.
+- **Élan du défilement de l'aperçu.** Le geste du pavé tactile continue sur sa
+  lancée et s'arrête en douceur, sans rebond ni course infinie.
+- **Citations en note.** Une citation dans une note est composée par une copie
+  du style CSL dont la bibliographie prend la forme de la citation : le
+  localisateur est étiqueté par le style (`p. 45`), jamais ajouté par
+  l'application.
+- **Notes de bas de page.** Numérotation, relance par page, taille, interligne,
+  séparateur, espace avant et retrait se règlent dans les normes.
+- **Sauvegardes.** Rétention étagée : vingt versions récentes, une par heure
+  sur vingt-quatre heures, une par jour sur trente jours. La restauration
+  affiche la comparaison avec le texte en cours avant de remplacer.
+- **Projet en un seul fichier.** Le `.tw` d'un projet contient tout ; il est
+  réécrit à la sauvegarde et réouvert par décompression. Le paquet déclare le
+  type MIME `application/x-typst-writer` pour `*.tw`.
+- **Exports.** Markdown standard (notes en `[^1]`, appels `[@clé, p. 45]`) et
+  DOCX avec de vraies notes de bas de page.
+- **Recherche.** Liste des occurrences du document, et remplacement total
+  compté puis annulable d'un seul geste.
+- **Performance.** L'empreinte d'une couverture de projet se calcule une fois,
+  à son arrivée, et non plus à chaque message : le panneau ne rame plus à la
+  bibliothèque. Plus aucune analyse de document dans les chemins du tic de
+  rendu.
+
 ## 0.6.4 — une syntaxe unique et la mise en page au document (2026-12-02)
 
 - **Syntaxe unifiée `{{…}}`** : toutes les balises, tous les blocs et toutes

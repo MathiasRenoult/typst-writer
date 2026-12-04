@@ -1,39 +1,61 @@
 # Everforest — un thème chaud, pour écrire comme sur du papier.
 #
-# Inspiré de la famille Everforest : un fond crème, des verts doux pour
-# l'accent, et des gris-bruns qui reposent les yeux. La lisière est un ton
-# plus soutenu que le fond : les panneaux se dessinent au trait, jamais au
-# bloc de couleur.
+# Trois sections, trois lieux : [colors] l'interface, [editor] la page
+# d'écriture, [syntax] la coloration du `.tw`. Chaque rôle de [syntax] est
+# écrit pour la construction qu'il colore — un titre, une note `^[…]`, une
+# citation `@clé`, une balise `{{…}}` — et non déduit : c'est en
+# l'écrivant qu'on sait ce qu'on voit.
 
 [meta]
 name = "Everforest"
 appearance = "light"
 
 [colors]
-# Le papier : un beige tiède, pas le blanc de l'écran.
+# L'interface : fonds, texte, accents, messages.
 background = "#F2EFE2"
-
-# Les panneaux : un ton plus soutenu, qui creuse la page de rédaction.
 surface = "#EAE5D3"
-
-# Le texte : un gris-brun profond, la couleur de l'encre séchée.
+# Survolement et état actif : déduits de `surface`, de l'accent et du texte.
+surface_hover = "#E2DECC"
+surface_active = "#D4D6C1"
 text = "#4D5243"
-
-# L'accent : le vert calme d'Everforest — actif, lien, surbrillance.
-accent = "#5F8765"
-
-# Le discret : légendes, comptes, statuts.
 text_muted = "#8B8878"
-
-# La lisière : un ton plus soutenu que le fond, jamais un bloc.
+accent = "#5F8765"
 border = "#D4CEB9"
-
 danger = "#BC5B57"
 warning = "#B5854E"
 success = "#7B946E"
 
 [editor]
+# La page d'écriture : ce qu'on a sous les yeux pendant des heures.
 background = "#F6F3E8"
 text = "#4D5243"
 selection = "#A8BFA340"
 current_line = "#EDE8D8"
+gutter_background = "#F6F3E8"
+line_number = "#8B8878"
+scrollbar = "#EAE5D3"
+scroller = "#C9C4B3"
+search_match = "#E3D2BA"
+search_match_current = "#D2B693"
+bracket_match = "#5F8765"
+
+[syntax]
+# La coloration du `.tw` : chaque rôle, et ce qu'il colore.
+text = "#4D5243"               # le texte sans couleur propre
+heading = "#4F7A5B"            # les titres               « # Titre »
+strong = "#A9714D"             # le gras                  « **…** »
+emphasis = "#7F6E93"           # l'italique               « *…* »
+raw = "#6E8A5F"                # le code                  « `…` »
+link = "#5B7F82"               # les liens                « […](…) »
+note = "#9A8168"               # les notes de bas de page « ^[…] »
+citation = "#4F7A6B"           # les citations            « @clé »
+tag = "#A9714D"                # les balises              « {{…}} »
+keyword = "#5F8765"            # structure, puces, sauts de page « === »
+string = "#7B946E"             # les chaînes
+number = "#B5854E"             # les nombres, pages citées « p. 45 »
+comment = "#8B8878"            # les commentaires, citations de bloc
+function = "#6D8F9E"           # les fonctions
+type_name = "#B5854E"          # les types
+constant = "#A67B5B"           # les constantes, les échappements « \x »
+operator = "#8B8878"           # les opérateurs, paramètres de balise
+punctuation = "#9A9482"        # la ponctuation, les délimiteurs

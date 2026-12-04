@@ -118,6 +118,17 @@ fn chercher_dans_projet_avec(
     Ok(resultats)
 }
 
+/// Une occurrence du document courant, prête à être montrée dans la barre.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OccurrenceDocument {
+    /// Le numéro de ligne, à partir de 1.
+    pub ligne: usize,
+    /// La colonne, à partir de 1 (en caractères).
+    pub colonne: usize,
+    /// La ligne, sans indentation excessive.
+    pub extrait: String,
+}
+
 /// Une recherche en cours : son motif, son remplacement, ses trouvailles.
 #[derive(Debug, Default, Clone)]
 pub struct Recherche {
@@ -152,11 +163,57 @@ pub struct Recherche {
     /// l'ordre du texte (R6, « aperçu des changements »).
     pub apercu: Vec<(String, String)>,
 
+    /// Les occurrences du document, avec leur ligne et leur extrait — la
+    /// même lecture que la portée Projet, sans quitter le document.
+    pub liste_document: Vec<OccurrenceDocument>,
+
     /// Laquelle on regarde.
     pub courante: usize,
 
     /// Un motif invalide dit pourquoi.
     pub erreur: Option<String>,
+}
+
+/// Les occurrences d'un document, situées dans leur ligne : le numéro de
+/// ligne, la colonne et un extrait court, dans l'ordre du texte.
+///
+/// Les décalages viennent de [`occurrences`] : ils tombent sur des frontières
+/// de caractères, ce qui rend les découpes sûres.
+pub fn liste_document(texte: &str, occurrences: &[(usize, usize)]) -> Vec<OccurrenceDocument> {
+    if occurrences.is_empty() {
+        return Vec::new();
+    }
+
+    // Le début de chaque ligne, en octets — une seule passe pour toutes les
+    // occurrences.
+    let mut debuts = vec![0usize];
+    for (position, octet) in texte.bytes().enumerate() {
+        if octet == b'\n' {
+            debuts.push(position + 1);
+        }
+    }
+
+    occurrences
+        .iter()
+        .filter_map(|&(debut, _)| {
+            let ligne = debuts.partition_point(|&debut_de_ligne| debut_de_ligne <= debut);
+            let debut_de_ligne = *debuts.get(ligne.checked_sub(1)?)?;
+            let fin_de_ligne = texte[debut..]
+                .find('\n')
+                .map_or(texte.len(), |saut| debut + saut);
+            let extrait = texte[debut_de_ligne..fin_de_ligne].trim();
+
+            Some(OccurrenceDocument {
+                ligne,
+                colonne: texte[debut_de_ligne..debut].chars().count() + 1,
+                extrait: if extrait.chars().count() > 140 {
+                    format!("{}…", extrait.chars().take(140).collect::<String>())
+                } else {
+                    extrait.to_string()
+                },
+            })
+        })
+        .collect()
 }
 
 /// Le motif tel qu'il s'exécute : la regex du motif, ou le texte littéral
@@ -247,8 +304,9 @@ pub fn remplacer_tout(
     motif: &str,
     par: &str,
     texte: &str,
-) -> Result<String, String> {
+) -> Result<(String, usize), String> {
     let occurrences = occurrences(mode_regex, motif, texte)?;
+    let compte = occurrences.len();
 
     let mut sortie = texte.to_string();
 
@@ -257,7 +315,7 @@ pub fn remplacer_tout(
         sortie.replace_range(debut..fin, &neuf);
     }
 
-    Ok(sortie)
+    Ok((sortie, compte))
 }
 
 #[cfg(test)]
@@ -349,13 +407,17 @@ mod tests {
     #[test]
     fn remplacer_tout_ne_decale_rien() {
         assert_eq!(
-            remplacer_tout(true, r"\d+", "N", "1 22 333").expect("remplacement"),
+            remplacer_tout(true, r"\d+", "N", "1 22 333")
+                .expect("remplacement")
+                .0,
             "N N N"
         );
 
         // Et les groupes y sont rappelés.
         assert_eq!(
-            remplacer_tout(true, r"(\w+)@(\w+)", "$2@$1", "a@b c@d").expect("remplacement"),
+            remplacer_tout(true, r"(\w+)@(\w+)", "$2@$1", "a@b c@d")
+                .expect("remplacement")
+                .0,
             "b@a d@c"
         );
     }
@@ -374,6 +436,48 @@ mod tests {
             occurrences(false, "(note)", "un (note) ici").expect("recherche"),
             vec![(3, 9)],
             "une parenthèse littérale n'est pas un groupe"
+        );
+    }
+
+    /// La liste du document situe chaque occurrence : sa ligne, sa colonne,
+    /// et la ligne où elle se trouve.
+    #[test]
+    fn la_liste_du_document_situe_les_occurrences() {
+        let texte = "# Un titre\n\nLe mot important, puis le mot encore.\nFin\n";
+        let trouve = occurrences(false, "mot", texte).expect("recherche");
+
+        let liste = liste_document(texte, &trouve);
+
+        assert_eq!(liste.len(), 2);
+        assert_eq!(liste[0].ligne, 3);
+        assert_eq!(liste[0].colonne, 4);
+        assert_eq!(liste[0].extrait, "Le mot important, puis le mot encore.");
+        assert_eq!(liste[1].ligne, 3);
+        assert!(liste[1].colonne > liste[0].colonne);
+
+        // Une occurrence en fin de fichier, sans saut de ligne final.
+        let texte = "premiere\nla fin";
+        let trouve = occurrences(false, "fin", texte).expect("recherche");
+        let liste = liste_document(texte, &trouve);
+        assert_eq!(liste[0].ligne, 2);
+        assert_eq!(liste[0].extrait, "la fin");
+    }
+
+    /// Un extrait trop long est coupé, et une ligne indentée est ramenée à
+    /// son texte.
+    #[test]
+    fn l_extrait_est_court_et_sans_indentation() {
+        let texte = format!("    mot{}\n", "a".repeat(200));
+        let trouve = occurrences(false, "mot", &texte).expect("recherche");
+
+        let liste = liste_document(&texte, &trouve);
+
+        assert!(liste[0].extrait.starts_with("mot"), "{}", liste[0].extrait);
+        assert_eq!(liste[0].colonne, 5, "la colonne compte l'indentation");
+        assert_eq!(
+            liste[0].extrait.chars().count(),
+            141,
+            "140 caractères et un « … »"
         );
     }
 
@@ -402,7 +506,9 @@ mod tests {
 
         // Et tout remplacer suit la même règle, sur un motif à points.
         assert_eq!(
-            remplacer_tout(false, "a.b", "[$0]", "a.b axb").expect("remplacement"),
+            remplacer_tout(false, "a.b", "[$0]", "a.b axb")
+                .expect("remplacement")
+                .0,
             "[$0] axb",
             "seule la forme littérale est remplacée"
         );

@@ -121,27 +121,59 @@ pub fn view(state: &State) -> Element<'_, Message> {
     content = content.push(Space::new().height(2));
 
     // SIDEBAR-06-02 : le sommaire est le premier élément du panneau.
-    if !state.render.outline.is_empty() {
+    // Chaque module se construit à part ; l'ordre décide de la suite.
+    let mut sections: Vec<(&'static str, Element<'_, Message>)> = Vec::new();
+
+    {
+        let mut content = column![].spacing(2);
         content = content.push(section_header(
+            "sommaire",
             "Sommaire",
             state.sommaire_replie,
             Message::SommaireReplier,
+            survole(state, "sommaire"),
+            state.panneau_glisse.is_some(),
             palette,
         ));
 
-        if state.sommaire_replie {
+        let sommaire_panneau = sommaire_du_panneau(state);
+        let outline = &sommaire_panneau.titres;
+
+        if outline.is_empty() {
+            // Le sommaire est le premier repère du panneau : il reste à sa
+            // place même avant la première composition, et dit pourquoi il
+            // est vide plutôt que de disparaître.
+            content = content.push(
+                palette
+                    .label("Aucun titre pour l'instant.")
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
+            );
+        } else if state.sommaire_replie {
             // Replié : le titre seul reste, et la section suivante reprend
             // sa place sans laisser un grand vide.
         } else {
             let mut sommaire = column![].spacing(0);
 
-            let visibles: Vec<_> = state.render.outline.iter().enumerate().collect();
-            let niveaux: Vec<usize> = visibles
+            let niveaux: Vec<usize> = outline
                 .iter()
-                .map(|(_, entree)| entree.level.saturating_sub(1))
+                .map(|entree| entree.level.saturating_sub(1))
                 .collect();
 
-            for (rang, (index, entry)) in visibles.iter().copied().enumerate() {
+            // La clé d'un titre : son niveau, son texte, son rang parmi ses
+            // homonymes. Ni sa ligne ni son rang absolu — ils bougent dès
+            // qu'on écrit au-dessus, et la branche repliée se rouvrirait.
+            let cles = cles_du_sommaire(outline);
+
+            // Un titre replié cache ses descendants jusqu'au prochain titre de
+            // même niveau ou d'un niveau supérieur.
+            let caches = titres_caches(&niveaux, &cles, &state.sommaire_replies);
+
+            for (rang, entry) in outline.iter().enumerate() {
+                if caches[rang] {
+                    continue;
+                }
+
                 let level = niveaux[rang];
                 // La coude ne descend jusqu'au bas de la rangée que si
                 // l'entrée suivante est **son enfant**. Une feuille suivie
@@ -161,8 +193,6 @@ pub fn view(state: &State) -> Element<'_, Message> {
                 // s'espacent entre eux et la hiérarchie part en escalier. Les
                 // traits sont dessinés, le texte est nu — et sous la main, il
                 // se teinte, le curseur pointe (bug-report 2026-11-03).
-                let survole = state.survol_sommaire == Some(index);
-
                 // Un titre de niveau 1 est la tête du fil : plus grand, plus
                 // dense. Les réponses s'allègent à mesure qu'elles
                 // s'enfoncent, sans jamais perdre leur lisibilité. C'est la
@@ -171,74 +201,119 @@ pub fn view(state: &State) -> Element<'_, Message> {
                 let (taille, couleur, police) = if level == 0 {
                     (
                         theme::jetons::SAILLANT,
-                        if survole {
-                            palette.accent
-                        } else {
-                            palette.text
-                        },
+                        palette.text,
                         iced::Font {
                             weight: iced::font::Weight::Semibold,
                             ..palette.interface
                         },
                     )
                 } else if level == 1 {
-                    (
-                        theme::jetons::CORPS,
-                        if survole {
-                            palette.accent
-                        } else {
-                            palette.text
-                        },
-                        palette.interface,
-                    )
+                    (theme::jetons::CORPS, palette.text, palette.interface)
                 } else {
-                    (
-                        theme::jetons::DETAIL,
-                        if survole {
-                            palette.accent
-                        } else {
-                            palette.text_muted
-                        },
-                        palette.interface,
-                    )
+                    (theme::jetons::DETAIL, palette.text_muted, palette.interface)
                 };
 
-                let ligne = container(
-                    row![
-                        barres_hiérarchiques(&guides, est_dernier, level, palette),
+                // La flèche ne paraît que sur un titre qui a des enfants : elle
+                // replie la branche, le texte mène au titre. Deux gestes, deux
+                // cibles — sans la flèche, un titre parent n'aurait pas de
+                // moyen de se fermer, et replier la branche au clic rendrait la
+                // navigation impossible sur les chapitres.
+                let a_des_enfants = a_un_enfant(&niveaux, rang);
+                let plie = a_des_enfants && state.sommaire_replies.contains(&cles[rang]);
+                let fleche: Element<'_, Message> = if a_des_enfants {
+                    button(theme::icon(
+                        if plie {
+                            lucide_icons::iced::icon_chevron_right::<Theme>()
+                        } else {
+                            lucide_icons::iced::icon_chevron_down::<Theme>()
+                        },
+                        12.0,
+                        palette.text_muted,
+                    ))
+                    .on_press(Message::SommairePlier(cles[rang].clone()))
+                    .padding(0)
+                    .width(Length::Fixed(18.0))
+                    .height(Length::Fixed(ENTRY_HEIGHT))
+                    .style(button::text)
+                    .into()
+                } else {
+                    Space::new().width(18.0).into()
+                };
+
+                // La page quand la composition la connaît — jamais inventée :
+                // sans aperçu compilé, le titre n'a pas de page. Le moteur
+                // compte à partir de zéro ; le lecteur à partir de un.
+                let page = sommaire_panneau.pagine.then_some(entry.page);
+                let texte = abrege(
+                    entry.text.trim(),
+                    place_du_titre(state.layout.sidebar_width, level, taille, page.is_some()),
+                );
+
+                let mut titre = row![
+                    barres_hiérarchiques(&guides, est_dernier, level, palette),
+                    palette
+                        .label(texte)
+                        .size(taille)
+                        .font(police)
+                        .color(couleur),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center);
+
+                if let Some(page) = page {
+                    titre = titre.push(Space::new().width(Length::Fill));
+                    titre = titre.push(
                         palette
-                            .label(entry.text.trim())
-                            .size(taille)
-                            .font(police)
-                            .color(couleur),
-                    ]
-                    .spacing(8)
-                    .align_y(Alignment::Center)
-                    .height(Length::Fixed(ENTRY_HEIGHT)),
-                )
-                .width(Length::Fill)
-                .padding([0, 6])
-                .style(move |_| iced::widget::container::Style {
-                    background: survole.then_some(palette.surface_hover.into()),
-                    border: iced::Border {
-                        radius: crate::ui::theme::jetons::RAYON.into(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                });
+                            .label(numero_de_page(page))
+                            .size(theme::jetons::CHAPEAU)
+                            .color(palette.text_muted),
+                    );
+                }
+
+                // Deux boutons, deux rectangles nets : la flèche replie, le
+                // titre mène au titre. Un `mouse_area` par rangée donnait une
+                // zone de clic plus courte que la rangée visible et un survol
+                // qui sautait d'une entrée à l'autre ; un bouton a exactement
+                // la taille de ce qu'il montre.
+                let cible = button(titre.width(Length::Fill))
+                    .padding([0, 4])
+                    .width(Length::Fill)
+                    .height(Length::Fixed(ENTRY_HEIGHT))
+                    .style(move |_theme, status| {
+                        let fond = match status {
+                            iced::widget::button::Status::Hovered
+                            | iced::widget::button::Status::Pressed => {
+                                Some(palette.surface_hover.into())
+                            }
+                            _ => None,
+                        };
+
+                        iced::widget::button::Style {
+                            background: fond,
+                            border: iced::Border {
+                                radius: crate::ui::theme::jetons::RAYON.into(),
+                                ..Default::default()
+                            },
+                            ..Default::default()
+                        }
+                    })
+                    .on_press(Message::SommaireAller {
+                        ligne: entry.line,
+                        page,
+                    });
 
                 sommaire = sommaire.push(
-                    mouse_area(ligne)
-                        .on_press(Message::GotoHeading(index))
-                        .on_enter(Message::SommaireSurvol(Some(index)))
-                        .on_exit(Message::SommaireSurvol(None))
-                        .interaction(iced::mouse::Interaction::Pointer),
+                    row![fleche, cible]
+                        .spacing(2)
+                        .align_y(Alignment::Center)
+                        .height(Length::Fixed(ENTRY_HEIGHT)),
                 );
             }
 
             content = content.push(sommaire);
             content = content.push(Space::new().height(12));
         }
+        sections.push(("sommaire", content.into()));
     }
 
     // Un titre renommé déplace son ancre : les liens internes qui la visaient
@@ -344,9 +419,9 @@ pub fn view(state: &State) -> Element<'_, Message> {
     }
 
     if let Some(cliquee) = &state.plugins.bible.reference_cliquee {
-        content = content.push(separation(palette));
-        content = content.push(Space::new().height(12));
+        let mut content = column![].spacing(2);
         content = content.push(reference_cliquee_section(state, cliquee, palette));
+        sections.push(("reference", content.into()));
     }
 
     if state
@@ -354,14 +429,16 @@ pub fn view(state: &State) -> Element<'_, Message> {
         .fonctionnalites
         .actif(crate::base::valeurs::CLE_REFERENCES_BIBLIQUES)
     {
+        let mut content = column![].spacing(2);
         // ---- Les statistiques des versets cités (l'add-on biblique) ----
         let replie = state.plugins.bible.repliees;
-        content = content.push(separation(palette));
-        content = content.push(Space::new().height(12));
         content = content.push(section_header(
+            "bible",
             "Statistiques bibliques",
             replie,
             Message::StatsReplier,
+            survole(state, "bible"),
+            state.panneau_glisse.is_some(),
             palette,
         ));
         if !replie {
@@ -499,6 +576,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
             content = content.push(Space::new().height(6));
             content = content.push(crate::ui::statistiques::view(state));
         }
+        sections.push(("bible", content.into()));
     }
 
     if state
@@ -506,290 +584,298 @@ pub fn view(state: &State) -> Element<'_, Message> {
         .fonctionnalites
         .actif(crate::base::valeurs::CLE_BIBLIOGRAPHIE)
     {
+        let mut content = column![].spacing(2);
         // ---- La bibliographie ----
-        content = content.push(separation(palette));
-        content = content.push(Space::new().height(12));
 
         // Le titre replie la liste, et le filtre la cherche : une thèse a
         // des centaines de notices, et une liste qui ne se cherche pas est un
         // mur.
         content = content.push(section_header(
+            "bibliographie",
             "Bibliographie",
             state.plugins.bibliographie.repliees,
             Message::ReferencesReplier,
+            survole(state, "bibliographie"),
+            state.panneau_glisse.is_some(),
             palette,
         ));
 
-        // Les gestes de la bibliographie, **en icônes** (bug-report
-        // 2026-11-03) : création, import, recherche. Le lien Zotero a sa
-        // propre ligne, nommée, pour être visible sans survol.
-        let mut gestes = row![].spacing(2).align_y(Alignment::Center);
-        if state.project.bibliography.is_none() {
+        // Repliée, la section ne garde que son titre : les gestes, le lien
+        // Zotero, la recherche et la liste appartiennent au corps. Un repli
+        // qui laisse des boutons est un demi-repli.
+        if !state.plugins.bibliographie.repliees {
+            // Les gestes de la bibliographie, **en icônes** (bug-report
+            // 2026-11-03) : création, import, recherche. Le lien Zotero a sa
+            // propre ligne, nommée, pour être visible sans survol.
+            let mut gestes = row![].spacing(2).align_y(Alignment::Center);
+            if state.project.bibliography.is_none() {
+                gestes = gestes.push(tooltip(
+                    button(theme::icon(
+                        lucide_icons::iced::icon_file_plus::<Theme>(),
+                        13.0,
+                        palette.text,
+                    ))
+                    .on_press(Message::BibliographieCreer)
+                    .padding([4, 6])
+                    .style(move |t, status| entry_style(t, status, palette, false)),
+                    palette
+                        .label("Créer la bibliographie locale")
+                        .size(theme::jetons::DETAIL),
+                    tooltip::Position::Bottom,
+                ));
+            }
             gestes = gestes.push(tooltip(
                 button(theme::icon(
-                    lucide_icons::iced::icon_file_plus::<Theme>(),
+                    lucide_icons::iced::icon_upload::<Theme>(),
                     13.0,
                     palette.text,
                 ))
-                .on_press(Message::BibliographieCreer)
+                .on_press(Message::BibliographieImporter)
                 .padding([4, 6])
                 .style(move |t, status| entry_style(t, status, palette, false)),
                 palette
-                    .label("Créer la bibliographie locale")
+                    .label("Importer un fichier .bib…")
                     .size(theme::jetons::DETAIL),
                 tooltip::Position::Bottom,
             ));
-        }
-        gestes = gestes.push(tooltip(
-            button(theme::icon(
-                lucide_icons::iced::icon_upload::<Theme>(),
-                13.0,
-                palette.text,
-            ))
-            .on_press(Message::BibliographieImporter)
-            .padding([4, 6])
-            .style(move |t, status| entry_style(t, status, palette, false)),
-            palette
-                .label("Importer un fichier .bib…")
-                .size(theme::jetons::DETAIL),
-            tooltip::Position::Bottom,
-        ));
-        gestes = gestes.push(tooltip(
-            button(theme::icon(
-                lucide_icons::iced::icon_search::<Theme>(),
-                13.0,
-                palette.text,
-            ))
-            .on_press(Message::ReferencesRechercheBascule)
-            .padding([4, 6])
-            .style(move |t, status| entry_style(t, status, palette, false)),
-            palette
-                .label("Chercher une référence")
-                .size(theme::jetons::DETAIL),
-            tooltip::Position::Bottom,
-        ));
-        content = content.push(gestes);
-        if state.zotero.source == crate::zotero::Source::Locale {
-            // Le lien ne se cache plus derrière une icône : « ajouter une
-            // collection » doit se voir, même quand la bibliographie locale
-            // est déjà ouverte.
-            content = content.push(Space::new().height(6));
-            content = content.push(
-                button(
-                    row![
-                        theme::icon(
-                            lucide_icons::iced::icon_link::<Theme>(),
-                            11.0,
-                            palette.text_muted,
-                        ),
-                        palette
-                            .label("Lier une collection Zotero…")
-                            .size(theme::jetons::CORPS),
-                    ]
-                    .spacing(6)
-                    .align_y(Alignment::Center),
-                )
-                .on_press(Message::ZoteroLierOuvrir)
-                .padding([4, 8])
-                .width(Fill)
+            gestes = gestes.push(tooltip(
+                button(theme::icon(
+                    lucide_icons::iced::icon_search::<Theme>(),
+                    13.0,
+                    palette.text,
+                ))
+                .on_press(Message::ReferencesRechercheBascule)
+                .padding([4, 6])
                 .style(move |t, status| entry_style(t, status, palette, false)),
-            );
-        }
-
-        // La dernière notice supprimée se ravise d'un geste : sa copie est à
-        // la corbeille, et c'est elle qu'on remet.
-        if let Some(copie) = state.derniere_notice_supprimee.clone() {
-            content = content.push(
-                button(
-                    palette
-                        .label("Restaurer la dernière notice supprimée")
-                        .size(theme::jetons::DETAIL),
-                )
-                .on_press(Message::ReferenceRestaurer(copie))
-                .padding([5, 10])
-                .width(Fill),
-            );
-        }
-
-        // La recherche ne se montre que sur son icône (bug-report 2026-11-03).
-        if !state.plugins.bibliographie.repliees
-            && (state.plugins.bibliographie.recherche_visible
-                || !state.plugins.bibliographie.filtre.is_empty())
-        {
-            content = content.push(
-                text_input(
-                    "chercher une référence",
-                    &state.plugins.bibliographie.filtre,
-                )
-                .on_input(Message::ReferencesFiltrer)
-                .padding(5)
-                .size(theme::jetons::DETAIL)
-                .width(Fill),
-            );
-        }
-
-        let missing = project.bibliography.is_none();
-
-        content = content.push(info_row(
-            theme::icon(
-                lucide_icons::iced::icon_book::<Theme>(),
-                14.0,
-                palette.text_muted,
-            ),
-            "Entrées bibliographiques".to_string(),
-            if missing {
-                "absent".to_string()
-            } else {
-                format!("{} entrée(s)", project.bibliography_entries)
-            },
-            missing,
-            palette,
-        ));
-
-        // Un projet lié vit de sa collection : on le voit, et on peut s'en
-        // dédire ou en choisir une autre. Les deux gestes sont sur leur propre
-        // rangée pour rester lisibles dans un panneau étroit.
-        if let Some(lien) = state.project.zotero.as_ref() {
-            content = content.push(Space::new().height(6));
-            content = content.push(
-                column![
-                    row![
-                        theme::icon(
-                            lucide_icons::iced::icon_book::<Theme>(),
-                            11.0,
-                            palette.success,
-                        ),
-                        palette
-                            .label(format!("Zotero · {}", lien.nom))
-                            .size(theme::jetons::CORPS),
-                    ]
-                    .spacing(6)
-                    .align_y(Alignment::Center),
-                    row![
-                        button(
-                            palette
-                                .label("Synchroniser")
-                                .size(theme::jetons::DETAIL)
-                                .color(palette.text_muted)
-                        )
-                        .on_press(Message::ZoteroSynchroniser)
-                        .padding([4, 8]),
-                        button(
-                            palette
-                                .label("Changer…")
-                                .size(theme::jetons::DETAIL)
-                                .color(palette.text_muted)
-                        )
-                        .on_press(Message::ZoteroLierOuvrir)
-                        .padding([4, 8]),
-                        button(
-                            palette
-                                .label("Délier")
-                                .size(theme::jetons::DETAIL)
-                                .color(palette.text_muted)
-                        )
-                        .on_press(Message::ZoteroDelier)
-                        .padding([4, 8]),
-                    ]
-                    .spacing(4)
-                    .align_y(Alignment::Center),
-                ]
-                .spacing(4),
-            );
-        }
-        // Le lien Zotero s'est joint à la rangée de gestes (bug-report
-        // 2026-11-03) — l'icône, comme les autres.
-
-        // Une notice s'ajoute quand la bibliothèque est la sienne : seule une
-        // bibliothèque locale s'écrit.
-        let locale = state.zotero.source == crate::zotero::Source::Locale;
-
-        if locale && !missing {
-            content = content.push(Space::new().height(6));
-
-            let mut gestes_locaux = row![
-                button(
-                    row![
-                        theme::icon(
-                            lucide_icons::iced::icon_plus::<Theme>(),
-                            11.0,
-                            palette.text_muted,
-                        ),
-                        palette
-                            .label("Nouvelle référence")
-                            .size(theme::jetons::CORPS),
-                    ]
-                    .spacing(6)
-                    .align_y(Alignment::Center),
-                )
-                .on_press(Message::EditionReferenceNouveau)
-                .padding([4, 8])
-                .width(Fill)
-                .style(move |t, status| entry_style(t, status, palette, false))
-            ]
-            .spacing(4)
-            .align_y(Alignment::Center);
-
-            // Le geste destructeur est nommé, pas caché dans une icône : la
-            // confirmation et la copie de la corbeille restent la sécurité.
-            if !state.bibliography.is_empty() {
-                gestes_locaux = gestes_locaux.push(
+                palette
+                    .label("Chercher une référence")
+                    .size(theme::jetons::DETAIL),
+                tooltip::Position::Bottom,
+            ));
+            content = content.push(gestes);
+            if state.zotero.source == crate::zotero::Source::Locale {
+                // Le lien ne se cache plus derrière une icône : « ajouter une
+                // collection » doit se voir, même quand la bibliographie locale
+                // est déjà ouverte.
+                content = content.push(Space::new().height(6));
+                content = content.push(
                     button(
                         row![
                             theme::icon(
-                                lucide_icons::iced::icon_list_x::<Theme>(),
+                                lucide_icons::iced::icon_link::<Theme>(),
                                 11.0,
-                                palette.danger,
+                                palette.text_muted,
                             ),
                             palette
-                                .label("Tout supprimer")
-                                .size(theme::jetons::CORPS)
-                                .color(palette.danger),
+                                .label("Lier une collection Zotero…")
+                                .size(theme::jetons::CORPS),
                         ]
                         .spacing(6)
                         .align_y(Alignment::Center),
                     )
-                    .on_press(Message::ReferencesSupprimerTout)
+                    .on_press(Message::ZoteroLierOuvrir)
                     .padding([4, 8])
+                    .width(Fill)
                     .style(move |t, status| entry_style(t, status, palette, false)),
                 );
             }
 
-            content = content.push(gestes_locaux);
-        }
+            // La dernière notice supprimée se ravise d'un geste : sa copie est à
+            // la corbeille, et c'est elle qu'on remet.
+            if let Some(copie) = state.derniere_notice_supprimee.clone() {
+                content = content.push(
+                    button(
+                        palette
+                            .label("Restaurer la dernière notice supprimée")
+                            .size(theme::jetons::DETAIL),
+                    )
+                    .on_press(Message::ReferenceRestaurer(copie))
+                    .padding([5, 10])
+                    .width(Fill),
+                );
+            }
 
-        // Les clés citables, quand la bibliographie en contient : un clic insère
-        // `@clé` au curseur. Le filtre cherche l'auteur, le titre ou la clé.
-        let filtre = state.plugins.bibliographie.filtre.trim().to_lowercase();
+            // La recherche ne se montre que sur son icône (bug-report 2026-11-03).
+            if !state.plugins.bibliographie.repliees
+                && (state.plugins.bibliographie.recherche_visible
+                    || !state.plugins.bibliographie.filtre.is_empty())
+            {
+                content = content.push(
+                    text_input(
+                        "chercher une référence",
+                        &state.plugins.bibliographie.filtre,
+                    )
+                    .on_input(Message::ReferencesFiltrer)
+                    .padding(5)
+                    .size(theme::jetons::DETAIL)
+                    .width(Fill),
+                );
+            }
 
-        let visibles = state.bibliography.iter().filter(|entry| {
-            filtre.is_empty()
-                || entry.key.to_lowercase().contains(&filtre)
-                || entry.titre.to_lowercase().contains(&filtre)
-                || entry
-                    .annee
-                    .as_deref()
-                    .map(|a| a.to_lowercase().contains(&filtre))
-                    .unwrap_or(false)
-                || entry
-                    .auteurs
-                    .iter()
-                    .any(|(nom, prenom)| format!("{nom} {prenom}").to_lowercase().contains(&filtre))
-        });
+            let missing = project.bibliography.is_none();
 
-        // La recherche trouve ses résultats même la section repliée
-        // (bug-report-10, 2.2).
-        if !state.plugins.bibliographie.repliees || !filtre.is_empty() {
-            for (rang, entry) in visibles.enumerate() {
-                if rang > 0 {
-                    content = content.push(separation(palette));
+            content = content.push(info_row(
+                theme::icon(
+                    lucide_icons::iced::icon_book::<Theme>(),
+                    14.0,
+                    palette.text_muted,
+                ),
+                "Entrées bibliographiques".to_string(),
+                if missing {
+                    "absent".to_string()
+                } else {
+                    format!("{} entrée(s)", project.bibliography_entries)
+                },
+                missing,
+                palette,
+            ));
+
+            // Un projet lié vit de sa collection : on le voit, et on peut s'en
+            // dédire ou en choisir une autre. Les deux gestes sont sur leur propre
+            // rangée pour rester lisibles dans un panneau étroit.
+            if let Some(lien) = state.project.zotero.as_ref() {
+                content = content.push(Space::new().height(6));
+                content = content.push(
+                    column![
+                        row![
+                            theme::icon(
+                                lucide_icons::iced::icon_book::<Theme>(),
+                                11.0,
+                                palette.success,
+                            ),
+                            palette
+                                .label(format!("Zotero · {}", lien.nom))
+                                .size(theme::jetons::CORPS),
+                        ]
+                        .spacing(6)
+                        .align_y(Alignment::Center),
+                        row![
+                            button(
+                                palette
+                                    .label("Synchroniser")
+                                    .size(theme::jetons::DETAIL)
+                                    .color(palette.text_muted)
+                            )
+                            .on_press(Message::ZoteroSynchroniser)
+                            .padding([4, 8]),
+                            button(
+                                palette
+                                    .label("Changer…")
+                                    .size(theme::jetons::DETAIL)
+                                    .color(palette.text_muted)
+                            )
+                            .on_press(Message::ZoteroLierOuvrir)
+                            .padding([4, 8]),
+                            button(
+                                palette
+                                    .label("Délier")
+                                    .size(theme::jetons::DETAIL)
+                                    .color(palette.text_muted)
+                            )
+                            .on_press(Message::ZoteroDelier)
+                            .padding([4, 8]),
+                        ]
+                        .spacing(4)
+                        .align_y(Alignment::Center),
+                    ]
+                    .spacing(4),
+                );
+            }
+            // Le lien Zotero s'est joint à la rangée de gestes (bug-report
+            // 2026-11-03) — l'icône, comme les autres.
+
+            // Une notice s'ajoute quand la bibliothèque est la sienne : seule une
+            // bibliothèque locale s'écrit.
+            let locale = state.zotero.source == crate::zotero::Source::Locale;
+
+            if locale && !missing {
+                content = content.push(Space::new().height(6));
+
+                let mut gestes_locaux = row![
+                    button(
+                        row![
+                            theme::icon(
+                                lucide_icons::iced::icon_plus::<Theme>(),
+                                11.0,
+                                palette.text_muted,
+                            ),
+                            palette
+                                .label("Nouvelle référence")
+                                .size(theme::jetons::CORPS),
+                        ]
+                        .spacing(6)
+                        .align_y(Alignment::Center),
+                    )
+                    .on_press(Message::EditionReferenceNouveau)
+                    .padding([4, 8])
+                    .width(Fill)
+                    .style(move |t, status| entry_style(t, status, palette, false))
+                ]
+                .spacing(4)
+                .align_y(Alignment::Center);
+
+                // Le geste destructeur est nommé, pas caché dans une icône : la
+                // confirmation et la copie de la corbeille restent la sécurité.
+                if !state.bibliography.is_empty() {
+                    gestes_locaux = gestes_locaux.push(
+                        button(
+                            row![
+                                theme::icon(
+                                    lucide_icons::iced::icon_list_x::<Theme>(),
+                                    11.0,
+                                    palette.danger,
+                                ),
+                                palette
+                                    .label("Tout supprimer")
+                                    .size(theme::jetons::CORPS)
+                                    .color(palette.danger),
+                            ]
+                            .spacing(6)
+                            .align_y(Alignment::Center),
+                        )
+                        .on_press(Message::ReferencesSupprimerTout)
+                        .padding([4, 8])
+                        .style(move |t, status| entry_style(t, status, palette, false)),
+                    );
                 }
 
-                let survolee =
-                    state.plugins.bibliographie.survol.as_deref() == Some(entry.key.as_str());
-                content = content.push(citation_row(entry, palette, survolee));
+                content = content.push(gestes_locaux);
+            }
+
+            // Les clés citables, quand la bibliographie en contient : un clic insère
+            // `@clé` au curseur. Le filtre cherche l'auteur, le titre ou la clé.
+            let filtre = state.plugins.bibliographie.filtre.trim().to_lowercase();
+
+            let visibles = state.bibliography.iter().filter(|entry| {
+                filtre.is_empty()
+                    || entry.key.to_lowercase().contains(&filtre)
+                    || entry.titre.to_lowercase().contains(&filtre)
+                    || entry
+                        .annee
+                        .as_deref()
+                        .map(|a| a.to_lowercase().contains(&filtre))
+                        .unwrap_or(false)
+                    || entry.auteurs.iter().any(|(nom, prenom)| {
+                        format!("{nom} {prenom}").to_lowercase().contains(&filtre)
+                    })
+            });
+
+            // La recherche trouve ses résultats même la section repliée
+            // (bug-report-10, 2.2).
+            if !state.plugins.bibliographie.repliees || !filtre.is_empty() {
+                for (rang, entry) in visibles.enumerate() {
+                    if rang > 0 {
+                        content = content.push(separation(palette));
+                    }
+
+                    let survolee =
+                        state.plugins.bibliographie.survol.as_deref() == Some(entry.key.as_str());
+                    content = content.push(citation_row(entry, palette, survolee));
+                }
             }
         }
+
+        sections.push(("bibliographie", content.into()));
     }
 
     if state
@@ -797,128 +883,135 @@ pub fn view(state: &State) -> Element<'_, Message> {
         .fonctionnalites
         .actif(crate::base::valeurs::CLE_GLOSSAIRE)
     {
+        let mut content = column![].spacing(2);
         // ---- Le glossaire ----
-        content = content.push(separation(palette));
-        content = content.push(Space::new().height(12));
 
         // Le titre replie la liste, et le filtre la cherche.
         content = content.push(section_header(
+            "glossaire",
             "Glossaire",
             state.plugins.glossaire.replie,
             Message::GlossaireReplier,
+            survole(state, "glossaire"),
+            state.panneau_glisse.is_some(),
             palette,
         ));
 
-        // Les gestes : un terme s'ajoute, la liste se cherche — en icônes,
-        // comme la bibliographie.
-        let mut gestes = row![].spacing(2).align_y(Alignment::Center);
-        gestes = gestes.push(tooltip(
-            button(theme::icon(
-                lucide_icons::iced::icon_plus::<Theme>(),
-                13.0,
-                palette.text,
-            ))
-            .on_press(Message::GlossaireCreer)
-            .padding([4, 6])
-            .style(move |t, status| entry_style(t, status, palette, false)),
-            palette.label("Nouveau terme").size(theme::jetons::DETAIL),
-            tooltip::Position::Bottom,
-        ));
-        gestes = gestes.push(tooltip(
-            button(theme::icon(
-                lucide_icons::iced::icon_search::<Theme>(),
-                13.0,
-                palette.text,
-            ))
-            .on_press(Message::GlossaireRechercheBascule)
-            .padding([4, 6])
-            .style(move |t, status| entry_style(t, status, palette, false)),
-            palette
-                .label("Chercher un terme")
-                .size(theme::jetons::DETAIL),
-            tooltip::Position::Bottom,
-        ));
-        content = content.push(gestes);
-
-        // La recherche ne se montre que sur son icône (bug-report 2026-11-03).
-        if !state.plugins.glossaire.replie
-            && (state.plugins.glossaire.recherche_visible
-                || !state.plugins.glossaire.filtre.is_empty())
-        {
-            content = content.push(
-                text_input("chercher un terme", &state.plugins.glossaire.filtre)
-                    .on_input(Message::GlossaireFiltrer)
-                    .padding(5)
-                    .size(theme::jetons::DETAIL)
-                    .width(Fill),
-            );
-        }
-
-        // L'état : combien de termes — et le vide dit quoi faire.
-        content = content.push(info_row(
-            theme::icon(
-                lucide_icons::iced::icon_book::<Theme>(),
-                14.0,
-                palette.text_muted,
-            ),
-            "Termes du glossaire".to_string(),
-            if state.plugins.glossaire.entrees.is_empty() {
-                "aucun".to_string()
-            } else {
-                format!("{} terme(s)", state.plugins.glossaire.entrees.len())
-            },
-            state.plugins.glossaire.entrees.is_empty(),
-            palette,
-        ));
-
-        if state.plugins.glossaire.entrees.is_empty() {
-            content = content.push(
-                palette
-                    .label(
-                        "Le glossaire se gère ici : un terme porte sa clé, ses formes et sa \
-                     définition. Un clic sur un terme de la liste l'insère au curseur.",
-                    )
-                    .size(theme::jetons::DETAIL)
-                    .color(palette.text_muted),
-            );
-        }
-
-        // Les termes citables : un clic insère `{{g clé}}` (ou `#gls("clé")`,
-        // selon le dialecte du tampon). Le filtre cherche la clé, les formes
-        // ou la définition.
-        let filtre = state.plugins.glossaire.filtre.trim().to_lowercase();
-
-        let visibles = state.plugins.glossaire.entrees.iter().filter(|entree| {
-            filtre.is_empty()
-                || entree.key.to_lowercase().contains(&filtre)
-                || entree
-                    .short
-                    .as_deref()
-                    .map(|forme| forme.to_lowercase().contains(&filtre))
-                    .unwrap_or(false)
-                || entree
-                    .long
-                    .as_deref()
-                    .map(|forme| forme.to_lowercase().contains(&filtre))
-                    .unwrap_or(false)
-                || entree
-                    .description
-                    .as_deref()
-                    .map(|forme| forme.to_lowercase().contains(&filtre))
-                    .unwrap_or(false)
-        });
-
+        // Même règle : replié, le module ne garde que son titre.
         if !state.plugins.glossaire.replie {
-            for (rang, entree) in visibles.enumerate() {
-                if rang > 0 {
-                    content = content.push(separation(palette));
-                }
+            // Les gestes : un terme s'ajoute, la liste se cherche — en icônes,
+            // comme la bibliographie.
+            let mut gestes = row![].spacing(2).align_y(Alignment::Center);
+            gestes = gestes.push(tooltip(
+                button(theme::icon(
+                    lucide_icons::iced::icon_plus::<Theme>(),
+                    13.0,
+                    palette.text,
+                ))
+                .on_press(Message::GlossaireCreer)
+                .padding([4, 6])
+                .style(move |t, status| entry_style(t, status, palette, false)),
+                palette.label("Nouveau terme").size(theme::jetons::DETAIL),
+                tooltip::Position::Bottom,
+            ));
+            gestes = gestes.push(tooltip(
+                button(theme::icon(
+                    lucide_icons::iced::icon_search::<Theme>(),
+                    13.0,
+                    palette.text,
+                ))
+                .on_press(Message::GlossaireRechercheBascule)
+                .padding([4, 6])
+                .style(move |t, status| entry_style(t, status, palette, false)),
+                palette
+                    .label("Chercher un terme")
+                    .size(theme::jetons::DETAIL),
+                tooltip::Position::Bottom,
+            ));
+            content = content.push(gestes);
 
-                let survolee =
-                    state.plugins.glossaire.survol.as_deref() == Some(entree.key.as_str());
-                content = content.push(glossaire_row(entree, palette, survolee));
+            // La recherche ne se montre que sur son icône (bug-report 2026-11-03).
+            if !state.plugins.glossaire.replie
+                && (state.plugins.glossaire.recherche_visible
+                    || !state.plugins.glossaire.filtre.is_empty())
+            {
+                content = content.push(
+                    text_input("chercher un terme", &state.plugins.glossaire.filtre)
+                        .on_input(Message::GlossaireFiltrer)
+                        .padding(5)
+                        .size(theme::jetons::DETAIL)
+                        .width(Fill),
+                );
+            }
+
+            // L'état : combien de termes — et le vide dit quoi faire.
+            content = content.push(info_row(
+                theme::icon(
+                    lucide_icons::iced::icon_book::<Theme>(),
+                    14.0,
+                    palette.text_muted,
+                ),
+                "Termes du glossaire".to_string(),
+                if state.plugins.glossaire.entrees.is_empty() {
+                    "aucun".to_string()
+                } else {
+                    format!("{} terme(s)", state.plugins.glossaire.entrees.len())
+                },
+                state.plugins.glossaire.entrees.is_empty(),
+                palette,
+            ));
+
+            if state.plugins.glossaire.entrees.is_empty() {
+                content = content.push(
+                    palette
+                        .label(
+                            "Le glossaire se gère ici : un terme porte sa clé, ses formes et sa \
+                     définition. Un clic sur un terme de la liste l'insère au curseur.",
+                        )
+                        .size(theme::jetons::DETAIL)
+                        .color(palette.text_muted),
+                );
+            }
+
+            // Les termes citables : un clic insère `{{g clé}}` (ou `#gls("clé")`,
+            // selon le dialecte du tampon). Le filtre cherche la clé, les formes
+            // ou la définition.
+            let filtre = state.plugins.glossaire.filtre.trim().to_lowercase();
+
+            let visibles = state.plugins.glossaire.entrees.iter().filter(|entree| {
+                filtre.is_empty()
+                    || entree.key.to_lowercase().contains(&filtre)
+                    || entree
+                        .short
+                        .as_deref()
+                        .map(|forme| forme.to_lowercase().contains(&filtre))
+                        .unwrap_or(false)
+                    || entree
+                        .long
+                        .as_deref()
+                        .map(|forme| forme.to_lowercase().contains(&filtre))
+                        .unwrap_or(false)
+                    || entree
+                        .description
+                        .as_deref()
+                        .map(|forme| forme.to_lowercase().contains(&filtre))
+                        .unwrap_or(false)
+            });
+
+            if !state.plugins.glossaire.replie {
+                for (rang, entree) in visibles.enumerate() {
+                    if rang > 0 {
+                        content = content.push(separation(palette));
+                    }
+
+                    let survolee =
+                        state.plugins.glossaire.survol.as_deref() == Some(entree.key.as_str());
+                    content = content.push(glossaire_row(entree, palette, survolee));
+                }
             }
         }
+
+        sections.push(("glossaire", content.into()));
     }
 
     // ---- Les personnes citées ----
@@ -931,13 +1024,32 @@ pub fn view(state: &State) -> Element<'_, Message> {
         .fonctionnalites
         .actif(crate::base::valeurs::CLE_PERSONNES)
     {
-        content = content.push(separation(palette));
-        content = content.push(Space::new().height(12));
-        content = content.push(
+        let mut content = column![].spacing(2);
+        content = content.push(zone_de_module(
+            "personnes",
             row![
-                palette
-                    .label("Personnes citées")
-                    .size(theme::jetons::SAILLANT),
+                // Le titre replie la section, comme les autres modules.
+                button(
+                    row![
+                        theme::icon(
+                            if state.personnes_section_replie {
+                                lucide_icons::iced::icon_chevron_right::<Theme>()
+                            } else {
+                                lucide_icons::iced::icon_chevron_down::<Theme>()
+                            },
+                            12.0,
+                            palette.text_muted,
+                        ),
+                        palette
+                            .label("Personnes citées")
+                            .size(theme::jetons::SAILLANT),
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center),
+                )
+                .on_press(Message::PersonnesSectionReplier)
+                .padding([2, 0])
+                .style(move |t, status| entry_style(t, status, palette, false)),
                 Space::new().width(Length::Fill),
                 button(
                     palette
@@ -948,196 +1060,252 @@ pub fn view(state: &State) -> Element<'_, Message> {
                 .on_press(Message::PersonnesFenetreOuvrir)
                 .padding([2, 5])
                 .style(move |t, status| entry_style(t, status, palette, false)),
+                poignee("personnes", palette),
             ]
             .spacing(4)
-            .align_y(Alignment::Center),
-        );
-        content = content.push(
-            palette
-                .label("Registre et index nominum")
-                .size(theme::jetons::DETAIL)
-                .color(palette.text_muted),
-        );
-        content = content.push(
-            row![
-                button(
-                    palette
-                        .label("Insérer une personne")
-                        .size(theme::jetons::DETAIL),
-                )
-                .on_press(Message::PersonnePanneauOuvrir)
-                .padding([4, 8])
-                .style(move |t, status| entry_style(t, status, palette, false)),
-                button(palette.label("Registre").size(theme::jetons::DETAIL),)
-                    .on_press(Message::PersonnesFenetreOuvrir)
+            .align_y(Alignment::Center)
+            .into(),
+            survole(state, "personnes"),
+            state.panneau_glisse.is_some(),
+            palette,
+        ));
+
+        // Repliée, la section ne garde que son titre.
+        if !state.personnes_section_replie {
+            content = content.push(
+                palette
+                    .label("Registre et index nominum")
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
+            );
+            content = content.push(
+                row![
+                    button(
+                        palette
+                            .label("Insérer une personne")
+                            .size(theme::jetons::DETAIL),
+                    )
+                    .on_press(Message::PersonnePanneauOuvrir)
                     .padding([4, 8])
                     .style(move |t, status| entry_style(t, status, palette, false)),
-            ]
-            .spacing(6),
-        );
+                    button(palette.label("Registre").size(theme::jetons::DETAIL),)
+                        .on_press(Message::PersonnesFenetreOuvrir)
+                        .padding([4, 8])
+                        .style(move |t, status| entry_style(t, status, palette, false)),
+                ]
+                .spacing(6),
+            );
+        }
+
+        sections.push(("personnes", content.into()));
     }
 
     // ---- Les projets ----
+    {
+        let mut content = column![].spacing(2);
 
-    content = content.push(Space::new().height(18));
-    content = content.push(section_header(
-        "Projets",
-        state.projets_section_replie,
-        Message::ProjetsSectionReplier,
-        palette,
-    ));
+        content = content.push(section_header(
+            "projets",
+            "Projets",
+            state.projets_section_replie,
+            Message::ProjetsSectionReplier,
+            survole(state, "projets"),
+            state.panneau_glisse.is_some(),
+            palette,
+        ));
 
-    if !state.projets_section_replie {
-        // La liste des projets : l'étagère se choisit **au menu** (pas une
-        // bascule), et la recherche ne se montre que sur son icône
-        // (bug-report 2026-11-03).
-        let etageres = &state.etageres;
-        let mut choix_etages = vec!["Mon étagère".to_string(), "Tous".to_string()];
-        let mut noms: Vec<String> = state.etageres_ordre.clone();
-        noms.extend(
-            etageres
-                .values()
-                .filter(|etagere| !etagere.trim().is_empty())
-                .cloned(),
-        );
-        let mut vus = std::collections::HashSet::new();
-        noms.retain(|nom| !nom.trim().is_empty() && vus.insert(nom.trim().to_string()));
-        choix_etages.extend(noms);
-
-        content = content.push(
-            row![
-                button(theme::icon(
-                    lucide_icons::iced::icon_search::<Theme>(),
-                    13.0,
-                    palette.text,
-                ))
-                .on_press(Message::ProjetsRechercheBascule)
-                .padding([4, 6])
-                .style(move |t, status| entry_style(t, status, palette, false)),
-                // La bibliothèque, vue étagères — l’accès depuis la
-                // section Projets (bug-report-10, 2.3).
-                tooltip(
-                    button(theme::icon(
-                        lucide_icons::iced::icon_library::<Theme>(),
-                        13.0,
-                        if state.projets_vue {
-                            palette.accent
-                        } else {
-                            palette.text
-                        },
-                    ))
-                    .on_press(Message::ProjetsVue)
-                    .padding([4, 6])
-                    .style(move |t, status| { entry_style(t, status, palette, state.projets_vue) }),
-                    container(palette.label("La bibliothèque, vue étagères").size(12))
-                        .padding([4, 8]),
-                    tooltip::Position::Bottom,
-                ),
-                pick_list(
-                    choix_etages,
-                    Some(state.projets_etage.clone()),
-                    Message::ProjetsEtageChoisie
-                )
-                .text_size(theme::jetons::DETAIL)
-                .padding([3, 6])
-                .width(Fill),
-            ]
-            .spacing(6),
-        );
-        if state.projets_recherche_visible || !state.projets_recherche.is_empty() {
-            content = content.push(
-                text_input("chercher un projet…", &state.projets_recherche)
-                    .on_input(Message::ProjetsRecherche)
-                    .padding([3, 8])
-                    .size(theme::jetons::DETAIL)
-                    .width(Fill),
+        if !state.projets_section_replie {
+            // La liste des projets : l'étagère se choisit **au menu** (pas une
+            // bascule), et la recherche ne se montre que sur son icône
+            // (bug-report 2026-11-03).
+            let etageres = &state.etageres;
+            let mut choix_etages = vec!["Mon étagère".to_string(), "Tous".to_string()];
+            let mut noms: Vec<String> = state.etageres_ordre.clone();
+            noms.extend(
+                etageres
+                    .values()
+                    .filter(|etagere| !etagere.trim().is_empty())
+                    .cloned(),
             );
-        }
+            let mut vus = std::collections::HashSet::new();
+            noms.retain(|nom| !nom.trim().is_empty() && vus.insert(nom.trim().to_string()));
+            choix_etages.extend(noms);
 
-        let visibles = projets_visibles(
-            &state.projects,
-            project,
-            etageres,
-            &state.projets_etage,
-            &state.projets_recherche,
-        );
-
-        // Le projet courant en tête : la liste sert à en changer, pas à se repérer.
-        for (rang, other) in visibles.iter().enumerate() {
-            if rang > 0 {
-                content = content.push(separation(palette));
+            content = content.push(
+                row![
+                    button(theme::icon(
+                        lucide_icons::iced::icon_search::<Theme>(),
+                        13.0,
+                        palette.text,
+                    ))
+                    .on_press(Message::ProjetsRechercheBascule)
+                    .padding([4, 6])
+                    .style(move |t, status| entry_style(t, status, palette, false)),
+                    // La bibliothèque, vue étagères — l’accès depuis la
+                    // section Projets (bug-report-10, 2.3).
+                    tooltip(
+                        button(theme::icon(
+                            lucide_icons::iced::icon_library::<Theme>(),
+                            13.0,
+                            if state.projets_vue {
+                                palette.accent
+                            } else {
+                                palette.text
+                            },
+                        ))
+                        .on_press(Message::ProjetsVue)
+                        .padding([4, 6])
+                        .style(move |t, status| {
+                            entry_style(t, status, palette, state.projets_vue)
+                        }),
+                        container(palette.label("La bibliothèque, vue étagères").size(12))
+                            .padding([4, 8]),
+                        tooltip::Position::Bottom,
+                    ),
+                    pick_list(
+                        choix_etages,
+                        Some(state.projets_etage.clone()),
+                        Message::ProjetsEtageChoisie
+                    )
+                    .text_size(theme::jetons::DETAIL)
+                    .padding([3, 6])
+                    .width(Fill),
+                ]
+                .spacing(6),
+            );
+            if state.projets_recherche_visible || !state.projets_recherche.is_empty() {
+                content = content.push(
+                    text_input("chercher un projet…", &state.projets_recherche)
+                        .on_input(Message::ProjetsRecherche)
+                        .padding([3, 8])
+                        .size(theme::jetons::DETAIL)
+                        .width(Fill),
+                );
             }
 
-            let is_current = other.dir == project.dir;
-            let survole = state.survol_projet.as_deref() == Some(other.dir.as_path());
+            let visibles = projets_visibles(
+                &state.projects,
+                project,
+                etageres,
+                &state.projets_etage,
+                &state.projets_recherche,
+            );
 
-            let mut ligne = row![
+            // Le projet courant en tête : la liste sert à en changer, pas à se repérer.
+            for (rang, other) in visibles.iter().enumerate() {
+                if rang > 0 {
+                    content = content.push(separation(palette));
+                }
+
+                let is_current = other.dir == project.dir;
+                let survole = state.survol_projet.as_deref() == Some(other.dir.as_path());
+
+                let mut ligne = row![
+                    button(
+                        row![palette.label(other.name.clone()).size(theme::jetons::CORPS)]
+                            .align_y(Alignment::Center)
+                            .height(Length::Fill),
+                    )
+                    .on_press(Message::OpenProject(other.dir.clone()))
+                    .width(Fill)
+                    .height(Length::Fixed(ENTRY_HEIGHT))
+                    .padding([4, 8])
+                    .style(move |t, status| entry_style(t, status, palette, is_current)),
+                ]
+                .spacing(2);
+
+                if survole {
+                    ligne = ligne.push(
+                        button(theme::icon(
+                            lucide_icons::iced::icon_pencil::<Theme>(),
+                            12.0,
+                            palette.text_muted,
+                        ))
+                        .on_press(Message::ProjetRenommer(other.dir.clone()))
+                        .padding([4, 6])
+                        .style(move |t, status| entry_style(t, status, palette, false)),
+                    );
+                    ligne = ligne.push(
+                        button(theme::icon(
+                            lucide_icons::iced::icon_trash_2::<Theme>(),
+                            12.0,
+                            palette.text_muted,
+                        ))
+                        .on_press(Message::ProjetSupprimer(other.dir.clone()))
+                        .padding([4, 6])
+                        .style(move |t, status| delete_style(t, status, palette)),
+                    );
+                }
+
+                let dir_clone = other.dir.clone();
+                content = content.push(
+                    iced::widget::mouse_area(ligne)
+                        .on_enter(Message::SurvolProjet(Some(dir_clone.clone())))
+                        .on_exit(Message::SurvolProjet(None)),
+                );
+            }
+
+            // Un seul bouton : la création ouvre sa fenêtre, plutôt que de tenir
+            // champs et boutons en permanence dans le panneau.
+            content = content.push(
                 button(
-                    row![palette.label(other.name.clone()).size(theme::jetons::CORPS)]
-                        .align_y(Alignment::Center)
-                        .height(Length::Fill),
+                    row![
+                        theme::icon(
+                            lucide_icons::iced::icon_plus::<Theme>(),
+                            13.0,
+                            palette.text_muted
+                        ),
+                        palette.label("Nouveau projet").size(theme::jetons::CORPS),
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center)
+                    .height(Length::Fill),
                 )
-                .on_press(Message::OpenProject(other.dir.clone()))
+                .on_press(Message::ProjetCreer)
                 .width(Fill)
                 .height(Length::Fixed(ENTRY_HEIGHT))
                 .padding([4, 8])
-                .style(move |t, status| entry_style(t, status, palette, is_current)),
-            ]
-            .spacing(2);
-
-            if survole {
-                ligne = ligne.push(
-                    button(theme::icon(
-                        lucide_icons::iced::icon_pencil::<Theme>(),
-                        12.0,
-                        palette.text_muted,
-                    ))
-                    .on_press(Message::ProjetRenommer(other.dir.clone()))
-                    .padding([4, 6])
-                    .style(move |t, status| entry_style(t, status, palette, false)),
-                );
-                ligne = ligne.push(
-                    button(theme::icon(
-                        lucide_icons::iced::icon_trash_2::<Theme>(),
-                        12.0,
-                        palette.text_muted,
-                    ))
-                    .on_press(Message::ProjetSupprimer(other.dir.clone()))
-                    .padding([4, 6])
-                    .style(move |t, status| delete_style(t, status, palette)),
-                );
-            }
-
-            let dir_clone = other.dir.clone();
-            content = content.push(
-                iced::widget::mouse_area(ligne)
-                    .on_enter(Message::SurvolProjet(Some(dir_clone.clone())))
-                    .on_exit(Message::SurvolProjet(None)),
+                .style(move |t, status| entry_style(t, status, palette, false)),
             );
         }
 
-        // Un seul bouton : la création ouvre sa fenêtre, plutôt que de tenir
-        // champs et boutons en permanence dans le panneau.
-        content = content.push(
-            button(
-                row![
-                    theme::icon(
-                        lucide_icons::iced::icon_plus::<Theme>(),
-                        13.0,
-                        palette.text_muted
-                    ),
-                    palette.label("Nouveau projet").size(theme::jetons::CORPS),
-                ]
-                .spacing(6)
-                .align_y(Alignment::Center)
-                .height(Length::Fill),
-            )
-            .on_press(Message::ProjetCreer)
-            .width(Fill)
-            .height(Length::Fixed(ENTRY_HEIGHT))
-            .padding([4, 8])
-            .style(move |t, status| entry_style(t, status, palette, false)),
-        );
+        sections.push(("projets", content.into()));
+    }
+
+    // Les modules se composent dans l'ordre retenu, et seulement ceux qui ont
+    // quelque chose à montrer. La référence cliquée reste collée à la
+    // statistique biblique : c'est un détail de ce module, pas un module.
+    let mut ordre_modules: Vec<(&'static str, Element<'_, Message>)> = Vec::new();
+
+    for identifiant in crate::app::state::ordre_du_panneau(&state.panneau_ordre) {
+        if let Some(position) = sections.iter().position(|(id, _)| *id == identifiant) {
+            ordre_modules.push((identifiant, sections.remove(position).1));
+        }
+
+        if identifiant == "bible"
+            && let Some(position) = sections.iter().position(|(id, _)| *id == "reference")
+        {
+            ordre_modules.push(("reference", sections.remove(position).1));
+        }
+    }
+
+    for (posees, (identifiant, module)) in ordre_modules.into_iter().enumerate() {
+        if posees > 0 {
+            content = content.push(separation(palette));
+            content = content.push(Space::new().height(12));
+        }
+
+        // La barre d'insertion : un trait d'accent juste au-dessus du module
+        // survolé, là où le module saisi va se poser.
+        if state
+            .panneau_glisse
+            .is_some_and(|saisi| saisi != identifiant)
+            && state.panneau_survol == Some(identifiant)
+        {
+            content = content.push(barre_d_insertion(palette));
+        }
+
+        content = content.push(module);
     }
 
     let sortie: Element<'_, Message> = container(scrollable(content).width(Fill).height(Fill))
@@ -1583,12 +1751,15 @@ fn tronquer(texte: &str, largeur: usize) -> String {
 /// exactement la même typographie, le même espacement et le même indicateur
 /// d'état : c'est ce qui fait du panneau un ensemble, pas cinq interfaces.
 fn section_header<'a>(
+    identifiant: &'static str,
     title: &'a str,
     replie: bool,
     action: Message,
+    en_survol: bool,
+    en_glisse: bool,
     palette: Palette,
 ) -> Element<'a, Message> {
-    button(
+    let entete = button(
         row![
             theme::icon(
                 if replie {
@@ -1606,8 +1777,67 @@ fn section_header<'a>(
     )
     .on_press(action)
     .padding([2, 4])
-    .style(move |t, status| entry_style(t, status, palette, false))
+    .width(Length::Fill)
+    .style(move |t, status| entry_style(t, status, palette, false));
+
+    // La poignée est **hors** du bouton : presser le titre replie, presser la
+    // poignée saisit. Un `mouse_area` qui saisirait le titre avalerait le
+    // clic, et la section ne se replierait plus.
+    let ligne = row![entete.width(Length::Fill), poignee(identifiant, palette),]
+        .spacing(4)
+        .align_y(Alignment::Center);
+
+    zone_de_module(identifiant, ligne.into(), en_survol, en_glisse, palette)
+}
+
+/// La poignée d'un module : on la presse, on glisse, on pose.
+fn poignee<'a>(identifiant: &'static str, palette: Palette) -> Element<'a, Message> {
+    mouse_area(theme::icon(
+        lucide_icons::iced::icon_grip_vertical::<Theme>(),
+        12.0,
+        palette.text_muted,
+    ))
+    .on_press(Message::PanneauSaisir(identifiant))
+    .interaction(iced::mouse::Interaction::Grab)
     .into()
+}
+
+/// La zone d'un module : on la saisit, on la survole, on la pose.
+///
+/// Presser le titre arme un déplacement ; relâcher sur un autre titre échange
+/// leurs places. Un clic sans mouvement garde son sens : replier.
+fn zone_de_module<'a>(
+    identifiant: &'static str,
+    entete: Element<'a, Message>,
+    en_survol: bool,
+    en_glisse: bool,
+    palette: Palette,
+) -> Element<'a, Message> {
+    let boite =
+        container(entete)
+            .width(Length::Fill)
+            .style(move |_| iced::widget::container::Style {
+                background: en_survol.then(|| palette.surface_hover.into()),
+                ..Default::default()
+            });
+
+    // Les écouteurs ne servent que pendant un déplacement. Les poser toujours
+    // ferait publier un message au moindre survol — et, pire, armerait un
+    // déplacement à chaque clic sur un titre : la pose suivante déplacerait le
+    // module, et l'ordre s'écrirait sur le disque à chaque relâchement.
+    if !en_glisse {
+        return boite.into();
+    }
+
+    mouse_area(boite)
+        .on_enter(Message::PanneauSurvol(identifiant))
+        .on_release(Message::PanneauPoser)
+        .into()
+}
+
+/// Ce module est-il survolé pendant un déplacement ?
+fn survole(state: &State, identifiant: &'static str) -> bool {
+    state.panneau_glisse.is_some() && state.panneau_survol == Some(identifiant)
 }
 
 /// Nombre de mots, groupé par milliers pour rester lisible.
@@ -1629,8 +1859,95 @@ fn format_count(words: usize) -> String {
     grouped.chars().rev().collect()
 }
 
-/// Entrée de liste : rien au repos, une brume au survol, et la sélection
-/// **par la bordure** — le bloc de couleur ne se teinte pas.
+/// Le sommaire du panneau.
+///
+/// La composition est la meilleure source — elle seule connaît les pages. Mais
+/// elle n'existe que si un aperçu a été compilé : le panneau ne doit pas
+/// attendre cela pour lister les titres. À défaut, ils viennent du document
+/// lui-même, sans page.
+pub(crate) fn sommaire_du_panneau(state: &State) -> Sommaire {
+    if !state.render.outline.is_empty() {
+        // La composition peut nommer des titres venus d'un autre fichier — la
+        // page de garde, par exemple. Ils n'ont pas de ligne dans le document
+        // ouvert : les garder ferait sauter au mauvais endroit. On ne garde
+        // donc que les titres du document, sauf si le filtre ne laisse rien —
+        // mieux vaut une liste imparfaite qu'une liste vide.
+        //
+        // Le nom seul, jamais `same_file` : celui-ci canonise ses chemins, et
+        // un appel au système de fichiers par entrée et par message est
+        // exactement ce qui fait ramer une vue.
+        let ouvert = state
+            .editor
+            .path
+            .as_deref()
+            .and_then(std::path::Path::file_name);
+
+        let du_document: Vec<_> = state
+            .render
+            .outline
+            .iter()
+            .filter(|entree| {
+                match (
+                    entree.file.as_deref().and_then(std::path::Path::file_name),
+                    ouvert,
+                ) {
+                    (Some(nom), Some(ouvert)) => nom == ouvert,
+                    (None, _) => true,
+                    (Some(_), None) => false,
+                }
+            })
+            .cloned()
+            .collect();
+
+        let titres = if du_document.is_empty() {
+            state.render.outline.clone()
+        } else {
+            du_document
+        };
+
+        return Sommaire {
+            titres,
+            pagine: true,
+        };
+    }
+
+    let contenu = state.editor.content();
+
+    Sommaire {
+        titres: crate::langage::parse::titres_du_texte(&contenu)
+            .into_iter()
+            .map(|titre| crate::typst::render::OutlineEntry {
+                level: titre.level as usize,
+                text: titre.text,
+                file: state.editor.path.clone(),
+                line: titre.line,
+                page: 0,
+            })
+            .collect(),
+        pagine: false,
+    }
+}
+
+/// Le sommaire du panneau, et ce qu'on sait de ses pages.
+pub(crate) struct Sommaire {
+    pub titres: Vec<crate::typst::render::OutlineEntry>,
+    /// La composition a-t-elle donné les pages ? Sans elle, `page` vaut zéro
+    /// par défaut et ne veut rien dire — l'afficher inventerait une page 1.
+    pub pagine: bool,
+}
+
+/// Le trait d'accent qui montre où le module saisi va se poser.
+fn barre_d_insertion(palette: Palette) -> Element<'static, Message> {
+    iced::widget::container(iced::widget::Space::new())
+        .width(Fill)
+        .height(Length::Fixed(2.0))
+        .style(move |_| iced::widget::container::Style {
+            background: Some(palette.accent.into()),
+            ..Default::default()
+        })
+        .into()
+}
+
 /// Un filet entre deux entrées : les listes se lisent ligne à ligne.
 ///
 /// Sans lui, une bibliothèque de notices est un mur de texte ; avec lui,
@@ -1746,6 +2063,91 @@ fn a_un_enfant(niveaux: &[usize], index: usize) -> bool {
         .is_some_and(|suivant| *suivant > level)
 }
 
+/// La clé d'un titre du sommaire.
+///
+/// Le niveau, le texte et le rang parmi les homonymes : deux « Mise en
+/// situation » restent distinctes, et écrire un paragraphe au-dessus d'un
+/// chapitre ne rouvre pas sa branche.
+fn cles_du_sommaire(outline: &[crate::typst::render::OutlineEntry]) -> Vec<String> {
+    let mut rangs: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+
+    outline
+        .iter()
+        .map(|entree| {
+            let socle = format!("{}|{}", entree.level, entree.text.trim());
+            let rang = rangs.entry(socle.clone()).or_insert(0);
+            let cle = format!("{socle}|{rang}");
+            *rang += 1;
+            cle
+        })
+        .collect()
+}
+
+/// Les titres qu'une branche repliée cache.
+///
+/// Un titre est caché quand un de ses ancêtres est replié ; la branche se
+/// referme au premier titre de niveau égal ou supérieur.
+fn titres_caches(
+    niveaux: &[usize],
+    cles: &[String],
+    replies: &std::collections::HashSet<String>,
+) -> Vec<bool> {
+    let mut caches = vec![false; niveaux.len()];
+    let mut ancetres: Vec<(usize, bool)> = Vec::new();
+
+    for (rang, level) in niveaux.iter().enumerate() {
+        while ancetres.last().is_some_and(|(niveau, _)| niveau >= level) {
+            ancetres.pop();
+        }
+
+        if ancetres.iter().any(|(_, replie)| *replie) {
+            caches[rang] = true;
+        }
+
+        ancetres.push((*level, replies.contains(&cles[rang])));
+    }
+
+    caches
+}
+
+/// Coupe un titre trop long, avec des points de suspension.
+fn abrege(texte: &str, place: usize) -> String {
+    if texte.chars().count() <= place {
+        return texte.to_string();
+    }
+
+    let garde: String = texte.chars().take(place.saturating_sub(1)).collect();
+    format!("{}…", garde.trim_end())
+}
+
+/// Le numéro de page tel qu'un lecteur le lit.
+///
+/// Le moteur compte à partir de zéro, le lecteur à partir de un : sans ce
+/// passage, tout le sommaire aurait une page de retard.
+fn numero_de_page(page: usize) -> String {
+    (page + 1).to_string()
+}
+
+/// La place d'un titre dans sa rangée, en caractères.
+///
+/// Elle se mesure : la largeur du panneau, moins ses marges, la flèche, les
+/// guides de hiérarchie et le numéro de page. Un budget fixe de caractères se
+/// trompait des deux côtés — trop court sur un panneau large, débordant sur un
+/// panneau étroit.
+fn place_du_titre(largeur_du_panneau: f32, level: usize, taille: f32, avec_page: bool) -> usize {
+    let marge = 24.0;
+    let fleche = 16.0;
+    let guides = (level as f32 + 1.0) * PAS_HIERARCHIE;
+    let page = if avec_page { 30.0 } else { 0.0 };
+
+    // Largeur moyenne d'un caractère de l'interface, à ce corps.
+    let par_caractere = (taille * 0.52).max(1.0);
+
+    let place = largeur_du_panneau - marge - fleche - guides - page;
+
+    ((place / par_caractere).floor() as usize).clamp(8, 120)
+}
+
 /// La largeur de la zone de barres, pour un nombre de guides.
 fn largeur_barres(guides: usize) -> f32 {
     guides as f32 * PAS_HIERARCHIE + PAS_HIERARCHIE + 8.0
@@ -1843,6 +2245,8 @@ fn barres_hiérarchiques(
     .into()
 }
 
+/// Entrée de liste : rien au repos, une brume au survol, et la sélection
+/// **par la bordure** — le bloc de couleur ne se teinte pas.
 fn entry_style(
     _t: &Theme,
     status: button::Status,
@@ -2099,5 +2503,109 @@ mod tests_barres {
         // La largeur suit le même pas ; la racine n'a que sa pastille.
         assert_eq!(largeur_barres(0), 24.0);
         assert_eq!(largeur_barres(2), 56.0);
+    }
+
+    use crate::ui::sidebar::{
+        abrege, cles_du_sommaire, numero_de_page, place_du_titre, titres_caches,
+    };
+
+    /// Replier un chapitre cache ses sous-titres, et rien d'autre.
+    #[test]
+    fn une_branche_repliee_cache_ses_descendants() {
+        use std::collections::HashSet;
+
+        // 1. Chapitre — 2. Section — 2. Section — 1. Chapitre — 2. Section
+        let niveaux = [0, 1, 1, 0, 1];
+        let cles: Vec<String> = (0..niveaux.len())
+            .map(|rang| format!("cle{rang}"))
+            .collect();
+
+        let mut replies = HashSet::new();
+        replies.insert("cle0".to_string());
+
+        let caches = titres_caches(&niveaux, &cles, &replies);
+
+        assert_eq!(caches, vec![false, true, true, false, false]);
+    }
+
+    /// Une branche repliée puis rouverte rend ses descendants, et replier le
+    /// second chapitre ne touche pas au premier.
+    #[test]
+    fn chaque_branche_se_replie_pour_son_compte() {
+        use std::collections::HashSet;
+
+        let niveaux = [0, 1, 1, 0, 1];
+        let cles: Vec<String> = (0..niveaux.len())
+            .map(|rang| format!("cle{rang}"))
+            .collect();
+
+        let mut replies = HashSet::new();
+        replies.insert("cle3".to_string());
+
+        assert_eq!(
+            titres_caches(&niveaux, &cles, &replies),
+            vec![false, false, false, false, true]
+        );
+    }
+
+    /// Deux titres homonymes ont deux clés ; écrire au-dessus ne les change
+    /// pas.
+    #[test]
+    fn les_homonymes_ont_des_cles_distinctes() {
+        let outline: Vec<crate::typst::render::OutlineEntry> = ["Mise en situation"; 2]
+            .iter()
+            .map(|texte| crate::typst::render::OutlineEntry {
+                level: 2,
+                text: texte.to_string(),
+                file: None,
+                line: 10,
+                page: 0,
+            })
+            .collect();
+
+        let cles = cles_du_sommaire(&outline);
+
+        assert_eq!(cles.len(), 2);
+        assert_ne!(
+            cles[0], cles[1],
+            "deux homonymes ne se replient pas ensemble"
+        );
+    }
+
+    /// Le numéro affiché est celui du lecteur, pas celui du moteur.
+    #[test]
+    fn la_page_affichee_compte_a_partir_de_un() {
+        assert_eq!(numero_de_page(0), "1");
+        assert_eq!(numero_de_page(11), "12");
+    }
+
+    /// La place suit la largeur du panneau, et se réduit avec la profondeur.
+    #[test]
+    fn la_place_du_titre_suit_la_largeur_du_panneau() {
+        let large = place_du_titre(400.0, 0, 13.0, false);
+        let etroit = place_du_titre(220.0, 0, 13.0, false);
+        // À corps égal : les guides d'un niveau profond prennent sa place.
+        let profond = place_du_titre(400.0, 2, 13.0, false);
+        let avec_page = place_du_titre(400.0, 0, 13.0, true);
+
+        assert!(large > etroit, "un panneau large porte plus de texte");
+        assert!(large > profond, "un titre profond a moins de place");
+        assert!(avec_page < large, "le numéro de page prend sa place");
+        assert!(etroit >= 8, "on garde toujours de quoi lire un titre");
+    }
+
+    /// Un titre long est coupé avec des points de suspension ; un titre qui
+    /// tient reste entier.
+    #[test]
+    fn un_titre_trop_long_est_abrege() {
+        let long = "Pourquoi Dieu permet-il le Mal alors que le monde souffre ?";
+
+        let coupe = abrege(long, 20);
+
+        assert_eq!(coupe.chars().count(), 20, "la coupe tient dans la place");
+        assert!(coupe.ends_with('…'));
+        assert!(long.starts_with(coupe.trim_end_matches('…')));
+
+        assert_eq!(abrege("Court", 20), "Court");
     }
 }

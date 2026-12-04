@@ -28,8 +28,22 @@ mod zotero;
 static ALLOCATEUR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> iced::Result {
+    // Le fichier avec lequel l'application est lancée — double-clic, « Ouvrir
+    // avec… » : un `.tw` de projet, un `.typ`, un `.tw` à importer.
+    let a_ouvrir = std::env::args_os()
+        .nth(1)
+        .map(std::path::PathBuf::from)
+        .filter(|chemin| {
+            chemin
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| {
+                    extension.eq_ignore_ascii_case("tw") || extension.eq_ignore_ascii_case("typ")
+                })
+        });
+
     iced::application(
-        || (app::State::new(), app::startup()),
+        move || (app::State::new(), app::startup(a_ouvrir.clone())),
         app::update,
         ui::view,
     )

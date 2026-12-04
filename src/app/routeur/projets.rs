@@ -125,6 +125,15 @@ fn exporter_selection(
                     .map(|_| ())
                     .map_err(|erreur| format!("écriture du Markdown : {erreur}"))
             }),
+            FormatExport::MarkdownStandard => source_du_projet(dir).and_then(|source| {
+                // Un nom distinct de celui du Markdown canonique : les deux
+                // peuvent sortir du même projet sans se confondre.
+                let chemin = chemin_libre(destination, &format!("{nom}-standard"), "md");
+                let texte = crate::langage::export::vers_markdown_standard(&source);
+                crate::services::stockage::ecrire_atomique(&chemin, &texte)
+                    .map(|_| ())
+                    .map_err(|erreur| format!("écriture du Markdown standard : {erreur}"))
+            }),
             FormatExport::Docx => source_du_projet(dir).and_then(|source| {
                 let chemin = chemin_libre(destination, &nom, "docx");
                 crate::langage::export::vers_docx(&source, &chemin)
@@ -159,12 +168,36 @@ fn fusionner_vignettes(state: &mut State, vignettes: Vec<(String, Vec<u8>, u32, 
         .retain(|(nom, ..)| state.projects.iter().any(|projet| projet.name == *nom));
 
     for (nom, pixels, largeur, hauteur) in vignettes {
+        // L'empreinte se calcule ici, une fois, sur le tampon neuf. La vue la
+        // lit ensuite : hacher ces pixels à chaque message coûtait des
+        // centaines de kilooctets par image et faisait ramer le panneau.
+        let empreinte = empreinte_de_couverture(&pixels, largeur, hauteur);
+
         if let Some(entree) = state.vignettes.iter_mut().find(|(cle, ..)| *cle == nom) {
-            *entree = (nom, pixels, largeur, hauteur);
+            *entree = (nom.clone(), pixels, largeur, hauteur);
         } else {
-            state.vignettes.push((nom, pixels, largeur, hauteur));
+            state
+                .vignettes
+                .push((nom.clone(), pixels, largeur, hauteur));
         }
+
+        state.vignettes_empreintes.insert(nom, empreinte);
     }
+
+    state
+        .vignettes_empreintes
+        .retain(|nom, _| state.vignettes.iter().any(|(cle, ..)| cle == nom));
+}
+
+/// L'empreinte d'une couverture : le tampon, ses dimensions, une fois.
+fn empreinte_de_couverture(pixels: &[u8], largeur: u32, hauteur: u32) -> u64 {
+    use std::hash::{Hash, Hasher};
+
+    let mut empreinte = std::collections::hash_map::DefaultHasher::new();
+    pixels.hash(&mut empreinte);
+    largeur.hash(&mut empreinte);
+    hauteur.hash(&mut empreinte);
+    empreinte.finish()
 }
 
 /// Traite les messages de ce domaine. La porte d'activation et la garde
@@ -317,10 +350,18 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 ));
                 return Task::none();
             }
-            let norme =
-                crate::project::norme_qui_correspond(&crate::mise_en_page::charger(&cibles[0]))
-                    .or_else(|| crate::project::noms_de_normes().into_iter().next())
-                    .unwrap_or_default();
+            let norme = crate::project::norme_du_document_ou_correspondante(
+                &cibles[0],
+                &crate::mise_en_page::charger(&cibles[0]),
+            );
+            let norme = if norme.is_empty() {
+                crate::project::noms_de_normes()
+                    .into_iter()
+                    .next()
+                    .unwrap_or_default()
+            } else {
+                norme
+            };
             state.normes_lot = Some(crate::app::state::NormesLot {
                 cibles,
                 norme,
@@ -381,6 +422,14 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
 
                 match crate::mise_en_page::appliquer(dir, &reglages, lot.accrocher) {
                     Ok(_) => {
+                        if let Err(probleme) =
+                            crate::project::associer_norme_au_document(dir, &lot.norme)
+                        {
+                            erreurs.push(format!(
+                                "{} : {probleme}",
+                                dir.file_name().unwrap_or_default().to_string_lossy()
+                            ));
+                        }
                         appliquees += 1;
                         if *dir == state.project.dir {
                             state.reglages = reglages.clone();
@@ -702,11 +751,64 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
 
 #[cfg(test)]
 mod tests {
-    use super::{chemin_libre, plage_selection};
+    use super::{chemin_libre, exporter_selection, plage_selection};
+    use crate::app::message::FormatExport;
     use std::path::PathBuf;
 
     fn chemin(nom: &str) -> PathBuf {
         PathBuf::from(format!("/bibliotheque/{nom}"))
+    }
+
+    /// L'export en série du Markdown standard traduit les notes, et son nom
+    /// ne se confond pas avec celui du Markdown canonique.
+    #[test]
+    fn l_export_en_serie_markdown_standard_traduit_les_notes() {
+        let racine = std::env::temp_dir().join(format!("tw-serie-md-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&racine);
+
+        let projet = racine.join("these");
+        std::fs::create_dir_all(&projet).expect("projet");
+        std::fs::write(projet.join("document.tw"), "Un texte^[la note].\n").expect("source");
+
+        let destination = racine.join("sortie");
+        std::fs::create_dir_all(&destination).expect("destination");
+
+        let compte = exporter_selection(
+            std::slice::from_ref(&projet),
+            &destination,
+            FormatExport::MarkdownStandard,
+        )
+        .expect("export");
+        assert!(compte.contains("1 document"), "{compte}");
+
+        let standard = std::fs::read_to_string(destination.join("these-standard.md"))
+            .expect("markdown standard");
+        assert!(standard.contains("Un texte[^1]."), "{standard}");
+        assert!(standard.contains("[^1]: la note"), "{standard}");
+
+        // Le canonique et le standard cohabitent : deux noms distincts.
+        exporter_selection(
+            std::slice::from_ref(&projet),
+            &destination,
+            FormatExport::Markdown,
+        )
+        .expect("markdown canonique");
+        assert!(destination.join("these.md").exists());
+        assert!(destination.join("these-standard.md").exists());
+
+        // Un second export standard ne remplace pas le premier.
+        exporter_selection(
+            std::slice::from_ref(&projet),
+            &destination,
+            FormatExport::MarkdownStandard,
+        )
+        .expect("second export");
+        assert!(
+            destination.join("these-standard-2.md").exists(),
+            "un fichier existant n'est jamais écrasé"
+        );
+
+        let _ = std::fs::remove_dir_all(&racine);
     }
 
     /// Maj+clic prend la plage dans l'ordre de la bibliothèque, pas dans
@@ -782,5 +884,27 @@ mod tests {
         assert!(destination.join("second.md").is_file());
 
         let _ = std::fs::remove_dir_all(&racine);
+    }
+
+    /// L'empreinte d'une couverture dépend de son contenu, jamais de
+    /// l'allocation : deux tampons identiques se reconnaissent, un tampon
+    /// retouché se distingue.
+    #[test]
+    fn l_empreinte_d_une_couverture_suit_son_contenu() {
+        let premier = vec![0u8; 400];
+        let jumeau = premier.clone();
+        let mut retouche = premier.clone();
+        retouche[200] = 255;
+
+        assert_eq!(
+            super::empreinte_de_couverture(&premier, 10, 10),
+            super::empreinte_de_couverture(&jumeau, 10, 10),
+            "le même contenu donne la même empreinte"
+        );
+        assert_ne!(
+            super::empreinte_de_couverture(&premier, 10, 10),
+            super::empreinte_de_couverture(&retouche, 10, 10),
+            "un pixel changé change l'empreinte"
+        );
     }
 }

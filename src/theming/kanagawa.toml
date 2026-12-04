@@ -1,21 +1,61 @@
 # Kanagawa — l'encre du soir : bleu nuit tiède, or patiné.
+#
+# Trois sections, trois lieux : [colors] l'interface, [editor] la page
+# d'écriture, [syntax] la coloration du `.tw`. Chaque rôle de [syntax] est
+# écrit pour la construction qu'il colore — un titre, une note `^[…]`, une
+# citation `@clé`, une balise `{{…}}` — et non déduit : c'est en
+# l'écrivant qu'on sait ce qu'on voit.
 
 [meta]
 name = "Kanagawa"
 appearance = "dark"
 
 [colors]
+# L'interface : fonds, texte, accents, messages.
 background = "#1F1F28"
 surface = "#2A2A37"
+# Survolement et état actif : déduits de `surface`, de l'accent et du texte.
+surface_hover = "#383841"
+surface_active = "#423D40"
 text = "#DCD7BA"
-accent = "#C0A36E"
 text_muted = "#8A8980"
+accent = "#C0A36E"
 border = "#3B3B4D"
 danger = "#E46876"
 warning = "#E6C384"
 success = "#98BB6C"
 
 [editor]
+# La page d'écriture : ce qu'on a sous les yeux pendant des heures.
 background = "#22222C"
+text = "#DCD7BA"
 selection = "#C0A36E35"
 current_line = "#272733"
+gutter_background = "#22222C"
+line_number = "#8A8980"
+scrollbar = "#2A2A37"
+scroller = "#4C4B51"
+search_match = "#5D5246"
+search_match_current = "#8E7B5C"
+bracket_match = "#C0A36E"
+
+[syntax]
+# La coloration du `.tw` : chaque rôle, et ce qu'il colore.
+text = "#DCD7BA"               # le texte sans couleur propre
+heading = "#E6C384"            # les titres               « # Titre »
+strong = "#E6C384"             # le gras                  « **…** »
+emphasis = "#957FB8"           # l'italique               « *…* »
+raw = "#98BB6C"                # le code                  « `…` »
+link = "#7FB4CA"               # les liens                « […](…) »
+note = "#A8A48C"               # les notes de bas de page « ^[…] »
+citation = "#7AA89F"           # les citations            « @clé »
+tag = "#FFA066"                # les balises              « {{…}} »
+keyword = "#7FB4CA"            # structure, puces, sauts de page « === »
+string = "#98BB6C"             # les chaînes
+number = "#FFA066"             # les nombres, pages citées « p. 45 »
+comment = "#8A8980"            # les commentaires, citations de bloc
+function = "#7FB4CA"           # les fonctions
+type_name = "#E6C384"          # les types
+constant = "#FFA066"           # les constantes, les échappements « \x »
+operator = "#8A8980"           # les opérateurs, paramètres de balise
+punctuation = "#A4A48F"        # la ponctuation, les délimiteurs

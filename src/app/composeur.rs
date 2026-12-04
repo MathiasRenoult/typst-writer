@@ -657,7 +657,17 @@ pub fn jump_to(state: &mut State, path: &Path, line: usize, column: usize) -> Ta
     let current = state.editor.path.clone();
 
     if current.is_some_and(|open| crate::project::same_file(&open, path)) {
-        return state.editor.set_cursor(line, column).map(Message::Editor);
+        let pose = state.editor.set_cursor(line, column).map(Message::Editor);
+        let defilement = state
+            .editor
+            .defiler_vers_la_ligne(line)
+            .map(Message::Editor);
+
+        // Le saut devient l'ancre de la vue : un réaffichage ou un retour en
+        // édition restaure ce défilement-là, jamais celui d'avant le saut.
+        state.editor.memoriser_defilement();
+
+        return Task::batch([pose, defilement]);
     }
 
     // Ailleurs : il faut que ce soit un chapitre du projet — sinon nous n'aurions

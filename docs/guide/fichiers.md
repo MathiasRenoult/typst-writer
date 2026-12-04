@@ -6,10 +6,12 @@ Chaque projet vit dans son dossier, sous `~/.typst-writer/projets/`
 (sous Windows : `%APPDATA%\typst-writer\projets\`) :
 
     mon-travail/
+    ├── mon-travail.tw         LE projet, en un seul fichier — écrit à la sauvegarde
     ├── document.tw            ce que vous écrivez
     ├── main.typ               l'assemblage, et ses réglages Typst
     ├── mise-en-page.toml      les normes et le paramétrage des plugins
     ├── mise-en-page.typ       leur traduction pour Typst — générée
+    ├── norme.txt              la norme de bibliothèque associée au document
     ├── references.bib         la bibliographie locale
     ├── references.json        le relevé des références bibliques citées
     ├── glossaire.toml         les termes du glossaire
@@ -22,9 +24,46 @@ Chaque projet vit dans son dossier, sous `~/.typst-writer/projets/`
     ├── sauvegardes/           les versions précédentes des documents
     └── chapitres/             archives `.typ` héritées (compatibilité)
 
-`document.tw` et `references.bib` sont les vôtres ; `mise-en-page.typ`
-est généré. Les fichiers `.typ` importés y restent — une migration ne
-détruit rien de ce qui existe.
+`document.tw` et `references.bib` sont les vôtres ; `mise-en-page.typ` et
+`norme.txt` sont générés (la traduction Typst et l'association de norme). Les
+fichiers `.typ` importés y restent — une migration ne détruit rien de ce qui
+existe.
+
+## Le projet, en un seul fichier
+
+`mon-travail.tw`, à la racine du dossier, contient **tout le projet** : le
+texte, les métadonnées, les normes, les styles CSL, la bibliographie, le
+glossaire, le registre Zotero et les ressources — les images y voyagent en
+base64, pour que le fichier reste du texte. C'est l'équivalent du `.docx` de
+Word : copier ce seul fichier suffit à emporter le travail.
+
+Il est réécrit **à chaque sauvegarde**, au plus une fois par minute pendant
+l'écriture, et tout de suite après un enregistrement explicite. Le dossier
+reste la zone de travail de l'application ; le fichier en est la forme
+complète et relisible. **Importer un .tw unique…** le reconstruit pièce pour
+pièce, images comprises.
+
+Un fichier de ce nom qui n'est pas un instantané de typst-writer (pas de
+clôture `~~~~ tw-portable:`) n'est **jamais** remplacé : l'application le dit
+et laisse le fichier intact.
+
+### Ouvrir le fichier
+
+Un `.tw` de projet se rouvre de deux façons, et le geste est le même :
+
+- **Importer un .tw unique…**, dans le menu Projet ;
+- **depuis le système** — double-clic, « Ouvrir avec… », ou fichier déposé sur
+  la fenêtre.
+
+Dans les deux cas, le projet est **décompressé** dans
+`~/.typst-writer/projets/`, sous le nom du fichier. Un fichier déjà extrait
+rouvre son projet sans en créer un second ; un autre fichier du même nom reçoit
+`these-2`, `these-3`… — rien ne s'écrase.
+
+Le projet retient le fichier dont il vient (`.origine`, à la racine du
+dossier) : chaque sauvegarde réécrit **ce fichier-là**. Le `.tw` ouvert reste
+donc le projet, comme un document Word ; l'instantané à la racine du dossier
+n'existe que pour un projet né dans l'application.
 
 ## L'application
 
@@ -86,8 +125,16 @@ Avant chaque remplacement, la version qui se trouvait sur le disque est
 conservée dans le dossier `sauvegardes/` du projet, à côté du document.
 Une copie porte le nom du document suivi de son heure
 (`document.tw.1762000000`) ; les copies d'un même document sont espacées
-d'au moins une minute et les vingt dernières sont gardées. Le gestionnaire
-de fichiers y affiche la date lisible de chacune.
+d'au moins une minute. La rétention garde une histoire longue sans laisser
+le dossier grossir :
+
+- les **vingt copies les plus récentes**, à la minute près ;
+- au-delà, **une copie par heure** sur les vingt-quatre dernières heures ;
+- et **une copie par jour** sur les trente derniers jours.
+
+Une suppression qui ne se voit pas tout de suite reste donc rattrapable des
+semaines plus tard. Le gestionnaire de fichiers y affiche la date lisible de
+chaque copie.
 
 **Restaurer une version** :
 
@@ -95,7 +142,12 @@ de fichiers y affiche la date lisible de chacune.
    Récupération.
 2. L'écran liste les copies du document courant avec leur date, leur taille,
    leur empreinte et le début de leur texte. Choisissez-en une.
-3. **Restaurer cette version** demande confirmation ; le texte actuel est
+3. Sous l'aperçu, **Différences avec le texte actuel** dit ce que la
+   restauration changerait : le nombre de lignes retirées et ajoutées, puis
+   les premiers blocs — `−` pour ce qu'elle retirerait, `+` pour ce qu'elle
+   apporterait. Un paragraphe modifié au milieu d'un long document ne montre
+   que lui ; un document très différent est résumé, et le dit.
+4. **Restaurer cette version** demande confirmation ; le texte actuel est
    d'abord recopié dans `sauvegardes/`, puis la copie choisie remplace le
    document et s'ouvre dans l'éditeur.
 

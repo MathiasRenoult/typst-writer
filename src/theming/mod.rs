@@ -154,6 +154,22 @@ impl HexColor {
     }
 }
 
+impl HexColor {
+    /// La couleur en `#rrggbb`, prête pour un champ de saisie.
+    ///
+    /// L'opacité éventuelle est perdue : les champs de l'éditeur de thème
+    /// n'en portent pas, et une saisie doit rester lisible.
+    pub fn hexa(&self) -> String {
+        let c = self.0;
+        format!(
+            "#{:02x}{:02x}{:02x}",
+            (c.r * 255.0).round() as u8,
+            (c.g * 255.0).round() as u8,
+            (c.b * 255.0).round() as u8
+        )
+    }
+}
+
 impl<'de> Deserialize<'de> for HexColor {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
@@ -440,6 +456,18 @@ pub struct Syntax {
     /// Liens et renvois.
     #[serde(default)]
     pub link: Option<HexColor>,
+
+    /// Le corps d'une note de bas de page (`^[…]`).
+    #[serde(default)]
+    pub note: Option<HexColor>,
+
+    /// Les clés de citation (`@dupont2023`).
+    #[serde(default)]
+    pub citation: Option<HexColor>,
+
+    /// Les balises (`{{b …}}`, `{{e …}}`).
+    #[serde(default)]
+    pub tag: Option<HexColor>,
 }
 
 /// Une famille de police écrite, s'il y en a une.
@@ -497,6 +525,130 @@ pub struct Meta {
 }
 
 impl ThemeFile {
+    /// La couleur d'un champ, par son nom.
+    ///
+    /// Trois familles, reconnaissables à leur nom : les couleurs de
+    /// l'interface s'écrivent nues (`background`, `accent`…), celles de
+    /// l'éditeur sont préfixées (`editor.selection`), celles de la
+    /// coloration aussi (`syntax.heading`). C'est le nom du champ qui
+    /// traverse l'éditeur de thème — l'interface n'a donc pas à connaître la
+    /// structure du fichier.
+    pub fn couleur(&self, champ: &str) -> Option<HexColor> {
+        match champ {
+            "background" => Some(self.colors.background),
+            "surface" => Some(self.colors.surface),
+            "text" => Some(self.colors.text),
+            "accent" => Some(self.colors.accent),
+            "surface_hover" => self.colors.surface_hover,
+            "surface_active" => self.colors.surface_active,
+            "text_muted" => self.colors.text_muted,
+            "border" => self.colors.border,
+            "danger" => self.colors.danger,
+            "warning" => self.colors.warning,
+            "success" => self.colors.success,
+            _ => match champ.split_once('.') {
+                Some(("editor", nom)) => match nom {
+                    "background" => self.editor.background,
+                    "text" => self.editor.text,
+                    "selection" => self.editor.selection,
+                    "current_line" => self.editor.current_line,
+                    "gutter_background" => self.editor.gutter_background,
+                    "line_number" => self.editor.line_number,
+                    "scrollbar" => self.editor.scrollbar,
+                    "scroller" => self.editor.scroller,
+                    "search_match" => self.editor.search_match,
+                    "search_match_current" => self.editor.search_match_current,
+                    "bracket_match" => self.editor.bracket_match,
+                    _ => None,
+                },
+                Some(("syntax", nom)) => match nom {
+                    "text" => self.syntax.text,
+                    "comment" => self.syntax.comment,
+                    "keyword" => self.syntax.keyword,
+                    "string" => self.syntax.string,
+                    "number" => self.syntax.number,
+                    "function" => self.syntax.function,
+                    "type_name" => self.syntax.type_name,
+                    "constant" => self.syntax.constant,
+                    "operator" => self.syntax.operator,
+                    "punctuation" => self.syntax.punctuation,
+                    "heading" => self.syntax.heading,
+                    "strong" => self.syntax.strong,
+                    "emphasis" => self.syntax.emphasis,
+                    "raw" => self.syntax.raw,
+                    "link" => self.syntax.link,
+                    "note" => self.syntax.note,
+                    "citation" => self.syntax.citation,
+                    "tag" => self.syntax.tag,
+                    _ => None,
+                },
+                _ => None,
+            },
+        }
+    }
+
+    /// Règle la couleur d'un champ, par son nom.
+    ///
+    /// Rend `false` quand le nom ne désigne aucun champ : l'appelant n'a rien
+    /// à faire d'un champ inventé, mais il ne doit pas l'écrire à l'aveugle.
+    pub fn regler_couleur(&mut self, champ: &str, valeur: HexColor) -> bool {
+        match champ {
+            "background" => self.colors.background = valeur,
+            "surface" => self.colors.surface = valeur,
+            "text" => self.colors.text = valeur,
+            "accent" => self.colors.accent = valeur,
+            "surface_hover" => self.colors.surface_hover = Some(valeur),
+            "surface_active" => self.colors.surface_active = Some(valeur),
+            "text_muted" => self.colors.text_muted = Some(valeur),
+            "border" => self.colors.border = Some(valeur),
+            "danger" => self.colors.danger = Some(valeur),
+            "warning" => self.colors.warning = Some(valeur),
+            "success" => self.colors.success = Some(valeur),
+            _ => {
+                let Some((famille, nom)) = champ.split_once('.') else {
+                    return false;
+                };
+
+                match (famille, nom) {
+                    ("editor", "background") => self.editor.background = Some(valeur),
+                    ("editor", "text") => self.editor.text = Some(valeur),
+                    ("editor", "selection") => self.editor.selection = Some(valeur),
+                    ("editor", "current_line") => self.editor.current_line = Some(valeur),
+                    ("editor", "gutter_background") => self.editor.gutter_background = Some(valeur),
+                    ("editor", "line_number") => self.editor.line_number = Some(valeur),
+                    ("editor", "scrollbar") => self.editor.scrollbar = Some(valeur),
+                    ("editor", "scroller") => self.editor.scroller = Some(valeur),
+                    ("editor", "search_match") => self.editor.search_match = Some(valeur),
+                    ("editor", "search_match_current") => {
+                        self.editor.search_match_current = Some(valeur)
+                    }
+                    ("editor", "bracket_match") => self.editor.bracket_match = Some(valeur),
+                    ("syntax", "text") => self.syntax.text = Some(valeur),
+                    ("syntax", "comment") => self.syntax.comment = Some(valeur),
+                    ("syntax", "keyword") => self.syntax.keyword = Some(valeur),
+                    ("syntax", "string") => self.syntax.string = Some(valeur),
+                    ("syntax", "number") => self.syntax.number = Some(valeur),
+                    ("syntax", "function") => self.syntax.function = Some(valeur),
+                    ("syntax", "type_name") => self.syntax.type_name = Some(valeur),
+                    ("syntax", "constant") => self.syntax.constant = Some(valeur),
+                    ("syntax", "operator") => self.syntax.operator = Some(valeur),
+                    ("syntax", "punctuation") => self.syntax.punctuation = Some(valeur),
+                    ("syntax", "heading") => self.syntax.heading = Some(valeur),
+                    ("syntax", "strong") => self.syntax.strong = Some(valeur),
+                    ("syntax", "emphasis") => self.syntax.emphasis = Some(valeur),
+                    ("syntax", "raw") => self.syntax.raw = Some(valeur),
+                    ("syntax", "link") => self.syntax.link = Some(valeur),
+                    ("syntax", "note") => self.syntax.note = Some(valeur),
+                    ("syntax", "citation") => self.syntax.citation = Some(valeur),
+                    ("syntax", "tag") => self.syntax.tag = Some(valeur),
+                    _ => return false,
+                }
+            }
+        }
+
+        true
+    }
+
     /// Lit un thème depuis un texte TOML.
     ///
     /// Le chemin sert à situer les erreurs et à retenir la provenance du
@@ -731,6 +883,27 @@ fn semer() {
     }
 }
 
+/// Réinstalle les thèmes livrés, en écrasant les fichiers de même nom.
+///
+/// C'est un geste **explicite** : le dossier appartient à l'utilisateur, et
+/// une mise à jour de l'application ne doit pas effacer ses couleurs dans son
+/// dos. Ce qui est rendu, c'est le nombre de fichiers écrits.
+pub fn restaurer_les_livres() -> Result<usize, String> {
+    let dossier = themes_dir();
+
+    std::fs::create_dir_all(&dossier)
+        .map_err(|erreur| format!("{} : {erreur}", dossier.display()))?;
+
+    for (nom, contenu) in EXPEDIES {
+        let chemin = dossier.join(nom);
+
+        crate::services::stockage::ecrire_atomique(&chemin, contenu)
+            .map_err(|erreur| format!("écriture de {} : {erreur}", chemin.display()))?;
+    }
+
+    Ok(EXPEDIES.len())
+}
+
 /// Le dossier des thèmes locaux.
 pub fn themes_dir() -> PathBuf {
     let dir = crate::services::stockage::work_dir().join("themes");
@@ -941,35 +1114,42 @@ accent     = "#89b4fa"
 # editor_size = 17.0
 # line_height = 1.6
 
-# Les couleurs de l'éditeur. Déduites de [colors] si omises.
+# La page d'écriture : ce qu'on a sous les yeux pendant onze heures.
+# Chaque couleur est déduite de [colors] si vous ne l'écrivez pas.
 [editor]
-# background        = "#181825"
-# text              = "#cdd6f4"
-# selection         = "#45475a"
-# current_line      = "#313244"
-# gutter_background = "#181825"
-# line_number       = "#6c7086"
-# scrollbar         = "#313244"
-# scroller          = "#585b70"
-# search_match      = "#f9e2af"
-# bracket_match     = "#89b4fa"
+# background        = "#181825"   # le fond de la page
+# text              = "#cdd6f4"   # le texte de la rédaction
+# selection         = "#45475a"   # la sélection
+# current_line      = "#313244"   # la ligne du curseur
+# gutter_background = "#181825"   # le fond de la gouttière
+# line_number       = "#6c7086"   # les numéros de ligne
+# scrollbar         = "#313244"   # la barre de défilement
+# scroller          = "#585b70"   # son curseur
+# search_match      = "#f9e2af"   # une occurrence cherchée
+# search_match_current = "#f9e2af" # l'occurrence courante
+# bracket_match     = "#89b4fa"   # des délimiteurs appareillés
 
-# Les couleurs de la coloration syntaxique. Déduites de [colors] si omises.
+# La coloration du `.tw`. Chaque rôle dit **où il se voit** : c'est le
+# libellé que porte aussi l'éditeur de thème.
 [syntax]
-# comment      = "#6c7086"
-# keyword      = "#cba6f7"
-# string       = "#a6e3a1"
-# number       = "#fab387"
-# function     = "#89b4fa"
-# type_name    = "#f9e2af"
-# constant     = "#fab387"
-# operator     = "#89dceb"
-# punctuation  = "#9399b2"
-# heading      = "#89b4fa"
-# strong       = "#f9e2af"
-# emphasis     = "#f5c2e7"
-# raw          = "#a6e3a1"
-# link         = "#89dceb"
+# text         = "#cdd6f4"   # le texte sans couleur propre
+# heading      = "#89b4fa"   # les titres            « # Titre »
+# strong       = "#f9e2af"   # le gras               « **…** »
+# emphasis     = "#f5c2e7"   # l'italique            « *…* »
+# raw          = "#a6e3a1"   # le code               « `…` »
+# link         = "#89dceb"   # les liens             « […](…) »
+# note         = "#9399b2"   # les notes de bas de page « ^[…] »
+# citation     = "#89b4fa"   # les citations         « @clé »
+# tag          = "#fab387"   # les balises           « {{…}} »
+# keyword      = "#cba6f7"   # structure, puces, sauts de page « === »
+# string       = "#a6e3a1"   # les chaînes
+# number       = "#fab387"   # les nombres, et les pages citées « p. 45 »
+# comment      = "#6c7086"   # les commentaires, les citations de bloc
+# function     = "#89b4fa"   # les fonctions
+# type_name    = "#f9e2af"   # les types
+# constant     = "#fab387"   # les constantes, les échappements « \x »
+# operator     = "#89dceb"   # les opérateurs, les paramètres de balise
+# punctuation  = "#9399b2"   # la ponctuation et les délimiteurs
 "##;
 
 #[cfg(test)]
@@ -994,6 +1174,163 @@ mod tests {
         // L'encre : un gris-brun profond, sombre sur le papier clair.
         let encre = fichier.colors.text.0;
         assert!(fond.r > encre.r, "l'encre est plus sombre que le papier");
+    }
+
+    /// Chaque couleur du thème se lit et s'écrit par son nom.
+    ///
+    /// Les trois familles passent par le même nom — l'interface nue
+    /// (`accent`), l'éditeur préfixé (`editor.selection`), la coloration
+    /// aussi (`syntax.heading`). Un nom inconnu est refusé, jamais écrit.
+    #[test]
+    fn les_couleurs_se_lisent_et_s_ecrivent_par_leur_nom() {
+        let mut fichier = ThemeFile::parse(include_str!("everforest.toml"), None)
+            .expect("everforest.toml se charge");
+
+        assert_eq!(fichier.couleur("accent"), Some(fichier.colors.accent));
+        assert_eq!(
+            fichier.couleur("editor.selection"),
+            HexColor::parse("#A8BFA340").ok(),
+            "la sélection garde son opacité"
+        );
+        assert_eq!(
+            fichier.couleur("syntax.heading"),
+            HexColor::parse("#4F7A5B").ok()
+        );
+
+        let nouvelle = HexColor::parse("#010203").expect("couleur valide");
+
+        assert!(fichier.regler_couleur("syntax.note", nouvelle));
+        assert_eq!(fichier.couleur("syntax.note"), Some(nouvelle));
+
+        assert!(fichier.regler_couleur("background", nouvelle));
+        assert_eq!(fichier.colors.background, nouvelle);
+
+        assert!(
+            !fichier.regler_couleur("couleur.inventee", nouvelle),
+            "un champ inconnu se refuse"
+        );
+        assert_eq!(fichier.couleur("couleur.inventee"), None);
+    }
+
+    /// Chaque champ présenté par l'éditeur de thème existe réellement.
+    ///
+    /// C'est l'invariant qui empêche l'écran et le fichier de diverger : un
+    /// champ affiché mais inconnu du modèle serait une pastille qui ne règle
+    /// rien, et rien ne le dirait.
+    #[test]
+    fn chaque_champ_de_l_editeur_de_theme_existe_dans_le_modele() {
+        let mut fichier = ThemeFile::parse(include_str!("everforest.toml"), None)
+            .expect("everforest.toml se charge");
+        let valeur = HexColor::parse("#0a0b0c").expect("couleur valide");
+
+        for &(champ, libelle) in crate::ui::theme_editeur::CHAMPS {
+            if champ.is_empty() {
+                continue;
+            }
+
+            assert!(
+                fichier.regler_couleur(champ, valeur),
+                "le champ « {libelle} » ({champ}) n'existe pas dans le modèle"
+            );
+            assert_eq!(
+                fichier.couleur(champ),
+                Some(valeur),
+                "« {libelle} » se relit après avoir été réglé"
+            );
+        }
+    }
+
+    /// La luminance relative d'une couleur, au sens de la recommandation
+    /// WCAG : la base du rapport de contraste.
+    fn luminance(couleur: iced::Color) -> f32 {
+        let canal = |valeur: f32| {
+            if valeur <= 0.03928 {
+                valeur / 12.92
+            } else {
+                ((valeur + 0.055) / 1.055).powf(2.4)
+            }
+        };
+
+        0.2126 * canal(couleur.r) + 0.7152 * canal(couleur.g) + 0.0722 * canal(couleur.b)
+    }
+
+    /// Le rapport de contraste entre deux couleurs (1 = rien à voir, 21 = noir
+    /// sur blanc).
+    fn contraste(a: iced::Color, b: iced::Color) -> f32 {
+        let (haute, basse) = {
+            let (la, lb) = (luminance(a), luminance(b));
+
+            if la >= lb { (la, lb) } else { (lb, la) }
+        };
+
+        (haute + 0.05) / (basse + 0.05)
+    }
+
+    /// **Chaque thème embarqué déclare toutes ses couleurs.**
+    ///
+    /// C'est ce qui distingue un thème qui profite des rôles d'un thème qui
+    /// les laisse au hasard de la déduction : le fichier dit ce qu'il fait,
+    /// et l'éditeur de thème montre une valeur, non un champ vide.
+    #[test]
+    fn chaque_theme_embarque_declare_toutes_ses_couleurs() {
+        for (nom, texte) in EXPEDIES {
+            let fichier = ThemeFile::parse(texte, None)
+                .unwrap_or_else(|erreur| panic!("{nom} se charge : {erreur}"));
+
+            for &(champ, libelle) in crate::ui::theme_editeur::CHAMPS {
+                if champ.is_empty() {
+                    continue;
+                }
+
+                assert!(
+                    fichier.couleur(champ).is_some(),
+                    "{nom} ne déclare pas « {libelle} » ({champ})"
+                );
+            }
+        }
+    }
+
+    /// **Chaque couleur d'un thème embarqué se lit sur sa page.**
+    ///
+    /// Une couleur déclarée mais illisible est pire qu'une couleur déduite :
+    /// le fichier affirme un choix que l'œil ne peut pas suivre. Le seuil est
+    /// celui du texte courant pour l'encre, plus bas pour les rôles de
+    /// coloration, qui soulignent au lieu de porter la lecture.
+    #[test]
+    fn les_themes_embarques_se_lisent_sur_leur_page() {
+        for (nom, texte) in EXPEDIES {
+            let fichier = ThemeFile::parse(texte, None)
+                .unwrap_or_else(|erreur| panic!("{nom} se charge : {erreur}"));
+
+            let page = fichier
+                .editor
+                .background
+                .map(|couleur| couleur.0)
+                .unwrap_or(fichier.colors.background.0);
+
+            assert!(
+                contraste(fichier.colors.text.0, page) >= 4.5,
+                "{nom} : le texte ne se lit pas sur la page ({:.2})",
+                contraste(fichier.colors.text.0, page)
+            );
+
+            for &(champ, libelle) in crate::ui::theme_editeur::CHAMPS {
+                let Some(role) = champ.strip_prefix("syntax.") else {
+                    continue;
+                };
+                let Some(couleur) = fichier.couleur(champ) else {
+                    continue;
+                };
+
+                let seuil = if role == "text" { 4.5 } else { 2.6 };
+                let ratio = contraste(couleur.0, page);
+
+                assert!(
+                    ratio >= seuil,
+                    "{nom} : « {libelle} » ne se lit pas sur la page ({ratio:.2} < {seuil})"
+                );
+            }
+        }
     }
 
     /// Tous les thèmes livrés se chargent, tiennent un texte lisible sur

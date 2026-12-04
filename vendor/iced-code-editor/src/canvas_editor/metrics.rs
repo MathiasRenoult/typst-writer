@@ -454,14 +454,19 @@ impl CodeEditor {
         }
     }
 
-    /// The most recent real viewport height, falling back to the tracked
-    /// value before the first draw.
+    /// La hauteur de la vue, telle que l'hôte l'annonce.
+    ///
+    /// La toile mesure le **document entier** : posée dans le défilement, sa
+    /// hauteur est celle du contenu (des dizaines de milliers de pixels pour
+    /// un livre). La prendre pour la vue donnait un maximum de défilement nul,
+    /// et **aucun** `scroll_to` ne pouvait plus bouger quoi que ce soit.
+    /// `viewport_height` vient de la taille réelle de la zone (`set_viewport_size`),
+    /// ou du viewport du défilement ; la toile n'est qu'un repli.
     pub(crate) fn hauteur_vue_effective(&self) -> f32 {
-        let derniere = self.last_canvas_height.get();
-        if derniere > 0.0 {
-            derniere
-        } else {
+        if self.viewport_height > 0.0 && self.viewport_height.is_finite() {
             self.viewport_height
+        } else {
+            self.last_canvas_height.get()
         }
     }
 
@@ -493,6 +498,27 @@ impl CodeEditor {
             self.visual_lines_cached(width).len() as f32 * self.line_height;
         let maximum = (hauteur_contenu - height).max(0.0);
         self.viewport_scroll = self.viewport_scroll.clamp(0.0, maximum);
+    }
+
+    /// Prépare le retour de la vue après une reconstruction de l'arbre de
+    /// widgets.
+    ///
+    /// Le `scrollable` de l'éditeur est détruit avec la vue, mais ses caches
+    /// de dessin et sa fenêtre de rendu restent dans ce modèle. Si la fenêtre
+    /// a été calculée pour un ancien défilement, le canvas reconstruit peut
+    /// ne rien peindre dans la plage réellement visible jusqu'au premier
+    /// événement de défilement. L'hôte appelle cette méthode depuis le
+    /// premier affichage du `Sensor`, puis replace le défilement avec
+    /// [`Self::defiler_vers_offset`].
+    pub fn preparer_reaffichage(&mut self) {
+        self.content_cache.clear();
+        self.overlay_cache.clear();
+        *self.visual_lines_cache.borrow_mut() = None;
+        *self.max_content_width_cache.borrow_mut() = None;
+        *self.foldable_regions_cache.borrow_mut() = None;
+        self.cache_window_start_line = 0;
+        self.cache_window_end_line = 0;
+        self.last_first_visible_line = 0;
     }
 
     /// Returns the last canvas width observed during drawing.
@@ -575,6 +601,22 @@ impl CodeEditor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// La hauteur de la vue est celle de la zone, jamais celle de la toile.
+    ///
+    /// La toile porte le document entier : après un dessin, sa hauteur vaut
+    /// des dizaines de milliers de pixels. La prendre pour la vue donnait un
+    /// maximum de défilement nul — et plus aucun saut programme ne bougeait.
+    #[test]
+    fn la_hauteur_de_vue_n_est_pas_celle_de_la_toile() {
+        let mut editor = CodeEditor::new("une ligne\n", "txt");
+        editor.set_viewport_size(400.0, 600.0);
+
+        // Ce qu'un dessin laisse derrière lui : la hauteur du document.
+        editor.last_canvas_height.set(52_000.0);
+
+        assert_eq!(editor.hauteur_vue_effective(), 600.0);
+    }
 
     #[test]
     fn test_indent_width_blank_lines() {

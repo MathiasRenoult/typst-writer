@@ -1,6 +1,6 @@
 [package]
 name = "typst-writer"
-version = "0.6.4"
+version = "0.6.5"
 edition = "2024"
 rust-version = "1.92"
 description = "Un éditeur pour écrire en Typst, avec le rendu du document final"
@@ -35,6 +35,7 @@ citationberg = "0.7.0"
 ureq = "2"
 # Export portable : une archive unique, sans les codecs que rien n'écrit.
 zip = { version = "9", default-features = false, features = ["deflate"] }
+base64 = "0.22"
 typst-library = "=0.15.1"
 typst-syntax = "0.15.1"
 pdf-render = "=1.3.0"

@@ -196,7 +196,11 @@ pub(super) fn update(state: &mut State, message: Message) -> Option<Task<Message
                         .style
                         .clone()
                         .unwrap_or_else(|| "chicago-notes".to_string());
-                    dialogue.apercu_style = crate::typst::styles::apercu_du_style(&dir, &style);
+                    dialogue.apercu_style = crate::typst::styles::apercu_du_style(
+                        &dir,
+                        &style,
+                        &dialogue.reglages.bibliographie,
+                    );
                 }
             }
 
@@ -476,11 +480,13 @@ fn ouvrir_panneau(state: &mut State, plugins: bool) -> Task<Message> {
             .style
             .as_deref()
             .unwrap_or("chicago-notes"),
+        &reglages.bibliographie,
     );
     let styles_zotero = crate::zotero::data_dir()
         .map(|dir| crate::zotero::styles::installed(&dir.join("styles")))
         .unwrap_or_default();
-    let norme_chargee = crate::project::norme_qui_correspond(&reglages).unwrap_or_default();
+    let norme_chargee =
+        crate::project::norme_du_document_ou_correspondante(&state.project.dir, &reglages);
 
     state.mise_en_page = Some(DialogueMiseEnPage {
         metadonnees: crate::project::metadonnees::Metadonnees::charger(&state.project.dir),
@@ -526,12 +532,11 @@ fn appliquer(state: &mut State) -> Task<Message> {
 
     let reglages = dialogue.reglages.clone();
     let accrocher = dialogue.accrocher;
+    let norme = dialogue.norme_originale.trim().to_string();
     // Les normes appliquées sont celles que l'interface lit pour
     // montrer ou cacher les fonctionnalités du projet, et celles qui
     // configurent les plugins à l'ouverture.
     state.reglages = reglages.clone();
-    state.norme_document =
-        crate::project::norme_qui_correspond(&state.reglages).unwrap_or_default();
     state.configurer_les_plugins_selon_les_normes();
     state.rafraichir_statistiques_bibliques();
 
@@ -558,6 +563,22 @@ fn appliquer(state: &mut State) -> Task<Message> {
     };
 
     if ecrit {
+        let association = if norme.is_empty() {
+            crate::project::dissocier_norme_du_document(&state.project.dir)
+        } else {
+            crate::project::associer_norme_au_document(&state.project.dir, &norme)
+        };
+
+        if let Err(erreur) = association {
+            state.export_status = Some(format!("Mise en page appliquée ; {erreur}"));
+        }
+
+        state.norme_document = if norme.is_empty() {
+            crate::project::norme_qui_correspond(&state.reglages).unwrap_or_default()
+        } else {
+            norme
+        };
+
         super::relancer_compilation(state)
     } else {
         Task::none()

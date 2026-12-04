@@ -515,6 +515,76 @@ mod tests {
         );
     }
 
+    /// Les marqueurs du `.tw` prennent la couleur de leur rôle.
+    ///
+    /// La grammaire reconnaît une note, une citation et une balise ; la
+    /// palette leur donne une couleur. Ce test vérifie la chaîne entière —
+    /// grammaire, portée, règle, pixel : une portée reconnue mais sans règle
+    /// donnerait un marqueur invisible, ce qui est exactement le défaut
+    /// qu'une coloration doit éviter.
+    #[test]
+    fn tw_markers_take_their_role_colour() {
+        let note = Color::from_rgb8(0xff, 0x00, 0x00);
+        let citation = Color::from_rgb8(0x00, 0x00, 0xff);
+        let tag = Color::from_rgb8(0x00, 0x80, 0x00);
+
+        let mut editor = CodeEditor::new(
+            "Une note^[le corps] et @dupont2023[p. 45] puis {{b Jean 3:16}}.\n",
+            "tw",
+        );
+
+        editor.set_syntax_palette(Some(SyntaxPalette {
+            text: Color::from_rgb8(0xaa, 0xaa, 0xaa),
+            background: Color::from_rgb8(0x00, 0x00, 0x00),
+            rules: vec![
+                SyntaxRule {
+                    selector: "markup.other.note".to_string(),
+                    color: note,
+                },
+                SyntaxRule {
+                    selector: "entity.name.label.citation".to_string(),
+                    color: citation,
+                },
+                SyntaxRule {
+                    selector: "entity.name.tag".to_string(),
+                    color: tag,
+                },
+            ],
+        }));
+
+        let (syntax_set, syntax, theme) = editor.resolve_syntax();
+        let syntax = syntax.expect("la grammaire tw est résolue");
+        let theme = theme.expect("la palette est résolue");
+
+        let spans = editor.highlighted_line_cached(0, syntax, theme, syntax_set);
+
+        let meme_couleur = |a: Color, b: Color| {
+            (a.r - b.r).abs() < 0.01 && (a.g - b.g).abs() < 0.01 && (a.b - b.b).abs() < 0.01
+        };
+        let teinte_de = |texte: &str| {
+            spans
+                .iter()
+                .find(|(_, contenu)| contenu.contains(texte))
+                .map(|(couleur, _)| *couleur)
+        };
+
+        assert!(
+            meme_couleur(teinte_de("corps").expect("le corps de la note"), note),
+            "le corps de la note prend sa couleur : {spans:?}"
+        );
+        assert!(
+            meme_couleur(teinte_de("dupont2023").expect("la clé citée"), citation),
+            "la clé de citation prend sa couleur : {spans:?}"
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|(couleur, contenu)| meme_couleur(*couleur, tag)
+                    && contenu.trim() == "b"),
+            "le nom de la balise prend sa couleur : {spans:?}"
+        );
+    }
+
     /// Sans palette fournie, le comportement d'origine est conservé.
     ///
     /// C'est ce qui garantit que les thèmes natifs n'ont rien changé : la

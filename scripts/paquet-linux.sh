@@ -41,16 +41,32 @@ if [ -f LICENSE ]; then
 fi
 
 # L'entrée de menu : sans icône inventée — le dessin appartient à
-# l'application quand elle en aura un.
+# l'application quand elle en aura un. `%f` passe le fichier au programme :
+# un `.tw` de projet s'ouvre d'un double-clic et se décompresse.
 cat > "$dossier/share/applications/typst-writer.desktop" <<'BUREAU'
 [Desktop Entry]
 Type=Application
 Name=Typst Writer
 Comment=Écrire en Typst, avec le rendu du document final
-Exec=typst-writer
+Exec=typst-writer %f
 Terminal=false
 Categories=Office;TextEditor;
+MimeType=application/x-typst-writer;
 BUREAU
+
+# Le type de fichier : `*.tw` est un projet Typst Writer. Sans cette
+# déclaration, le système ne sait pas à quoi associer le fichier.
+mkdir -p "$dossier/share/mime/packages"
+cat > "$dossier/share/mime/packages/typst-writer.xml" <<'MIME'
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-typst-writer">
+    <comment>Projet Typst Writer</comment>
+    <comment xml:lang="fr">Projet Typst Writer</comment>
+    <glob pattern="*.tw"/>
+  </mime-type>
+</mime-info>
+MIME
 
 cp scripts/installer-linux.sh "$dossier/install.sh"
 cp scripts/desinstaller-linux.sh "$dossier/desinstaller.sh"

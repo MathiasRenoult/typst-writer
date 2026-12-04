@@ -1,21 +1,61 @@
 # Gruvbox crème — le rétro chaud : papier parchemin, encre sépia.
+#
+# Trois sections, trois lieux : [colors] l'interface, [editor] la page
+# d'écriture, [syntax] la coloration du `.tw`. Chaque rôle de [syntax] est
+# écrit pour la construction qu'il colore — un titre, une note `^[…]`, une
+# citation `@clé`, une balise `{{…}}` — et non déduit : c'est en
+# l'écrivant qu'on sait ce qu'on voit.
 
 [meta]
 name = "Gruvbox crème"
 appearance = "light"
 
 [colors]
+# L'interface : fonds, texte, accents, messages.
 background = "#FBF1C7"
 surface = "#EBDBB2"
+# Survolement et état actif : déduits de `surface`, de l'accent et du texte.
+surface_hover = "#E2D3AC"
+surface_active = "#E1C196"
 text = "#3C3836"
-accent = "#AF3A03"
 text_muted = "#7C6F64"
+accent = "#AF3A03"
 border = "#D5C4A1"
 danger = "#CC241D"
 warning = "#D79921"
 success = "#79740E"
 
 [editor]
+# La page d'écriture : ce qu'on a sous les yeux pendant des heures.
 background = "#FDF5D8"
+text = "#3C3836"
 selection = "#AF3A0328"
 current_line = "#F2E5B8"
+gutter_background = "#FDF5D8"
+line_number = "#7C6F64"
+scrollbar = "#EBDBB2"
+scroller = "#C4B597"
+search_match = "#F2D9A1"
+search_match_current = "#E8C273"
+bracket_match = "#AF3A03"
+
+[syntax]
+# La coloration du `.tw` : chaque rôle, et ce qu'il colore.
+text = "#3C3836"               # le texte sans couleur propre
+heading = "#9D0006"            # les titres               « # Titre »
+strong = "#B57614"             # le gras                  « **…** »
+emphasis = "#8F3F71"           # l'italique               « *…* »
+raw = "#427B58"                # le code                  « `…` »
+link = "#076678"               # les liens                « […](…) »
+note = "#665C54"               # les notes de bas de page « ^[…] »
+citation = "#3E7B7A"           # les citations            « @clé »
+tag = "#AF3A03"                # les balises              « {{…}} »
+keyword = "#9D0006"            # structure, puces, sauts de page « === »
+string = "#79740E"             # les chaînes
+number = "#8F3F71"             # les nombres, pages citées « p. 45 »
+comment = "#928374"            # les commentaires, citations de bloc
+function = "#076678"           # les fonctions
+type_name = "#B57614"          # les types
+constant = "#8F3F71"           # les constantes, les échappements « \x »
+operator = "#665C54"           # les opérateurs, paramètres de balise
+punctuation = "#7C6F64"        # la ponctuation, les délimiteurs

@@ -1,21 +1,61 @@
 # Everforest sombre — le même papier, à la nuit tombée.
+#
+# Trois sections, trois lieux : [colors] l'interface, [editor] la page
+# d'écriture, [syntax] la coloration du `.tw`. Chaque rôle de [syntax] est
+# écrit pour la construction qu'il colore — un titre, une note `^[…]`, une
+# citation `@clé`, une balise `{{…}}` — et non déduit : c'est en
+# l'écrivant qu'on sait ce qu'on voit.
 
 [meta]
 name = "Everforest sombre"
 appearance = "dark"
 
 [colors]
+# L'interface : fonds, texte, accents, messages.
 background = "#2B332E"
 surface = "#343D37"
+# Survolement et état actif : déduits de `surface`, de l'accent et du texte.
+surface_hover = "#414943"
+surface_active = "#425045"
 text = "#D6D9CE"
-accent = "#8AB48F"
 text_muted = "#9AA294"
+accent = "#8AB48F"
 border = "#46514A"
 danger = "#D2887E"
 warning = "#D4A96C"
 success = "#A0B88B"
 
 [editor]
+# La page d'écriture : ce qu'on a sous les yeux pendant des heures.
 background = "#2E3731"
+text = "#D6D9CE"
 selection = "#8AB48F40"
 current_line = "#323B35"
+gutter_background = "#2E3731"
+line_number = "#9AA294"
+scrollbar = "#343D37"
+scroller = "#586058"
+search_match = "#605943"
+search_match_current = "#897651"
+bracket_match = "#8AB48F"
+
+[syntax]
+# La coloration du `.tw` : chaque rôle, et ce qu'il colore.
+text = "#D6D9CE"               # le texte sans couleur propre
+heading = "#A6C79E"            # les titres               « # Titre »
+strong = "#E3B98A"             # le gras                  « **…** »
+emphasis = "#B79FC4"           # l'italique               « *…* »
+raw = "#A0B88B"                # le code                  « `…` »
+link = "#8FBFC0"               # les liens                « […](…) »
+note = "#BFA98E"               # les notes de bas de page « ^[…] »
+citation = "#86C0AE"           # les citations            « @clé »
+tag = "#D8A87E"                # les balises              « {{…}} »
+keyword = "#8AB48F"            # structure, puces, sauts de page « === »
+string = "#A0B88B"             # les chaînes
+number = "#D4A96C"             # les nombres, pages citées « p. 45 »
+comment = "#9AA294"            # les commentaires, citations de bloc
+function = "#8FA9B8"           # les fonctions
+type_name = "#D4A96C"          # les types
+constant = "#D2A878"           # les constantes, les échappements « \x »
+operator = "#9AA294"           # les opérateurs, paramètres de balise
+punctuation = "#A8B0A2"        # la ponctuation, les délimiteurs

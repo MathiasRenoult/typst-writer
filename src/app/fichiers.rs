@@ -52,10 +52,29 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             Message::FileOpened,
         ),
 
+        // Un fichier venu du dehors : le même chemin que « Ouvrir… ».
+        Message::OuvrirLeFichier(chemin) => match std::fs::read_to_string(&chemin) {
+            Ok(contenu) => crate::app::update(state, Message::FileOpened(Some((chemin, contenu)))),
+            Err(erreur) => {
+                state.note = Some(crate::app::state::Note::erreur(format!(
+                    "{} ne se lit pas : {erreur}.",
+                    chemin.display()
+                )));
+                Task::none()
+            }
+        },
+
         Message::FileOpened(result) => {
             let Some((path, content)) = result else {
                 return Task::none();
             };
+
+            // Un `.tw` qui porte sa clôture est un **projet**, pas un texte :
+            // il se décompresse et s'ouvre, au lieu d'entrer dans le tampon
+            // avec ses blocs embarqués.
+            if crate::project::portable::est_un_projet(&content) {
+                return ouvrir_le_projet_tw(state, path, &content);
+            }
 
             if path.extension().is_some_and(|extension| extension == "tw") {
                 // Le tampon ouvert n'est jamais remplacé sans préavis : ses
@@ -194,7 +213,17 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             // Le rendez-vous d'un aller à la définition : le chapitre est ouvert,
             // il reste à y poser le curseur.
             match state.jump.take() {
-                Some((line, column)) => state.editor.set_cursor(line, column).map(Message::Editor),
+                Some((line, column)) => {
+                    let pose = state.editor.set_cursor(line, column).map(Message::Editor);
+                    let defilement = state
+                        .editor
+                        .defiler_vers_la_ligne(line)
+                        .map(Message::Editor);
+
+                    state.editor.memoriser_defilement();
+
+                    Task::batch([pose, defilement])
+                }
                 None => Task::none(),
             }
         }
@@ -783,6 +812,11 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             match state.sauvegarder_document(&chemin, true) {
                 Ok(()) => {
                     state.save_session();
+                    // Un enregistrement explicite remet l'instantané à
+                    // l'heure : le projet entier, tout de suite, dans son
+                    // fichier unique.
+                    state.dernier_instantane = None;
+                    state.ecrire_l_instantane();
                     state.note = Some(crate::app::state::Note::info(
                         "Enregistré ; la version remplacée reste dans « sauvegardes/ »."
                             .to_string(),
@@ -953,13 +987,17 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 };
 
                 let texte = std::fs::read_to_string(file.path()).map_err(|e| e.to_string())?;
-                let nom = file
-                    .path()
-                    .file_stem()
-                    .map(|nom| nom.to_string_lossy().to_string())
-                    .unwrap_or_else(|| "projet".into());
-                let dir = crate::project::projects_dir().join(nom);
-                crate::project::portable::importer_tw(&texte, &dir)?;
+                let chemin = file.path().to_path_buf();
+
+                // Le même geste que l'ouverture depuis l'OS : le fichier se
+                // décompresse, un fichier déjà extrait se rouvre, et un autre
+                // du même nom reçoit un dossier libre.
+                let dir = crate::project::portable::extraire_projet(
+                    &texte,
+                    &chemin,
+                    &crate::project::projects_dir(),
+                )?;
+
                 Ok(dir.to_string_lossy().to_string())
             },
             Message::ProjetTwImporte,
@@ -1212,8 +1250,41 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         }
 
         // Les exports décidés par l'expérience DOCX/Markdown : le
-        // Markdown au canonique, le DOCX par LibreOffice avec sa limite
-        // annoncée — les notes deviennent du texte `[note: …]`.
+        // Markdown au canonique, le DOCX par LibreOffice — les notes y
+        // deviennent de vraies notes de bas de page.
+        Message::ExportMarkdownStandard => Task::perform(
+            async move {
+                rfd::AsyncFileDialog::new()
+                    .add_filter("Markdown", &["md", "markdown"])
+                    .set_file_name("document.md")
+                    .save_file()
+                    .await
+                    .map(|fichier| fichier.path().to_path_buf())
+            },
+            Message::ExportMarkdownStandardChoisi,
+        ),
+
+        Message::ExportMarkdownStandardChoisi(cible) => {
+            let Some(cible) = cible else {
+                return Task::none();
+            };
+            let texte = crate::langage::export::vers_markdown_standard(&state.editor.content());
+            match crate::services::stockage::ecrire_atomique(&cible, &texte) {
+                Ok(()) => {
+                    state.note = Some(crate::app::state::Note::info(format!(
+                        "Markdown standard exporté : {}.",
+                        cible.display()
+                    )))
+                }
+                Err(e) => {
+                    state.note = Some(crate::app::state::Note::erreur(format!(
+                        "Export Markdown standard : {e}"
+                    )))
+                }
+            }
+            Task::none()
+        }
+
         Message::ExportMarkdown => Task::perform(
             async move {
                 rfd::AsyncFileDialog::new()
@@ -1251,11 +1322,11 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             async move {
                 let reponse = rfd::AsyncMessageDialog::new()
                     .set_title("Exporter en DOCX")
-                    .set_level(rfd::MessageLevel::Warning)
+                    .set_level(rfd::MessageLevel::Info)
                     .set_description(
-                        "Le DOCX passe par LibreOffice : les titres, tableaux et images \
-                         sont conservés, mais les notes de bas de page deviennent du texte \
-                         « [note: …] ». Pour un document final, préférez le PDF.",
+                        "Le DOCX passe par LibreOffice : titres, tableaux, images et notes de \
+                         bas de page sont conservés. La composition exacte du document reste \
+                         celle du PDF.",
                     )
                     .set_buttons(rfd::MessageButtons::OkCancel)
                     .show()
@@ -1281,7 +1352,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             match crate::langage::export::vers_docx(&source, &cible) {
                 Ok(()) => {
                     state.note = Some(crate::app::state::Note::info(format!(
-                        "DOCX exporté : {}. Les notes y sont du texte [note: …] — la limite annoncée.",
+                        "DOCX exporté : {}. Les notes y sont de vraies notes de bas de page.",
                         cible.display()
                     )))
                 }
@@ -1451,6 +1522,45 @@ fn preparer_import_tw(
         question,
         action: Message::ImportAppliquer,
     });
+}
+
+/// Décompresse un projet `.tw` et l'ouvre — le geste qu'on attend d'un
+/// fichier de projet, depuis l'OS comme depuis « Ouvrir… ».
+///
+/// Le texte vivant n'est jamais jeté : une sauvegarde passe d'abord. Un
+/// fichier déjà extrait se rouvre sans créer de copie ; un autre reçoit un
+/// dossier libre.
+fn ouvrir_le_projet_tw(
+    state: &mut crate::app::state::State,
+    chemin: std::path::PathBuf,
+    contenu: &str,
+) -> Task<Message> {
+    if state.editor.is_modified() {
+        let _ = state.persist();
+    }
+
+    match crate::project::portable::extraire_projet(
+        contenu,
+        &chemin,
+        &crate::project::projects_dir(),
+    ) {
+        Ok(dir) => {
+            state.projects = crate::project::list_projects();
+            state.ouvrir_projet_espace(dir, crate::app::espace::Ouverture::Remplacer);
+            state.note = Some(crate::app::state::Note::info(format!(
+                "Projet reconstruit depuis {}.",
+                chemin.display()
+            )));
+            state.export_status = None;
+        }
+        Err(probleme) => {
+            state.note = Some(crate::app::state::Note::erreur(format!(
+                "Ouverture du projet : {probleme}"
+            )));
+        }
+    }
+
+    Task::none()
 }
 
 /// Importe une image sans remplacer une image homonyme déjà présente.

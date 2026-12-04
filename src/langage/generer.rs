@@ -674,10 +674,13 @@ fn generer_bloc(
             out.push_str("#outline()\n\n");
         }
         Bloc::Bibliographie => {
-            // La section bibliographie : la liste entière du projet, à
-            // cette place — le branchement du pipeline y pose les vrais
-            // fichiers (bug-report-9).
-            out.push_str("#bibliography(\"references.bib\", full: true)\n\n");
+            // La section bibliographie, à cette place — le branchement du
+            // pipeline y pose les vrais fichiers (bug-report-9). Ni `full`
+            // ni style ici : les normes décident si la liste porte toutes
+            // les notices ou seulement les œuvres citées, et le style s'y
+            // ajoute ensuite. Un `full: true` écrit en dur imprimait tout
+            // un export Zotero, même les notices jamais citées.
+            out.push_str("#bibliography(\"references.bib\")\n\n");
         }
         Bloc::IndexBiblique => {
             out.push_str(&index.rendre_typst());
@@ -1048,7 +1051,11 @@ fn generer_inline_dans(
                 en_tete = false;
             }
             Inline::Citation(references) => {
-                generer_citation(references, out);
+                if dans_note && regles.citations_en_notes {
+                    generer_citation_dans_note(references, regles, out);
+                } else {
+                    generer_citation(references, out);
+                }
                 // Une citation est un mot pour la typographie : sans cela,
                 // un guillemet fermant qui suit immédiatement croyait que le
                 // dernier caractère était encore une espace et n'ajoutait
@@ -1058,9 +1065,39 @@ fn generer_inline_dans(
                 en_tete = false;
             }
             Inline::Note(contenu) => {
-                out.push_str("#footnote[");
-                generer_inline_dans(contenu, out, false, regles, contexte, true, personnes_vues);
-                out.push(']');
+                // Une note qui n'est **que** la citation — éventuellement
+                // suivie de sa ponctuation : c'est la citation qui porte la
+                // note. La laisser à Typst donne exactement la forme de note
+                // du style — auteur, titre, **localisateur compris** — là où
+                // une notice ne saurait pas appliquer la forme du `.csl`.
+                //
+                // La ponctuation finale sort de la note : elle appartient à
+                // la phrase, et c'est aussi ce qui permet à la citation de
+                // rester seule dans sa note.
+                if regles.citations_en_notes
+                    && let Some((references, ponctuation)) = citation_seule(contenu)
+                {
+                    generer_citation(references, out);
+
+                    if !ponctuation.is_empty() {
+                        echapper_texte(ponctuation, out, false);
+                    }
+
+                    contexte.precedent = Some('a');
+                    contexte.venant_du_guillemet = false;
+                } else {
+                    out.push_str("#footnote[");
+                    generer_inline_dans(
+                        contenu,
+                        out,
+                        false,
+                        regles,
+                        contexte,
+                        true,
+                        personnes_vues,
+                    );
+                    out.push(']');
+                }
                 en_tete = false;
             }
             Inline::Formule(texte) => {
@@ -1182,6 +1219,94 @@ pub fn generer_citation(references: &[Reference], out: &mut String) {
 
         out.push(')');
     }
+}
+
+/// Génère un appel bibliographique **déjà dans une note de bas de page**.
+///
+/// Un `@clé` ordinaire demande au style de notes de créer une note. Le placer
+/// dans `#footnote[…]` créerait donc une note dans la note. La forme `full`
+/// affiche directement la notice — auteur, titre, éditeur, année — sans
+/// nouvelle note.
+///
+/// La notice suit la mise en page **bibliographique** du style, qui n'a pas
+/// d'emplacement de localisateur : la page écrite par l'auteur ne peut donc
+/// pas traverser le style. Elle suit la notice après une virgule, **telle
+/// que l'auteur l'a écrite** : l'application n'ajoute aucun mot — c'est le
+/// fichier `.csl` qui dicte la forme des citations, et lui seul. La forme
+/// bibliographique d'un style de notes ne finit pas par un point — mesuré sur
+/// les styles de notes du moteur —, la virgule ne double donc jamais la
+/// ponctuation de la notice.
+fn generer_citation_dans_note(references: &[Reference], regles: &Regles, out: &mut String) {
+    for (index, reference) in references.iter().enumerate() {
+        if index > 0 {
+            out.push_str(" ; ");
+        }
+
+        out.push_str("#cite(<");
+        out.push_str(&reference.cle);
+        out.push('>');
+
+        match regles.style_note_inline.as_deref() {
+            // Le style dérivé : sa mise en page bibliographique **est** celle
+            // des citations. La note reçoit donc la forme du `.csl` —
+            // localisateur compris — et la page y entre comme supplément,
+            // pour que le style la compose lui-même.
+            Some(style) => {
+                out.push_str(", form: \"full\", style: \"");
+                echapper_chaine(style, out);
+                out.push('"');
+
+                if let Some(page) = &reference.page {
+                    out.push_str(", supplement: [");
+                    echapper_texte(page, out, false);
+                    out.push(']');
+                }
+
+                out.push(')');
+            }
+            // Sans dérivation, la mise en page bibliographique ne connaît pas
+            // le localisateur : la page le suit telle qu'écrite.
+            None => {
+                out.push_str(", form: \"full\")");
+
+                if let Some(page) = &reference.page {
+                    out.push_str(", ");
+                    echapper_texte(page, out, false);
+                }
+            }
+        }
+    }
+}
+
+/// Une note qui n'est qu'une citation, suivie de sa ponctuation.
+///
+/// Rend la citation et la ponctuation à écrire **après** la note — la phrase
+/// garde son point, et la note reste la citation seule, que le style compose.
+fn citation_seule(contenu: &[Inline]) -> Option<(&[Reference], &str)> {
+    match contenu {
+        [Inline::Citation(references)] => Some((references, "")),
+        [Inline::Citation(references), Inline::Texte(ponctuation)]
+            if !ponctuation.is_empty() && est_ponctuation(ponctuation) =>
+        {
+            Some((references, ponctuation))
+        }
+        _ => None,
+    }
+}
+
+/// La ponctuation qui peut suivre une note sans en changer le sens.
+fn est_ponctuation(texte: &str) -> bool {
+    texte.chars().all(|caractere| {
+        caracteres_ponctuation(caractere) || matches!(caractere, '.' | ',' | ';' | ':')
+    })
+}
+
+/// Les caractères de ponctuation fermante et les points de suspension.
+fn caracteres_ponctuation(caractere: char) -> bool {
+    matches!(
+        caractere,
+        '!' | '?' | ')' | ']' | '»' | '…' | '"' | '\'' | '’'
+    )
 }
 
 /// Écrit du texte en échappant ce que Typst lirait comme du balisage.
@@ -1806,16 +1931,175 @@ mod tests {
         assert!(generer(&document).contains("@dupont2023"));
     }
 
-    /// Une citation bibliographique se génère en référence Typst, même
-    /// lorsqu'elle est **dans une note de bas de page**.
+    /// Une citation bibliographique **dans une note** affiche directement la
+    /// notice, sans créer une seconde note ; la page de l'auteur la suit.
     #[test]
-    fn une_citation_dans_une_note_reste_une_citation() {
+    fn une_citation_dans_une_note_rend_le_contenu_sans_nouvelle_note() {
         let document = parse("Une note^[Voir @dupont2023[p. 45].]\n");
         let typst = generer(&document);
 
         assert!(
+            typst.contains("#cite(<dupont2023>, form: \"full\"), p. 45"),
+            "la notice est composée directement : {typst}"
+        );
+        assert!(
+            !typst.contains("@dupont2023"),
+            "aucun appel de note dans la note : {typst}"
+        );
+    }
+
+    /// Une note qui n'est que l'appel — même suivie de son point — laisse la
+    /// citation porter la note et le `.csl` composer le localisateur.
+    #[test]
+    fn un_point_apres_l_appel_ne_fabrique_pas_de_notice() {
+        let typst = generer(&parse("Un fait^[@dupont2023[649].] notoire.\n"));
+
+        assert!(
+            typst.contains("@dupont2023[649]."),
+            "la citation porte la note, le point la suit : {typst}"
+        );
+        assert!(
+            !typst.contains("#footnote["),
+            "aucune note n'est écrite à la main : {typst}"
+        );
+        assert!(
+            !typst.contains("form: \"full\""),
+            "la notice bibliographique n'est pas employée : {typst}"
+        );
+    }
+
+    /// La preuve par le moteur : le localisateur d'une note suit le `.csl` —
+    /// ici, le style écrit « p. » devant la page, et le point reste dehors.
+    #[test]
+    fn le_localisateur_d_une_note_suit_le_style() {
+        let root =
+            std::env::temp_dir().join(format!("typst-writer-note-csl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine du projet");
+        std::fs::write(root.join("references.bib"), BIB).expect("bibliographie d'essai");
+        std::fs::write(root.join("essai.csl"), STYLE_LOCALISATEUR).expect("style d'essai");
+
+        let entree =
+            "#bibliography(\"references.bib\", style: \"essai.csl\")\n#include \"chapitre.typ\"\n";
+        let genere = generer(&parse("Voir^[@dupont2023[649].]\n"));
+        let outcome =
+            crate::typst::render::compile(&root, entree, &[(root.join("chapitre.typ"), genere)]);
+
+        assert!(
+            outcome.errors.is_empty(),
+            "le document doit compiler : {:?}",
+            outcome
+                .errors
+                .iter()
+                .map(|erreur| erreur.message.clone())
+                .collect::<Vec<_>>()
+        );
+
+        let document = outcome.document.as_deref().expect("document compilé");
+        let notes = document
+            .introspector()
+            .query(&typst::model::FootnoteElem::ELEM.select());
+        assert_eq!(notes.len(), 1, "une note, une seule");
+
+        let page = composed_text(document);
+        assert!(
+            page.contains("p. 649"),
+            "le localisateur porte la forme du style : {page}"
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Un style de notes qui écrit « p. » devant le localisateur du citation.
+    const STYLE_LOCALISATEUR: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0">
+  <info>
+    <title>Essai localisateur</title>
+    <id>http://example.com/essai-localisateur</id>
+    <updated>2024-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout>
+      <names variable="author"><name and="text" name-as-sort-order="first"/></names>
+      <text variable="title" prefix=", " font-style="italic"/>
+      <text variable="issued" prefix=", "/>
+      <group prefix=", "><text variable="locator" prefix="p. "/></group>
+    </layout>
+  </citation>
+  <bibliography>
+    <layout>
+      <names variable="author"><name name-as-sort-order="first"/></names>
+      <text variable="title" prefix=". " font-style="italic"/>
+      <text variable="issued" prefix=", "/>
+    </layout>
+  </bibliography>
+</style>
+"#;
+
+    /// Une note qui n'est que l'appel ne fabrique pas de `#footnote` : la
+    /// citation porte la note elle-même, donc le style compose sa forme de
+    /// note — et non une notice.
+    #[test]
+    fn une_note_qui_n_est_que_la_citation_laisse_le_style_la_composer() {
+        let typst = generer(&parse("Un fait^[@dupont2023[p. 45]] notoire.\n"));
+
+        assert!(
+            typst.contains("@dupont2023[p. 45]"),
+            "la citation porte la note : {typst}"
+        );
+        assert!(
+            !typst.contains("#footnote["),
+            "aucune note n'est écrite à la main : {typst}"
+        );
+    }
+
+    /// La page traverse **telle quelle** : l'application n'ajoute ni « p. »
+    /// ni « pp. » — la forme des citations appartient au style `.csl`.
+    #[test]
+    fn la_page_traverse_telle_quelle_sans_etiquette_ajoutee() {
+        let typst = generer(&parse(
+            "Voir @dupont2023[649] et une note^[Voir @dupont2023[649].] et @dupont2023[649-651]; @martin2020.\n",
+        ));
+
+        assert!(
+            typst.contains("@dupont2023[649]"),
+            "l'appel du corps garde la page écrite : {typst}"
+        );
+        assert!(
+            typst.contains("form: \"full\"), 649"),
+            "la note garde la page écrite : {typst}"
+        );
+        assert!(
+            typst.contains("supplement: [649-651]"),
+            "une plage reste telle quelle : {typst}"
+        );
+        assert!(
+            !typst.contains("p. 649") && !typst.contains("pp. 649"),
+            "aucune étiquette n'est ajoutée : {typst}"
+        );
+    }
+
+    /// Sous un style auteur-date ou numérique, l'appel garde sa forme
+    /// normale : ces styles ne créent aucune note, donc rien ne s'imbrique,
+    /// et c'est le style qui place la page dans la citation.
+    #[test]
+    fn une_citation_dans_une_note_suit_un_style_sans_notes() {
+        let document = parse("Une note^[Voir @dupont2023[p. 45].]\n");
+        let mut regles = Regles::aucune();
+        regles.citations_en_notes = false;
+        let typst = generer_avec(
+            &document,
+            &regles,
+            &crate::mise_en_page::modele::Decor::default(),
+        );
+
+        assert!(
             typst.contains("#footnote[Voir @dupont2023[p. 45].]"),
-            "la citation reste dans la note : {typst}"
+            "l'appel garde la forme du style : {typst}"
+        );
+        assert!(
+            !typst.contains("form: \"full\""),
+            "aucune notice ne remplace l'appel : {typst}"
         );
     }
 

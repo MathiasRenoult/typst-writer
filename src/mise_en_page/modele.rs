@@ -50,6 +50,9 @@ pub struct MiseEnPage {
     /// et leur retrait. Vide = les défauts de Typst.
     pub citations: Citations,
 
+    /// Les notes de bas de page : repère, texte, séparateur.
+    pub notes: Notes,
+
     /// Les titres de chapitres.
     pub titres: Titres,
 
@@ -180,7 +183,7 @@ impl Default for ParametresBiblique {
 }
 
 /// La bibliographie d'un projet.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bibliographie {
     /// Le style des citations et de la liste finale, tel que le moteur
@@ -198,6 +201,50 @@ pub struct Bibliographie {
     /// La bibliographie en titre de niveau 1 (bug-report-10, 1.2).
     #[serde(default)]
     pub titre_un: bool,
+
+    /// Le titre imprimé ; vide : « Bibliographie ». Il sert au titre de
+    /// niveau 1 comme au titre que le moteur compose quand `titre_un` est
+    /// faux.
+    ///
+    /// Pas de `#[serde(default)]` **de champ** : il poserait la chaîne vide
+    /// et rendrait indiscernable un ancien fichier du défaut de la liste.
+    pub titre: String,
+
+    /// L'écart entre deux notices. Le défaut de Typst (un interligne de
+    /// bloc entier) fait une liste trouée ; `0.6em` sépare sans disperser.
+    pub espacement_entrees: String,
+
+    /// L'interligne des notices ; vide : celui du texte courant.
+    pub interligne_entrees: String,
+
+    /// La taille des notices ; vide : celle du texte courant.
+    pub taille_entrees: String,
+
+    /// Les notices sont-elles justifiées ? Vrai par défaut, comme le texte ;
+    /// faux les laisse à gauche, ce qui vaut mieux pour des notices courtes.
+    pub justifie_entrees: bool,
+
+    /// Imprimer **toutes** les notices du fichier, même celles qui ne sont
+    /// jamais citées. Vrai par défaut : c'est ce que l'application faisait
+    /// avant que le choix existe, et une liste ne se rétrécit pas dans le dos
+    /// de l'auteur. Faux : la liste ne porte que les œuvres citées.
+    pub toutes_les_notices: bool,
+}
+
+impl Default for Bibliographie {
+    fn default() -> Self {
+        Self {
+            style: None,
+            saut_de_page: false,
+            titre_un: false,
+            titre: String::new(),
+            espacement_entrees: "0.6em".to_string(),
+            interligne_entrees: String::new(),
+            taille_entrees: String::new(),
+            justifie_entrees: true,
+            toutes_les_notices: true,
+        }
+    }
 }
 
 /// Les défauts du décor d'un document.
@@ -738,6 +785,41 @@ pub struct Citations {
     pub interligne: String,
 }
 
+/// Les notes de bas de page : leur repère, leur texte, leur séparateur.
+///
+/// Les défauts de Typst (repère « 1 » qui court d'un bout à l'autre du
+/// document, filet de 30 %, texte du corps) restent en place tant que les
+/// champs sont vides. Une note n'est pas un paragraphe comme un autre : elle
+/// se compose souvent plus petite, avec un filet qu'on veut plus court.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Notes {
+    /// La forme du repère, en motif Typst : `1`, `a`, `i`, `*`, `1)`.
+    /// Vide : « 1 ».
+    pub numerotation: String,
+
+    /// Le repère repart-il à un sur chaque page ? Faux : il court d'un bout
+    /// à l'autre du document, comme le veut Typst.
+    pub relance_par_page: bool,
+
+    /// La taille des notes — vide : celle du texte courant.
+    pub taille: String,
+
+    /// L'interligne des notes — vide : celui du texte courant.
+    pub interligne: String,
+
+    /// La longueur du filet de séparation, ou `aucun` pour le retirer.
+    /// Vide : le filet de Typst (30 % de la justification).
+    pub separateur: String,
+
+    /// L'espace entre le corps et la première note — vide : celui de Typst.
+    pub espace_avant: String,
+
+    /// Le retrait des notes : le repère tombe dans la marge, le texte
+    /// s'aligne. Vide : le retrait de Typst (1em).
+    pub retrait: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Texte {
@@ -1117,6 +1199,8 @@ impl Typographie {
             index: crate::mise_en_page::modele::IndexCitations::default(),
             personnes: crate::project::personnes::Personnes::default(),
             index_personnes: crate::mise_en_page::modele::IndexPersonnes::default(),
+            citations_en_notes: true,
+            style_note_inline: None,
         }
     }
 
@@ -1299,6 +1383,10 @@ impl MiseEnPage {
                 &self.citations.espacement_apres,
             ),
             ("interligne des citations", &self.citations.interligne),
+            ("taille des notes", &self.notes.taille),
+            ("interligne des notes", &self.notes.interligne),
+            ("espace avant les notes", &self.notes.espace_avant),
+            ("retrait des notes", &self.notes.retrait),
             ("interligne des listes", &self.texte.interligne_listes),
             (
                 "espace avant les listes",
@@ -1310,6 +1398,18 @@ impl MiseEnPage {
             ),
             ("espace avant les titres", &self.titres.espacement_avant),
             ("espace après les titres", &self.titres.espacement_apres),
+            (
+                "écart entre les notices",
+                &self.bibliographie.espacement_entrees,
+            ),
+            (
+                "interligne de la bibliographie",
+                &self.bibliographie.interligne_entrees,
+            ),
+            (
+                "taille de la bibliographie",
+                &self.bibliographie.taille_entrees,
+            ),
         ] {
             if !valeur.trim().is_empty() && !longueur_valide(valeur) {
                 out.push((
@@ -1317,6 +1417,24 @@ impl MiseEnPage {
                     format!("« {valeur} » n'est pas une longueur (ex. 2.5cm, 11pt, 0.65em)"),
                 ));
             }
+        }
+
+        // Le filet des notes : une longueur, ou `aucun` qui le retire.
+        let filet = self.notes.separateur.trim();
+        if !filet.is_empty() && filet != "aucun" && !longueur_valide(filet) {
+            out.push((
+                "filet des notes".to_string(),
+                format!("« {filet} » n'est pas une longueur (ex. 30%, 5cm), ni « aucun »"),
+            ));
+        }
+
+        // Le repère des notes : un motif que le moteur sait lire.
+        let repere = self.notes.numerotation.trim();
+        if !repere.is_empty() && !repere.parse::<typst::model::NumberingPattern>().is_ok() {
+            out.push((
+                "numérotation des notes".to_string(),
+                format!("« {repere} » n'est pas un motif de numérotation (ex. 1, a, i, *)"),
+            ));
         }
 
         for (nom, valeur) in [
@@ -1589,6 +1707,12 @@ pub enum Champ {
     NumerotationFigures,
     BiblioSautDePage,
     BiblioTitreUn,
+    BiblioTitre,
+    BiblioEspacementEntrees,
+    BiblioInterligneEntrees,
+    BiblioTailleEntrees,
+    BiblioJustifieEntrees,
+    BiblioToutesLesNotices,
     LegendePrefixe,
     LegendeStyle,
     PageDeTitre,
@@ -1611,6 +1735,13 @@ pub enum Champ {
     CitationsEspacementAvant,
     CitationsEspacementApres,
     CitationsInterligne,
+    NotesNumerotation,
+    NotesRelanceParPage,
+    NotesTaille,
+    NotesInterligne,
+    NotesSeparateur,
+    NotesEspaceAvant,
+    NotesRetrait,
     TexteInterligne,
     TexteEspacement,
     TexteEspacementAvant,
@@ -1765,6 +1896,12 @@ impl MiseEnPage {
             Champ::NumerotationFigures => self.numerotation_figures.clone(),
             Champ::BiblioSautDePage => self.bibliographie.saut_de_page.to_string(),
             Champ::BiblioTitreUn => self.bibliographie.titre_un.to_string(),
+            Champ::BiblioTitre => self.bibliographie.titre.clone(),
+            Champ::BiblioEspacementEntrees => self.bibliographie.espacement_entrees.clone(),
+            Champ::BiblioInterligneEntrees => self.bibliographie.interligne_entrees.clone(),
+            Champ::BiblioTailleEntrees => self.bibliographie.taille_entrees.clone(),
+            Champ::BiblioJustifieEntrees => self.bibliographie.justifie_entrees.to_string(),
+            Champ::BiblioToutesLesNotices => self.bibliographie.toutes_les_notices.to_string(),
             Champ::LegendePrefixe => self.legende_prefixe.clone(),
             Champ::LegendeStyle => self.legende_style.clone(),
             Champ::PageDeTitre => self.page_de_titre.to_string(),
@@ -1784,6 +1921,13 @@ impl MiseEnPage {
             Champ::CitationsEspacementAvant => self.citations.espacement_avant.clone(),
             Champ::CitationsEspacementApres => self.citations.espacement_apres.clone(),
             Champ::CitationsInterligne => self.citations.interligne.clone(),
+            Champ::NotesNumerotation => self.notes.numerotation.clone(),
+            Champ::NotesRelanceParPage => self.notes.relance_par_page.to_string(),
+            Champ::NotesTaille => self.notes.taille.clone(),
+            Champ::NotesInterligne => self.notes.interligne.clone(),
+            Champ::NotesSeparateur => self.notes.separateur.clone(),
+            Champ::NotesEspaceAvant => self.notes.espace_avant.clone(),
+            Champ::NotesRetrait => self.notes.retrait.clone(),
             Champ::TextePoliceHebreu => self.texte.police_hebreu.clone(),
             Champ::TextePoliceGrecque => self.texte.police_grecque.clone(),
             Champ::TexteTaille => self.texte.taille.clone(),
@@ -2062,6 +2206,14 @@ impl MiseEnPage {
             Champ::NumerotationFigures => self.numerotation_figures = valeur,
             Champ::BiblioSautDePage => self.bibliographie.saut_de_page = valeur == "true",
             Champ::BiblioTitreUn => self.bibliographie.titre_un = valeur == "true",
+            Champ::BiblioTitre => self.bibliographie.titre = valeur,
+            Champ::BiblioEspacementEntrees => self.bibliographie.espacement_entrees = valeur,
+            Champ::BiblioInterligneEntrees => self.bibliographie.interligne_entrees = valeur,
+            Champ::BiblioTailleEntrees => self.bibliographie.taille_entrees = valeur,
+            Champ::BiblioJustifieEntrees => self.bibliographie.justifie_entrees = valeur == "true",
+            Champ::BiblioToutesLesNotices => {
+                self.bibliographie.toutes_les_notices = valeur == "true"
+            }
             Champ::LegendePrefixe => self.legende_prefixe = valeur,
             Champ::LegendeStyle => self.legende_style = valeur,
             Champ::PageDeTitre => {
@@ -2085,6 +2237,13 @@ impl MiseEnPage {
             Champ::CitationsEspacementAvant => self.citations.espacement_avant = valeur,
             Champ::CitationsEspacementApres => self.citations.espacement_apres = valeur,
             Champ::CitationsInterligne => self.citations.interligne = valeur,
+            Champ::NotesNumerotation => self.notes.numerotation = valeur,
+            Champ::NotesRelanceParPage => self.notes.relance_par_page = valeur == "true",
+            Champ::NotesTaille => self.notes.taille = valeur,
+            Champ::NotesInterligne => self.notes.interligne = valeur,
+            Champ::NotesSeparateur => self.notes.separateur = valeur,
+            Champ::NotesEspaceAvant => self.notes.espace_avant = valeur,
+            Champ::NotesRetrait => self.notes.retrait = valeur,
             Champ::TextePoliceHebreu => self.texte.police_hebreu = valeur,
             Champ::TextePoliceGrecque => self.texte.police_grecque = valeur,
             Champ::TexteTaille => self.texte.taille = valeur,
@@ -2864,6 +3023,94 @@ mod tests {
             mise_en_page.marges.haut, "2cm",
             "ce qui manque parle tout seul"
         );
+    }
+
+    /// Les critères de la liste bibliographique survivent au fichier, et un
+    /// fichier ancien reçoit les défauts de la liste — pas des zéros.
+    #[test]
+    fn les_criteres_de_la_bibliographie_survivent_au_fichier() {
+        let mut mise_en_page = MiseEnPage::default();
+        assert_eq!(mise_en_page.bibliographie.espacement_entrees, "0.6em");
+        assert!(mise_en_page.bibliographie.justifie_entrees);
+        assert!(
+            mise_en_page.bibliographie.toutes_les_notices,
+            "une liste ne se rétrécit pas sans qu'on le demande"
+        );
+
+        mise_en_page.bibliographie.titre = "Sources".to_string();
+        mise_en_page.bibliographie.espacement_entrees = "0.4em".to_string();
+        mise_en_page.bibliographie.interligne_entrees = "0.8em".to_string();
+        mise_en_page.bibliographie.taille_entrees = "10pt".to_string();
+        mise_en_page.bibliographie.justifie_entrees = false;
+        mise_en_page.bibliographie.toutes_les_notices = false;
+
+        let texte = mise_en_page.ecrire().expect("sérialisé");
+        let relu = MiseEnPage::lire(&texte).expect("lisible");
+
+        assert_eq!(relu.bibliographie, mise_en_page.bibliographie);
+
+        // Un fichier d'avant le champ : l'écart par défaut, pas une chaîne vide.
+        let ancien = "[bibliographie]\nsaut_de_page = false\n";
+        let relu = MiseEnPage::lire(ancien).expect("lisible");
+        assert_eq!(relu.bibliographie.espacement_entrees, "0.6em");
+        assert!(relu.bibliographie.justifie_entrees);
+    }
+
+    /// Les notes gardent leurs critères, et un motif ou un filet illisible se
+    /// dit sans casser le document.
+    #[test]
+    fn les_criteres_des_notes_survivent_et_se_valident() {
+        let mut mise_en_page = MiseEnPage::default();
+        mise_en_page.notes.numerotation = "a".to_string();
+        mise_en_page.notes.relance_par_page = true;
+        mise_en_page.notes.taille = "9pt".to_string();
+        mise_en_page.notes.interligne = "0.7em".to_string();
+        mise_en_page.notes.separateur = "5cm".to_string();
+        mise_en_page.notes.espace_avant = "1.2em".to_string();
+        mise_en_page.notes.retrait = "0.5em".to_string();
+
+        let texte = mise_en_page.ecrire().expect("sérialisé");
+        let relu = MiseEnPage::lire(&texte).expect("lisible");
+        assert_eq!(relu.notes, mise_en_page.notes);
+
+        // Un ancien fichier reçoit les défauts, pas des valeurs à zéro.
+        let relu = MiseEnPage::lire("[notes]\ntaille = \"9pt\"\n").expect("lisible");
+        assert!(relu.notes.numerotation.is_empty());
+        assert!(!relu.notes.relance_par_page);
+
+        // Ce qui ne va pas se dit, champ par champ.
+        let mut fautif = MiseEnPage::default();
+        fautif.notes.separateur = "beaucoup".to_string();
+        fautif.notes.numerotation = "q".to_string();
+        let noms: Vec<String> = fautif.problemes().into_iter().map(|(nom, _)| nom).collect();
+        assert!(noms.contains(&"filet des notes".to_string()), "{noms:?}");
+        assert!(
+            noms.contains(&"numérotation des notes".to_string()),
+            "{noms:?}"
+        );
+
+        // `aucun` retire le filet : ce n'est pas une erreur de longueur.
+        let mut sans_filet = MiseEnPage::default();
+        sans_filet.notes.separateur = "aucun".to_string();
+        assert!(
+            !sans_filet
+                .problemes()
+                .iter()
+                .any(|(nom, _)| nom == "filet des notes"),
+            "« aucun » est un choix, pas une faute"
+        );
+    }
+
+    /// Un écart de notices illisible se dit, champ par champ.
+    #[test]
+    fn un_ecart_de_notices_invalide_se_dit() {
+        let mut mise_en_page = MiseEnPage::default();
+        mise_en_page.bibliographie.espacement_entrees = "beaucoup".to_string();
+
+        let problemes = mise_en_page.problemes();
+        let noms: Vec<&str> = problemes.iter().map(|(nom, _)| nom.as_str()).collect();
+
+        assert_eq!(noms, ["écart entre les notices"]);
     }
 
     /// Ce qui ne va pas se dit, champ par champ.

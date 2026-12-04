@@ -152,6 +152,14 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                         dialogue.norme.clear();
                         dialogue.modifie = true;
                     }
+                    if state.norme_document.trim() == nom {
+                        state.norme_document.clear();
+                    }
+                    if crate::project::norme_du_document(&state.project.dir)
+                        .is_some_and(|associee| associee == nom)
+                    {
+                        let _ = crate::project::dissocier_norme_du_document(&state.project.dir);
+                    }
                     state.note = Some(crate::app::state::Note::info(format!(
                         "La norme « {nom} » a quitté la bibliothèque."
                     )));
@@ -193,6 +201,17 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 Ok(_) => {
                     state.reglages = norme.clone();
                     state.norme_document = nom.clone();
+                    if let Err(erreur) =
+                        crate::project::associer_norme_au_document(&state.project.dir, &nom)
+                    {
+                        state.note = Some(crate::app::state::Note::erreur(format!(
+                            "La norme « {nom} » est appliquée, mais l'association n'est pas écrite : {erreur}"
+                        )));
+                    } else {
+                        state.note = Some(crate::app::state::Note::info(format!(
+                            "La norme « {nom} » est appliquée au document."
+                        )));
+                    }
                     state.configurer_les_plugins_selon_les_normes();
                     state.rafraichir_statistiques_bibliques();
                     if let Some(dialogue) = state.mise_en_page.as_mut() {
@@ -201,9 +220,6 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                         dialogue.norme_originale = nom.clone();
                         dialogue.modifie = false;
                     }
-                    state.note = Some(crate::app::state::Note::info(format!(
-                        "La norme « {nom} » est appliquée au document."
-                    )));
                     return crate::app::relancer_compilation(state);
                 }
                 Err(message) => {

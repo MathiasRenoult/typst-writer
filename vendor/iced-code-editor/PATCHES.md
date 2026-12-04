@@ -1,7 +1,7 @@
 # iced-code-editor — copie vendorisée
 
 Ce dossier est une copie de `iced-code-editor` 0.5.2, dans laquelle ce projet
-apporte **vingt modifications**. Le reste du fichier est la version amont.
+apporte **vingt et une modifications**. Le reste du fichier est la version amont.
 
 Le raccordement se fait par `[patch.crates-io]` dans le `Cargo.toml` racine :
 
@@ -203,6 +203,19 @@ le texte jusque dans les contextes du markdown, là où une inclusion
 simple les perdrait. Les tests du module prouvent les deux formes, et
 que le markdown colore toujours.
 
+### 15. Réafficher une vue sans garder les caches de l'ancienne
+
+`src/canvas_editor/metrics.rs`, méthode `CodeEditor::preparer_reaffichage`.
+
+Le `scrollable` de l'éditeur est détruit quand on quitte la vue ; le modèle
+survit, mais sa fenêtre de cache et ses géométries restent calculées pour
+l'ancien défilement. Au retour, le canvas reconstruit pouvait donc peindre
+une plage décalée, voire rien dans la zone visible jusqu'au premier
+défilement. L'hôte signale le premier affichage avec `Sensor::on_show` ;
+`preparer_reaffichage` vide les caches de contenu, d'overlay, de lignes
+visuelles et de largeur maximale, puis remet la fenêtre de rendu à zéro. Le
+défilement sauvegardé est ensuite replacé par `defiler_vers_offset`.
+
 ## La feature `two-face` est nécessaire pour tester
 
 Les tests de ce crate **doivent** être lancés avec la feature, sinon il n'y a
@@ -223,7 +236,7 @@ texte brut sans le dire.
 
 ## Reprendre une nouvelle version amont
 
-Les neuf modifications sont localisées dans les fichiers concernés, à des
+Les modifications sont localisées dans les fichiers concernés, à des
 endroits identifiables par les commentaires qui les entourent. Pour passer à une
 version `N+1` :
 
@@ -393,3 +406,55 @@ une zone vide sous la dernière ligne.
 (`largeur_vue_effective`, `hauteur_vue_effective`, `set_viewport_size`),
 `canvas_editor/render/canvas.rs`, `canvas_editor/render/view.rs`,
 `canvas_editor/editing/cursor.rs`, `canvas_editor/features/search/mod.rs`.
+
+### 22. La grammaire `.tw` couvre les marqueurs du langage
+
+La grammaire de l'éditeur ne connaissait que le markdown et les formules :
+les notes `^[…]`, les citations `@clé[p. 45]` et les balises `{{…}}` étaient
+reconnues par le langage, jamais mises en valeur dans l'éditeur.
+
+Les marqueurs vivent maintenant dans un contexte `marqueurs-tw`, employé par
+prototype dans tout le markdown **et** dans le corps d'une note — une note
+peut citer, échapper, ouvrir une formule. Le crochet d'un localisateur ne
+ferme plus la note qui le contient, puisque le localisateur est un contexte
+qui se referme avant elle. Les balises distinguent leur nom, leurs paramètres
+`clé=` et leurs chaînes ; un crochet isolé reste du texte, et un lien
+markdown garde sa portée.
+
+`canvas_editor/grammaire_tw.rs`.
+
+### 23. Le saut à une ligne amène la vue avec elle
+
+`scroll_to_cursor` ne bouge que si le curseur est hors de la vue **selon ses
+propres calculs**, et il ne retient pas l'offset visé : après un saut, la vue
+pouvait rester où elle était. `defiler_vers_la_ligne(ligne, lignes_au_dessus)`
+rend le déplacement explicite — lignes **visuelles** (le retour à la ligne
+compte), marge de respiration au-dessus, offset retenu pour que la vue s'en
+souvienne avant même que le défilement ne l'applique.
+
+Publique pour l'hôte : un sommaire saute à un titre, le signet d'une note à sa
+ligne, et l'écran doit suivre.
+
+Le calcul ne dépend d'aucun cache obligatoire : sans lignes visuelles (largeur
+inconnue, cache vidé par une frappe), il retombe sur la ligne logique ; sans
+hauteur de vue connue, il ne borne pas à zéro. Ce dernier point est ce qui
+ramenait la vue **tout en haut** d'un document : une hauteur de vue absente ou
+non finie rendait le maximum nul, et le moindre saut se clampait à zéro.
+
+`canvas_editor/features/search/mod.rs`.
+
+### 24. La hauteur de vue n'est pas celle de la toile
+
+`hauteur_vue_effective` préférait `last_canvas_height`, renseigné par
+`draw()` avec les bornes de la toile — et la toile porte **le document
+entier**, puisqu'elle est posée dans le défilement. Sur un livre de 400
+lignes, la « vue » mesurait 95 281 px : `maximum = contenu − vue` valait zéro,
+et **tout** défilement programmé se bornait à zéro. Le saut d'un sommaire
+ramenait donc en haut, et le suivi du curseur ne pouvait pas dépasser le
+premier écran.
+
+La hauteur annoncée par l'hôte (`set_viewport_size`, ou le viewport du
+défilement) fait désormais foi ; la toile n'est qu'un repli. Épreuve :
+`la_hauteur_de_vue_n_est_pas_celle_de_la_toile`.
+
+`canvas_editor/metrics.rs`.

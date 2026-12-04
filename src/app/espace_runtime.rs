@@ -822,6 +822,11 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         Message::SplitterReleased if state.espace.glisse.is_some() => {
             update(state, Message::OngletPoser)
         }
+        // Le relâchement est écouté à la fenêtre : c'est le seul endroit qui
+        // voit la fin d'un geste commencé sur une poignée de module.
+        Message::SplitterReleased if state.panneau_glisse.is_some() => {
+            update(state, Message::PanneauPoser)
+        }
         Message::OngletPoser => {
             let glisse = state.espace.glisse.take();
             let cible = state.espace.cible.take();

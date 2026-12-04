@@ -68,8 +68,8 @@ pub fn view(state: &State) -> Element<'_, Message> {
     );
 
     // Le fichier de normes est une propriété du document, pas un réglage
-    // caché : son nom reste sous les yeux, avec la norme de la bibliothèque
-    // quand les réglages appliqués lui correspondent exactement.
+    // caché : son nom reste sous les yeux, avec la norme associée au
+    // document — même si ses réglages ont été retouchés.
     let norme = libelle_norme(
         state
             .project

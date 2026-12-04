@@ -767,6 +767,63 @@ impl CodeEditor {
     /// L'hôte s'en sert pour retrouver exactement la position qu'il avait
     /// avant de quitter la vue : le widget de défilement est reconstruit avec
     /// la vue, mais le modèle de l'éditeur, lui, survit.
+    /// Amène une ligne de texte dans la vue, quelques lignes de respiration
+    /// au-dessus.
+    ///
+    /// Publique pour l'hôte : un sommaire saute à un titre, et la vue doit
+    /// suivre. `scroll_to_cursor` ne suffit pas — il ne bouge que si le
+    /// curseur est hors de la vue selon ses propres calculs, et il ne retient
+    /// pas l'offset visé.
+    ///
+    /// Le calcul ne dépend d'aucun cache obligatoire : sans lignes visuelles
+    /// (largeur inconnue, cache vidé par une frappe), il retombe sur la ligne
+    /// logique, et sans hauteur de vue connue il ne borne pas à zéro — sans
+    /// quoi une composition demandée trop tôt ramenait la vue tout en haut.
+    pub fn defiler_vers_la_ligne(
+        &mut self,
+        ligne: usize,
+        lignes_au_dessus: usize,
+    ) -> iced::Task<Message> {
+        use crate::canvas_editor::render::wrapping::WrappingCalculator;
+
+        let visuelles = self.visual_lines_cached(self.largeur_vue_effective());
+
+        let index = WrappingCalculator::logical_to_visual(&visuelles, ligne, 0).unwrap_or(ligne);
+
+        let hauteur_contenu = if visuelles.is_empty() {
+            self.buffer.line_count().max(1) as f32 * self.line_height
+        } else {
+            visuelles.len() as f32 * self.line_height
+        };
+
+        let hauteur_vue = self.hauteur_vue_effective();
+        let hauteur_vue = if hauteur_vue.is_finite() && hauteur_vue > 0.0 {
+            hauteur_vue
+        } else {
+            0.0
+        };
+
+        let maximum = (hauteur_contenu - hauteur_vue).max(0.0);
+        let souhaite = index.saturating_sub(lignes_au_dessus) as f32 * self.line_height;
+        let offset = souhaite.clamp(0.0, maximum);
+
+        self.viewport_scroll = offset;
+
+        iced::advanced::widget::operate(
+            iced::advanced::widget::operation::scrollable::scroll_to::<Message>(
+                self.scrollable_id.clone(),
+                iced::advanced::widget::operation::scrollable::AbsoluteOffset {
+                    x: Some(0.0),
+                    y: Some(offset),
+                },
+            ),
+        )
+    }
+
+    /// Replace le défilement à un offset donné, en le bornant au contenu.
+    ///
+    /// L'offset est retenu : la vue s'en souvient même avant que le
+    /// défilement ne l'applique.
     pub fn defiler_vers_offset(&mut self, offset: f32) -> iced::Task<Message> {
         // Un décalage restauré peut venir d'une vue plus haute ou d'un
         // document plus long. Le borner ici évite de peindre une zone vide

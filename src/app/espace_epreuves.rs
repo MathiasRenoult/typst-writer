@@ -16,7 +16,7 @@ fn creer_depuis(state: &mut crate::app::State, nom: &str, base: &str) {
     let _ = update(state, Message::ProjetBase(base.to_string()));
     let _ = update(state, Message::ProjetValider);
 }
-fn etat_isole() -> State {
+fn etat_isole_avec_accueil() -> State {
     assert_eq!(
         std::env::var("TYPST_WRITER_TEST_ESPACE").as_deref(),
         Ok("1"),
@@ -25,6 +25,295 @@ fn etat_isole() -> State {
     let home = PathBuf::from(std::env::var_os("HOME").unwrap());
     assert!(home.starts_with(std::env::temp_dir()));
     State::new()
+}
+
+/// L'état d'une épreuve ordinaire : l'accueil de première ouverture est
+/// déjà passé, comme chez un utilisateur qui rouvre son travail. Les
+/// épreuves de l'accueil lui-même utilisent `etat_isole_avec_accueil`.
+fn etat_isole() -> State {
+    let mut state = etat_isole_avec_accueil();
+    if state.accueil.is_some() {
+        let _ = update(&mut state, Message::AccueilPasser);
+    }
+    state
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_panneau_personne_repond() {
+    let mut state = etat_isole();
+
+    let _ = update(&mut state, Message::PersonnePanneauOuvrir);
+    assert!(
+        state.plugins.personnes.panneau.is_some(),
+        "le panneau s'ouvre"
+    );
+
+    let _ = update(&mut state, Message::PersonnePanneauNouvelle);
+    let _ = update(
+        &mut state,
+        Message::PersonnePanneauChamp("cle".into(), "augustin".into()),
+    );
+
+    let panneau = state.plugins.personnes.panneau.as_ref().expect("panneau");
+    assert_eq!(
+        panneau.edition.cle, "augustin",
+        "la saisie arrive au panneau"
+    );
+
+    let _ = update(&mut state, Message::PersonnePanneauFermer);
+    assert!(
+        state.plugins.personnes.panneau.is_none(),
+        "le panneau se ferme"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_composeur_cree_et_insere_une_personne() {
+    let mut state = etat_isole();
+    let _ = update(&mut state, Message::PersonnePanneauOuvrir);
+    let _ = update(&mut state, Message::PersonnePanneauNouvelle);
+
+    for (champ, valeur) in [("cle", "augustin"), ("nom", "Augustin d'Hippone")] {
+        let _ = update(
+            &mut state,
+            Message::PersonnePanneauChamp(champ.to_string(), valeur.to_string()),
+        );
+    }
+
+    let panneau = state.plugins.personnes.panneau.as_ref().expect("panneau");
+    assert_eq!(panneau.edition.cle, "augustin");
+    assert_eq!(panneau.edition.nom, "Augustin d'Hippone");
+
+    // La fiche s'enregistre, puis la balise s'insère.
+    let _ = update(&mut state, Message::PersonnePanneauEnregistrer);
+    assert!(
+        state
+            .plugins
+            .personnes
+            .entrees
+            .iter()
+            .any(|entree| entree.cle == "augustin"),
+        "la fiche est entrée dans le registre"
+    );
+
+    let _ = update(&mut state, Message::PersonnePanneauInserer);
+    assert!(
+        state.editor.content().contains("{{p augustin}}"),
+        "la balise est insérée : {}",
+        state.editor.content()
+    );
+    assert!(
+        state.plugins.personnes.panneau.is_none(),
+        "le panneau s'est refermé"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn une_seule_surface_personnes_a_la_fois() {
+    let mut state = etat_isole();
+
+    // Le panneau du composeur reste ouvert…
+    let _ = update(&mut state, Message::PersonnePanneauOuvrir);
+    assert!(state.plugins.personnes.panneau.is_some());
+
+    // … puis on demande le registre : il ne doit pas s'ouvrir sous le
+    // panneau, sinon celui du dessus mange tous les gestes.
+    let _ = update(&mut state, Message::PersonnesFenetreOuvrir);
+    assert!(
+        state.plugins.personnes.panneau.is_none(),
+        "le registre s'ouvre sans panneau au-dessus de lui"
+    );
+    assert!(state.plugins.personnes.fenetre);
+
+    // Le même nettoyage pour la fiche de création.
+    let _ = update(&mut state, Message::PersonnePanneauOuvrir);
+    let _ = update(&mut state, Message::PersonnesCreer);
+    assert!(state.plugins.personnes.edition.is_some());
+    assert!(
+        state.plugins.personnes.panneau.is_none(),
+        "la fiche de création s'ouvre seule"
+    );
+
+    // Et elle répond : la saisie arrive, l'enregistrement entre au registre.
+    let _ = update(
+        &mut state,
+        Message::EditionPersonneChamp("cle".into(), "augustin".into()),
+    );
+    let _ = update(
+        &mut state,
+        Message::EditionPersonneChamp("nom".into(), "Augustin d'Hippone".into()),
+    );
+
+    let edition = state
+        .plugins
+        .personnes
+        .edition
+        .as_ref()
+        .expect("fiche de création");
+    assert_eq!(edition.cle, "augustin", "la clé s'écrit");
+    assert_eq!(edition.nom, "Augustin d'Hippone", "le nom s'écrit");
+
+    let _ = update(&mut state, Message::EditionPersonneEnregistrer);
+    assert!(
+        state
+            .plugins
+            .personnes
+            .entrees
+            .iter()
+            .any(|entree| entree.cle == "augustin"),
+        "la personne est enregistrée"
+    );
+    assert!(
+        state.plugins.personnes.edition.is_none(),
+        "la fiche se ferme"
+    );
+}
+
+/// Ouvrir un `.tw` de projet le décompresse : le dossier de travail naît,
+/// le texte s'affiche sans sa clôture, et le fichier d'origine est retenu.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn ouvrir_un_tw_de_projet_le_decompresse() {
+    let mut state = etat_isole();
+
+    let texte = "= Chapitre reconstruit\n\nUn texte^[note].\n\n~~~~ tw-portable:3\n  @normes\n  langue = \"fr\"\n~~~~\n";
+    let fichier = std::env::temp_dir().join(format!("livre-ouvert-{}.tw", std::process::id()));
+    std::fs::write(&fichier, texte).expect("fichier");
+
+    let _ = update(
+        &mut state,
+        Message::FileOpened(Some((fichier.clone(), texte.to_string()))),
+    );
+
+    let attendu = fichier
+        .file_stem()
+        .map(|nom| nom.to_string_lossy().to_string())
+        .expect("nom du fichier");
+    assert_eq!(
+        state.project.dir.file_name().and_then(|nom| nom.to_str()),
+        Some(attendu.as_str()),
+        "le dossier de travail porte le nom du fichier"
+    );
+    assert!(
+        state.project.dir.join("document.tw").is_file(),
+        "le document est décompressé"
+    );
+    assert_eq!(
+        crate::project::portable::origine(&state.project.dir)
+            .map(|chemin| chemin.canonicalize().unwrap_or(chemin)),
+        Some(fichier.canonicalize().expect("fichier")),
+        "le projet retient le fichier dont il vient"
+    );
+
+    let document = state.editor.content();
+    assert!(document.contains("Chapitre reconstruit"), "{document}");
+    assert!(
+        !document.contains("tw-portable"),
+        "la clôture n'entre pas dans le texte : {document}"
+    );
+
+    let _ = std::fs::remove_file(&fichier);
+}
+
+/// Une sauvegarde écrit l'instantané : le projet entier dans un seul `.tw`,
+/// à la racine du dossier, ressource comprise.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn une_sauvegarde_ecrit_l_instantane_du_projet() {
+    let mut state = etat_isole();
+
+    // Un projet neuf, né dans l'application : la session ne désigne pas un
+    // projet extrait d'un fichier, dont l'instantané vit ailleurs.
+    let dir = crate::project::creer_au_nom(&crate::project::projects_dir(), "reprise")
+        .expect("projet neuf");
+    state.ouvrir_projet_espace(dir, crate::app::espace::Ouverture::Remplacer);
+
+    // Une image du projet : elle doit voyager dans le fichier unique.
+    let images = state.project.dir.join("images");
+    std::fs::create_dir_all(&images).expect("images");
+    std::fs::write(images.join("coupe.png"), b"\x89PNG\r\n").expect("image");
+
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste(
+            "Un texte de travail\n".into(),
+        )),
+    );
+    let _ = update(&mut state, Message::SaveTick);
+
+    let nom = state
+        .project
+        .dir
+        .file_name()
+        .expect("nom du projet")
+        .to_string_lossy()
+        .to_string();
+    let instantane = state.project.dir.join(format!("{nom}.tw"));
+
+    assert!(
+        instantane.is_file(),
+        "la sauvegarde écrit l'instantané : {}",
+        instantane.display()
+    );
+
+    let texte = std::fs::read_to_string(&instantane).expect("instantané");
+    assert!(texte.contains("tw-portable:3"), "{texte}");
+    assert!(
+        texte.contains("Un texte de travail"),
+        "le texte y est : {texte}"
+    );
+    assert!(
+        texte.contains("@ressource images/coupe.png"),
+        "l'image y est : {texte}"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn l_accueil_de_premiere_ouverture_ecrit_les_metadonnees() {
+    let mut state = etat_isole_avec_accueil();
+
+    assert!(
+        state.accueil.is_some(),
+        "premier démarrage : l'accueil s'ouvre"
+    );
+
+    let _ = update(&mut state, Message::AccueilTitre("Une étude".to_string()));
+    let _ = update(&mut state, Message::AccueilAuteur("Augustin".to_string()));
+    let _ = update(&mut state, Message::AccueilCommencer);
+
+    assert!(
+        state.accueil.is_none(),
+        "l'accueil se ferme après validation"
+    );
+
+    let metadonnees = crate::project::metadonnees::Metadonnees::charger(&state.project.dir);
+    assert_eq!(metadonnees.valeur("titre"), Some("Une étude"));
+    assert_eq!(metadonnees.valeur("auteur"), Some("Augustin"));
+
+    let session = crate::project::load_session();
+    assert!(
+        session.accueil_vu,
+        "l'accueil ne revient pas au prochain démarrage"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn l_accueil_se_passe_sans_ecrire_de_metadonnees() {
+    let mut state = etat_isole_avec_accueil();
+
+    let _ = update(&mut state, Message::AccueilPasser);
+
+    assert!(state.accueil.is_none());
+    assert!(
+        !state.project.dir.join("metadonnees.toml").exists(),
+        "passer l'accueil ne crée pas de fichier"
+    );
+    assert!(crate::project::load_session().accueil_vu);
 }
 
 #[test]
@@ -2314,6 +2603,21 @@ fn un_remplacement_s_annule_d_un_geste() {
     let _ = update(&mut state, Message::RechercheRemplacement("chien".into()));
     let _ = update(&mut state, Message::RechercheRemplacerTout);
 
+    // Le remplacement total demande son mot : rien n'a encore bougé.
+    let confirmation = state.confirmation.as_ref().expect("confirmation");
+    assert!(
+        confirmation.question.contains("2 occurrences"),
+        "la question dit le compte : {}",
+        confirmation.question
+    );
+    assert_eq!(
+        state.editor.content(),
+        avant,
+        "rien n'est remplacé avant la réponse"
+    );
+
+    let _ = update(&mut state, Message::RechercheRemplacerToutConfirme);
+
     let remplace = state.editor.content();
     assert_ne!(remplace, avant, "le remplacement est passé");
     assert!(!remplace.contains("chat"), "{remplace}");
@@ -3163,10 +3467,14 @@ fn un_export_docx_dit_le_geste_ou_ecrit_le_docx() {
     if crate::langage::export::soffice_disponible() {
         let octets = std::fs::read(&cible).expect("docx");
         assert!(!octets.is_empty(), "le DOCX a du contenu");
+        assert!(
+            String::from_utf8_lossy(&octets).contains("footnotes.xml"),
+            "le DOCX porte sa partie de notes"
+        );
         let note = state.note.as_ref().expect("une note");
         assert!(
-            note.texte.contains("[note:"),
-            "la limite est dite : {}",
+            note.texte.contains("notes de bas de page"),
+            "l'export dit ce qu'il a fait : {}",
             note.texte
         );
     } else {
@@ -4279,6 +4587,78 @@ fn le_geste_de_zoom_ne_declenche_qu_un_rendu() {
     let apres = state.render.requested;
     let _ = update(&mut state, Message::RenderTick);
     assert_eq!(state.render.requested, apres, "aucun second rendu ne part");
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn une_norme_associee_reste_chargee_apres_une_retouche() {
+    use crate::mise_en_page::modele::Champ;
+
+    let mut state = etat_isole();
+    let nom = "Norme associée au document";
+    let norme = crate::mise_en_page::modele::MiseEnPage::default();
+    crate::project::enregistrer_norme(nom, &norme).expect("norme dans la bibliothèque");
+
+    let _ = update(
+        &mut state,
+        Message::NormesAppliquerAuDocument(nom.to_string()),
+    );
+    assert_eq!(
+        crate::project::norme_du_document(&state.project.dir).as_deref(),
+        Some(nom),
+        "appliquer une norme l'associe au document"
+    );
+
+    // Une retouche du document ne doit pas lui faire perdre son fichier de
+    // normes : c'est le cas où la comparaison exacte échouait.
+    let _ = update(&mut state, Message::MiseEnPageOuvrir);
+    let _ = update(
+        &mut state,
+        Message::MiseEnPageChamp(Champ::MargeHaut, "13cm".to_string()),
+    );
+    let _ = update(&mut state, Message::MiseEnPageAppliquer);
+    assert_eq!(
+        crate::project::norme_du_document(&state.project.dir).as_deref(),
+        Some(nom),
+        "la retouche conserve l'association"
+    );
+
+    let _ = update(&mut state, Message::MiseEnPageFermer);
+    let _ = update(&mut state, Message::MiseEnPageOuvrir);
+    let dialogue = state.mise_en_page.as_ref().expect("panneau ouvert");
+    assert_eq!(
+        dialogue.norme_originale, nom,
+        "le fichier présenté reste celui du document, même retouché"
+    );
+
+    // Le redémarrage relit l'association du projet, pas une égalité exacte.
+    drop(state);
+    let state = State::new();
+    assert_eq!(
+        state.norme_document, nom,
+        "la norme associée survit au redémarrage"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn un_projet_cree_avec_une_norme_garde_son_association() {
+    let mut state = etat_isole();
+    let norme = crate::project::noms_de_normes()
+        .into_iter()
+        .next()
+        .expect("la bibliothèque est semée");
+
+    let _ = update(&mut state, Message::ProjetCreer);
+    let _ = update(&mut state, Message::ProjetNom("projet-associe".to_string()));
+    let _ = update(&mut state, Message::ProjetNorme(norme.clone()));
+    let _ = update(&mut state, Message::ProjetValider);
+
+    assert_eq!(
+        crate::project::norme_du_document(&state.project.dir).as_deref(),
+        Some(norme.as_str()),
+        "le projet né d'une norme la présente dès l'ouverture"
+    );
 }
 
 #[test]
@@ -5431,7 +5811,7 @@ fn basculer_normes_et_plugins_garde_la_copie_de_travail() {
     let mut state = etat_isole();
 
     let _ = update(&mut state, Message::MiseEnPageOuvrir);
-    let _ = update(&mut state, Message::MiseEnPagePanneau(10));
+    let _ = update(&mut state, Message::MiseEnPagePanneau(11));
     let _ = update(
         &mut state,
         Message::MiseEnPageChamp(
@@ -6021,11 +6401,12 @@ fn le_panneau_des_fichiers_de_normes_souvre_sans_toucher_au_document() {
         .unwrap_or_default();
 
     let _ = update(&mut state, Message::MiseEnPageOuvrir);
-    let _ = update(&mut state, Message::MiseEnPagePanneau(10));
+    let _ = update(&mut state, Message::MiseEnPagePanneau(11));
 
+    // « Fichiers » est le dernier onglet du rail — les notes ont le leur.
     assert_eq!(
         state.mise_en_page.as_ref().map(|dialogue| dialogue.panneau),
-        Some(10),
+        Some(11),
         "le panneau des fichiers est celui qui est montré"
     );
     let apres = std::fs::read_to_string(state.project.dir.join(crate::mise_en_page::REGLAGES))
@@ -6430,9 +6811,23 @@ fn l_aller_retour_de_mode_restaure_le_defilement_d_edition() {
     let _ = update(&mut state, Message::ModeBasculer);
     assert_eq!(state.mode, crate::app::state::ModeVue::Edition);
     assert!(
+        state.editor.reprise_en_attente(),
+        "le retour en édition demande une reprise au premier affichage"
+    );
+
+    let tache = update(
+        &mut state,
+        Message::EditeurViewport(iced::Size::new(420.0, 180.0)),
+    );
+
+    assert!(
         (state.editor.editor.viewport_scroll() - 240.0).abs() < 0.5,
         "le retour en édition ne repart pas du début du document : {}",
         state.editor.editor.viewport_scroll()
+    );
+    assert!(
+        tache.units() > 0,
+        "le scrollable reconstruit reçoit l'ordre de défiler"
     );
 }
 
@@ -6575,5 +6970,614 @@ fn un_registre_de_personnes_s_ecrit_et_s_insere() {
         state.editor.content().contains("{{ip}}"),
         "l'index est posé au curseur : {:?}",
         state.editor.content()
+    );
+}
+
+/// L'élan du défilement de l'aperçu naît du geste, et de lui seul.
+///
+/// Le pavé tactile livre son défilement par rafales : deux déplacements
+/// rapprochés doivent laisser une vitesse derrière eux, tandis qu'une pause,
+/// un saut ou un déplacement demandé par l'application n'en laissent aucune.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn l_elan_de_l_apercu_nait_du_geste() {
+    let mut state = etat_isole();
+    let debut = std::time::Instant::now();
+
+    crate::app::rendu::amorcer_l_elan(&mut state, 480.0, debut);
+    assert!(
+        state.render.glisse.is_none(),
+        "un premier mouvement ne dit pas encore la vitesse"
+    );
+
+    crate::app::rendu::amorcer_l_elan(
+        &mut state,
+        500.0,
+        debut + std::time::Duration::from_millis(16),
+    );
+    let glisse = state
+        .render
+        .glisse
+        .expect("l'élan est amorcé par la rafale");
+    assert!(
+        (glisse.vitesse - 1250.0).abs() < 1.0,
+        "20 px en 16 ms font 1250 px/s : {}",
+        glisse.vitesse
+    );
+
+    // Notre propre déplacement (la glisse en cours) ne se relance pas.
+    let avant = state.render.glisse.unwrap();
+    crate::app::rendu::amorcer_l_elan(
+        &mut state,
+        520.0,
+        debut + std::time::Duration::from_millis(32),
+    );
+    assert_eq!(
+        state.render.glisse.map(|glisse| glisse.vitesse),
+        Some(avant.vitesse),
+        "un pas de la glisse ne change pas la vitesse"
+    );
+
+    // Une pause de plus d'un dixième de seconde : plus de geste, plus d'élan.
+    crate::app::rendu::amorcer_l_elan(
+        &mut state,
+        560.0,
+        debut + std::time::Duration::from_millis(400),
+    );
+    assert!(
+        state.render.glisse.is_none(),
+        "après une pause, un mouvement isolé n'est pas un geste"
+    );
+
+    // Un saut de page ne laisse pas d'élan non plus : le pas dépasse ce
+    // qu'un geste peut parcourir entre deux événements.
+    state.render.glisse = None;
+    state.render.dernier_defilement = None;
+    crate::app::rendu::amorcer_l_elan(
+        &mut state,
+        700.0,
+        debut + std::time::Duration::from_millis(416),
+    );
+    crate::app::rendu::amorcer_l_elan(
+        &mut state,
+        1800.0,
+        debut + std::time::Duration::from_millis(432),
+    );
+    assert!(
+        state.render.glisse.is_none(),
+        "700 px d'un coup, ce n'est pas un geste"
+    );
+}
+
+/// Un aller-retour par le rendu rend l'édition **exactement** où elle était.
+///
+/// La position est celle du défilement, au pixel près — pas un titre déduit
+/// de la page lue, qui ne désignerait qu'une ligne. C'est la valeur retenue
+/// en quittant l'édition qui est reprise : elle seule sait où l'œil en était.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn l_aller_retour_par_le_rendu_rend_l_edition_a_son_defilement() {
+    let mut state = etat_isole();
+    state.editor = crate::editor::EditorState::new_file(
+        std::path::PathBuf::from("chapitre.tw"),
+        "Une ligne de texte.\nDeuxième ligne.\n".repeat(200),
+    );
+    state.editor.editor.set_viewport_size(420.0, 180.0);
+
+    let _ = state.editor.editor.defiler_vers_offset(240.0);
+
+    // Édition → rendu → édition, par le vrai geste de basculement.
+    let _ = update(&mut state, Message::ModeBasculer);
+    assert_eq!(state.mode, crate::app::state::ModeVue::Rendu);
+    let _ = update(&mut state, Message::ModeBasculer);
+    assert_eq!(state.mode, crate::app::state::ModeVue::Edition);
+
+    // Le scrollable reconstruit part de zéro : c'est la reprise qui doit le
+    // remettre à l'ancre retenue.
+    let _ = state.editor.editor.defiler_vers_offset(0.0);
+    let _ = state.editor.afficher(iced::Size::new(420.0, 180.0));
+
+    assert!(
+        (state.editor.editor.viewport_scroll() - 240.0).abs() < 0.5,
+        "l'édition reprend son défilement exact : {}",
+        state.editor.editor.viewport_scroll()
+    );
+}
+
+/// L'éditeur de thème montre la couleur qu'on vient de choisir.
+///
+/// La copie de travail n'est pas le fichier : l'aperçu doit pourtant la
+/// suivre, sinon on choisit une teinte sans jamais la voir. Le champ est
+/// nommé par son rôle — `syntax.heading` — pour que l'écran et le fichier
+/// parlent la même langue.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn l_editeur_de_theme_montre_la_couleur_choisie() {
+    let mut state = etat_isole();
+
+    crate::app::themes::refresh_themes(&mut state);
+    let _ = update(&mut state, Message::ThemeEditeurOuvrir);
+
+    if state.editeur_theme.is_none() {
+        eprintln!("aucun thème à fichier — épreuve sautée");
+        return;
+    }
+
+    let _ = update(
+        &mut state,
+        Message::ThemeEditeurChamp("syntax.heading", "#123456".to_string()),
+    );
+
+    let look = state
+        .resolved
+        .editor
+        .as_ref()
+        .expect("un thème de fichier donne sa palette");
+    let regle = look
+        .syntax
+        .rules
+        .iter()
+        .find(|regle| regle.selector == "markup.heading")
+        .expect("la règle des titres existe");
+
+    let attendu = crate::theming::HexColor::parse("#123456")
+        .expect("couleur valide")
+        .0;
+
+    assert!(
+        (regle.color.r - attendu.r).abs() < 0.01
+            && (regle.color.g - attendu.g).abs() < 0.01
+            && (regle.color.b - attendu.b).abs() < 0.01,
+        "le titre prend la couleur choisie sans enregistrer : {:?}",
+        regle.color
+    );
+
+    let _ = update(&mut state, Message::ThemeEditeurFermer);
+}
+
+/// « Restaurer les thèmes livrés » réécrit les onze fichiers.
+///
+/// Les thèmes semés au premier lancement ne sont jamais écrasés dans le dos
+/// de l'utilisateur : une mise à jour doit pouvoir livrer de nouveaux rôles
+/// sans effacer ses couleurs. Le geste nommé, lui, réinstalle la référence —
+/// après avoir demandé son mot.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn restaurer_les_themes_livres_reecrit_les_fichiers() {
+    let mut state = etat_isole();
+    crate::app::themes::refresh_themes(&mut state);
+
+    let dossier = crate::theming::themes_dir();
+    let chemin = dossier.join("everforest.toml");
+
+    assert!(chemin.exists(), "le thème livré est semé au premier besoin");
+
+    let retouche = "# retouché à la main\n[meta]\nname = \"Everforest\"\nappearance = \"light\"\n";
+    std::fs::write(&chemin, retouche).expect("la retouche s'écrit");
+
+    let _ = update(&mut state, Message::ThemesLivresRestaurer);
+    assert!(
+        state.confirmation.is_some(),
+        "la restauration demande son mot avant d'écraser"
+    );
+    let _ = update(&mut state, Message::ConfirmationConfirmer);
+
+    let contenu = std::fs::read_to_string(&chemin).expect("le thème se relit");
+
+    assert!(
+        contenu.contains("[syntax]") && contenu.contains("note = \"#"),
+        "le thème livré est réinstallé : {contenu}"
+    );
+    assert!(
+        !contenu.contains("# retouché"),
+        "la version livrée remplace la retouche"
+    );
+}
+
+/// Les modules du panneau se déplacent, et l'ordre survit au redémarrage.
+///
+/// Le déplacement est un geste : on saisit un titre, on le pose sur un autre.
+/// L'ordre s'écrit dans la session — c'est un réglage de travail, pas une
+/// donnée du document.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn l_ordre_des_modules_se_deplace_et_se_retient() {
+    let mut state = etat_isole();
+
+    // Le glossaire prend la place du sommaire.
+    let _ = update(&mut state, Message::PanneauSaisir("glossaire"));
+    let _ = update(&mut state, Message::PanneauSurvol("sommaire"));
+    assert_eq!(state.panneau_survol, Some("sommaire"));
+    // Le relâchement est global : il pose sur le module survolé.
+    let _ = update(&mut state, Message::PanneauPoser);
+
+    assert_eq!(
+        state.panneau_ordre.first().map(String::as_str),
+        Some("glossaire"),
+        "le module saisi passe devant celui qu'il survole : {:?}",
+        state.panneau_ordre
+    );
+    assert!(
+        state.panneau_glisse.is_none() && state.panneau_survol.is_none(),
+        "le geste se termine sans rien laisser armé"
+    );
+
+    // La session écrite porte l'ordre : un redémarrage le retrouve.
+    let session = crate::project::load_session();
+    assert_eq!(
+        session.panneau_ordre.first().map(String::as_str),
+        Some("glossaire"),
+        "l'ordre est retenu dans la session : {:?}",
+        session.panneau_ordre
+    );
+}
+
+/// Le sommaire du panneau existe sans aperçu compilé : les titres écrits
+/// suffisent. Sans cela, l'onglet restait vide tant qu'aucune composition
+/// n'avait eu lieu — cas d'une session ouverte en écriture seule.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_sommaire_du_panneau_ne_depend_pas_de_l_apercu() {
+    let mut state = etat_isole();
+
+    assert!(state.render.outline.is_empty(), "aucun aperçu compilé");
+
+    let texte =
+        "# Pourquoi Dieu permet-il le Mal ?\n\nDu texte.\n\n## Mise en situation\n\nEncore.\n";
+    let fichier = std::env::temp_dir().join(format!("sommaire-seul-{}.tw", std::process::id()));
+    std::fs::write(&fichier, texte).expect("fichier");
+
+    state.editor = crate::editor::EditorState::new_file(fichier, texte.to_string());
+
+    let sommaire = crate::ui::sidebar::sommaire_du_panneau(&state);
+
+    assert!(
+        !sommaire.pagine,
+        "sans composition, aucune page n'est connue"
+    );
+    assert_eq!(
+        sommaire.titres.len(),
+        2,
+        "les deux titres écrits sont listés"
+    );
+    assert_eq!(sommaire.titres[0].text, "Pourquoi Dieu permet-il le Mal ?");
+    assert_eq!(sommaire.titres[0].level, 1);
+    assert_eq!(sommaire.titres[0].line, 1);
+    assert_eq!(sommaire.titres[1].level, 2);
+}
+
+/// Un clic dans le sommaire mène le curseur à la ligne du titre — même sans
+/// composition, donc sans page.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_sommaire_mene_le_curseur_a_la_ligne_du_titre() {
+    let mut state = etat_isole();
+
+    let texte = "# Premier\n\nDu texte.\n\n## Deuxième\n\nEncore.\n";
+    let fichier = std::env::temp_dir().join(format!("sommaire-clic-{}.tw", std::process::id()));
+    std::fs::write(&fichier, texte).expect("fichier");
+
+    state.editor = crate::editor::EditorState::new_file(fichier, texte.to_string());
+
+    // Le titre « Deuxième » est à la ligne 5 (1-based).
+    let _ = update(
+        &mut state,
+        Message::SommaireAller {
+            ligne: 5,
+            page: None,
+        },
+    );
+
+    let attendu: usize = texte
+        .lines()
+        .take(4)
+        .map(|ligne| ligne.chars().count() + 1)
+        .sum();
+
+    assert_eq!(
+        state.editor.cursor_offset(),
+        attendu,
+        "le curseur se pose au début du titre"
+    );
+    assert_eq!(
+        state.render.followed_page, None,
+        "sans composition, aucune page n'est visée"
+    );
+}
+
+/// La page d'un titre est retenue quand la composition la connaît.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_sommaire_retient_la_page_du_titre() {
+    let mut state = etat_isole();
+    let texte = "# Premier\n\nDu texte.\n";
+    let fichier = std::env::temp_dir().join(format!("sommaire-page-{}.tw", std::process::id()));
+    std::fs::write(&fichier, texte).expect("fichier");
+    state.editor = crate::editor::EditorState::new_file(fichier, texte.to_string());
+
+    let _ = update(
+        &mut state,
+        Message::SommaireAller {
+            ligne: 1,
+            page: Some(4),
+        },
+    );
+
+    assert_eq!(state.render.followed_page, Some(4));
+}
+
+/// Depuis la vue rendu, cliquer un titre amène l'aperçu à sa page et laisse
+/// le mode tel quel : le sommaire ne ramène jamais de force à l'éditeur.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_sommaire_ne_quitte_pas_le_rendu() {
+    let mut state = etat_isole();
+    let texte = "# Premier\n\nDu texte.\n";
+    let fichier = std::env::temp_dir().join(format!("sommaire-mode-{}.tw", std::process::id()));
+    std::fs::write(&fichier, texte).expect("fichier");
+    state.editor = crate::editor::EditorState::new_file(fichier, texte.to_string());
+    state.mode = crate::app::state::ModeVue::Rendu;
+
+    let _ = update(
+        &mut state,
+        Message::SommaireAller {
+            ligne: 1,
+            page: Some(3),
+        },
+    );
+
+    assert_eq!(
+        state.mode,
+        crate::app::state::ModeVue::Rendu,
+        "le mode ne change pas : on reste dans le PDF"
+    );
+    assert_eq!(state.render.followed_page, Some(3), "la page est visée");
+}
+
+/// Quand la composition a donné les pages, le panneau les porte — la première
+/// page du PDF compte zéro dans le moteur.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_sommaire_porte_les_pages_de_la_composition() {
+    let mut state = etat_isole();
+    let texte = "# Premier\n\nDu texte.\n";
+    let fichier = std::env::temp_dir().join(format!("sommaire-pages-{}.tw", std::process::id()));
+    std::fs::write(&fichier, texte).expect("fichier");
+    state.editor = crate::editor::EditorState::new_file(fichier.clone(), texte.to_string());
+
+    state.render.outline = vec![crate::typst::render::OutlineEntry {
+        level: 1,
+        text: "Premier".to_string(),
+        file: Some(fichier),
+        line: 1,
+        page: 0,
+    }];
+
+    let sommaire = crate::ui::sidebar::sommaire_du_panneau(&state);
+
+    assert!(sommaire.pagine, "une composition a donné les pages");
+    assert_eq!(sommaire.titres.len(), 1);
+    assert_eq!(sommaire.titres[0].page, 0, "la première page du moteur");
+}
+
+/// Un titre venu d'un autre fichier — la page de garde, par exemple — n'a pas
+/// de ligne dans le document ouvert : le panneau ne le garde pas, sinon le clic
+/// sauterait à un endroit qui n'est pas lui.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_sommaire_ecarte_les_titres_des_autres_fichiers() {
+    let mut state = etat_isole();
+    let texte = "# Premier\n\nDu texte.\n";
+    let fichier = std::env::temp_dir().join(format!("sommaire-ailleurs-{}.tw", std::process::id()));
+    std::fs::write(&fichier, texte).expect("fichier");
+    state.editor = crate::editor::EditorState::new_file(fichier.clone(), texte.to_string());
+
+    state.render.outline = vec![
+        crate::typst::render::OutlineEntry {
+            level: 1,
+            text: "Devoir d'apologétique".to_string(),
+            file: Some(std::env::temp_dir().join("document.garde.typ")),
+            line: 5,
+            page: 0,
+        },
+        crate::typst::render::OutlineEntry {
+            level: 1,
+            text: "Premier".to_string(),
+            file: Some(fichier.clone()),
+            line: 1,
+            page: 0,
+        },
+    ];
+
+    let sommaire = crate::ui::sidebar::sommaire_du_panneau(&state);
+
+    assert_eq!(sommaire.titres.len(), 1, "seul le titre du document reste");
+    assert_eq!(sommaire.titres[0].text, "Premier");
+    assert!(
+        sommaire.pagine,
+        "les pages restent celles de la composition"
+    );
+}
+
+/// Si la composition ne nomme que d'autres fichiers, on garde la liste entière
+/// plutôt que de vider le sommaire.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn un_sommaire_sans_titre_du_document_garde_la_composition() {
+    let mut state = etat_isole();
+    let texte = "# Premier\n\nDu texte.\n";
+    let fichier =
+        std::env::temp_dir().join(format!("sommaire-ailleurs2-{}.tw", std::process::id()));
+    std::fs::write(&fichier, texte).expect("fichier");
+    state.editor = crate::editor::EditorState::new_file(fichier, texte.to_string());
+
+    state.render.outline = vec![crate::typst::render::OutlineEntry {
+        level: 1,
+        text: "Titre de garde".to_string(),
+        file: Some(std::env::temp_dir().join("document.garde.typ")),
+        line: 5,
+        page: 0,
+    }];
+
+    let sommaire = crate::ui::sidebar::sommaire_du_panneau(&state);
+
+    assert_eq!(sommaire.titres.len(), 1, "mieux vaut une liste imparfaite");
+}
+
+/// Sans aperçu, le panneau ouvert fait composer une fois : c'est la seule
+/// source des pages du sommaire.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_panneau_ouvert_fait_composer_pour_les_pages() {
+    let mut state = etat_isole();
+    let fichier = std::env::temp_dir().join(format!("pages-{}.tw", std::process::id()));
+    state.editor =
+        crate::editor::EditorState::new_file(fichier, "# Un titre\n\nDu texte.\n".to_string());
+    state.mode = crate::app::state::ModeVue::Edition;
+    state.layout.sidebar_visible = true;
+    state.sommaire_replie = false;
+
+    // Le premier tic date le repos ; le second, après le délai, demande la
+    // composition.
+    let _ = update(&mut state, Message::RenderTick);
+    std::thread::sleep(std::time::Duration::from_millis(
+        crate::app::state::IDLE_DELAY_MS + 60,
+    ));
+    let _ = update(&mut state, Message::RenderTick);
+
+    assert!(
+        state.render.pending,
+        "une composition est demandée pour les pages du sommaire"
+    );
+}
+
+/// Panneau replié, l'écriture seule ne compile pas : le sommaire ne coûte rien.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_panneau_replie_ne_fait_pas_composer() {
+    let mut state = etat_isole();
+    let fichier = std::env::temp_dir().join(format!("pages-2-{}.tw", std::process::id()));
+    state.editor =
+        crate::editor::EditorState::new_file(fichier, "# Un titre\n\nDu texte.\n".to_string());
+    state.mode = crate::app::state::ModeVue::Edition;
+    state.layout.sidebar_visible = true;
+    state.sommaire_replie = true;
+
+    let _ = update(&mut state, Message::RenderTick);
+    std::thread::sleep(std::time::Duration::from_millis(
+        crate::app::state::IDLE_DELAY_MS + 60,
+    ));
+    let _ = update(&mut state, Message::RenderTick);
+
+    assert!(
+        !state.render.pending,
+        "replié, le sommaire ne demande aucune composition"
+    );
+}
+
+/// Cliquer un titre fait défiler l'éditeur jusqu'à lui.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_sommaire_fait_defiler_l_editeur_jusqu_au_titre() {
+    let mut state = etat_isole();
+
+    let mut texte = String::new();
+    for index in 0..300 {
+        texte.push_str(&format!("Ligne {index}.\n"));
+    }
+    texte.push_str("# Le titre visé\n\nAprès.\n");
+
+    let fichier = std::env::temp_dir().join(format!("defile-{}.tw", std::process::id()));
+    state.editor = crate::editor::EditorState::new_file(fichier, texte);
+    state.editor.editor.set_viewport_size(420.0, 180.0);
+
+    assert_eq!(state.editor.editor.viewport_scroll(), 0.0);
+
+    let _ = update(
+        &mut state,
+        Message::SommaireAller {
+            ligne: 301,
+            page: None,
+        },
+    );
+
+    assert!(
+        state.editor.editor.viewport_scroll() > 0.0,
+        "la vue suit le titre : défilement {}",
+        state.editor.editor.viewport_scroll()
+    );
+}
+
+/// Même sans taille de vue connue — le cas d'un saut demandé avant que
+/// l'éditeur n'ait été dessiné — le saut ne ramène pas la vue en haut.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_sommaire_defile_meme_sans_taille_de_vue() {
+    let mut state = etat_isole();
+
+    let mut texte = String::new();
+    for index in 0..300 {
+        texte.push_str(&format!("Ligne {index}.\n"));
+    }
+    texte.push_str("# Le titre visé\n\nAprès.\n");
+
+    let fichier =
+        std::env::temp_dir().join(format!("defile-sans-taille-{}.tw", std::process::id()));
+    state.editor = crate::editor::EditorState::new_file(fichier, texte);
+
+    let _ = update(
+        &mut state,
+        Message::SommaireAller {
+            ligne: 301,
+            page: None,
+        },
+    );
+
+    assert!(
+        state.editor.editor.viewport_scroll() > 1000.0,
+        "le saut vise la ligne du titre, pas le haut du document : {}",
+        state.editor.editor.viewport_scroll()
+    );
+}
+
+/// Le saut devient l'ancre : un réaffichage de l'éditeur (changement de mode,
+/// vue reconstruite) restaure le défilement du saut, jamais le haut du
+/// document.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_saut_devient_l_ancre_de_la_vue() {
+    let mut state = etat_isole();
+
+    let mut texte = String::new();
+    for index in 0..300 {
+        texte.push_str(&format!("Ligne {index}.\n"));
+    }
+    texte.push_str("# Le titre visé\n\nAprès.\n");
+
+    let fichier = std::env::temp_dir().join(format!("ancre-{}.tw", std::process::id()));
+    state.editor = crate::editor::EditorState::new_file(fichier, texte);
+    state.editor.editor.set_viewport_size(420.0, 180.0);
+
+    let _ = update(
+        &mut state,
+        Message::SommaireAller {
+            ligne: 301,
+            page: None,
+        },
+    );
+
+    let cible = state.editor.editor.viewport_scroll();
+    assert!(cible > 1000.0, "le saut a visé la ligne : {cible}");
+
+    // La vue est reconstruite (retour en édition) : elle repart de zéro, puis
+    // la reprise la ramène à l'ancre.
+    let _ = state.editor.editor.defiler_vers_offset(0.0);
+    state.editor.demander_la_reprise();
+    let _ = state.editor.afficher(iced::Size::new(420.0, 180.0));
+
+    assert!(
+        (state.editor.editor.viewport_scroll() - cible).abs() < 1.0,
+        "la reprise rend le défilement du saut : {} au lieu de {cible}",
+        state.editor.editor.viewport_scroll()
     );
 }

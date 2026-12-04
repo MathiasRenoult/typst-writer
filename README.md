@@ -7,7 +7,7 @@ mémoire, un livre, un article — sans jamais perdre de vue la page finale.
 Le texte reste simple et lisible ; la mise en page est composée par Typst,
 le moteur qui produit aussi le PDF.
 
-Version 0.6.4 · Linux.
+Version 0.6.5 · Linux.
 
 ## L'idée
 
@@ -148,7 +148,7 @@ soignée.
 
 ## Démarrer
 
-La version 0.6.4 est publiée **sans paquet binaire ni artefact de test**.
+La version 0.6.5 est publiée **sans paquet binaire ni artefact de test**.
 Le code source est la référence ; une chaîne Rust à jour suffit :
 
 ```sh
@@ -230,12 +230,12 @@ choisie sans perdre le texte courant.
 ## Documentation
 
 Le manuel d'usage est dans [`docs/guide/`](docs/guide/index.md) : prise en
-main, écriture (une page par fonction), normes (une page par onglet),
-bibliographie, glossaire, personnes citées, bibles, graphiques, callouts,
-palette, recherche, raccourcis, fichiers et installation. Les notes de version sont dans
-[`CHANGELOG.md`](CHANGELOG.md) et les temps forts de cette version dans
-[`RELEASE_NOTES.md`](RELEASE_NOTES.md). Les commandes de vérification et la
-classification des épreuves ignorées sont dans
+main, premier lancement, écriture (une page par fonction), normes (une page
+par onglet), bibliographie, glossaire, personnes citées, bibles, graphiques,
+callouts, palette, recherche, raccourcis, fichiers et installation. Les notes
+de version sont dans [`CHANGELOG.md`](CHANGELOG.md) et les temps forts de
+cette version dans [`RELEASE_NOTES.md`](RELEASE_NOTES.md). Les commandes de
+vérification et la classification des épreuves ignorées sont dans
 [`docs/verification.md`](docs/verification.md).
 
 ## Licence

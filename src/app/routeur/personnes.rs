@@ -13,6 +13,21 @@ pub(crate) fn ouvrir_panneau_sur(
     cle: &str,
     expression: &str,
 ) -> Task<Message> {
+    // Cette porte est directe — un clic dans le texte, pas un message — et
+    // elle doit respecter l'activation comme les autres : un panneau ouvert
+    // sous un add-on éteint ne recevrait plus aucun de ses gestes.
+    if !state
+        .reglages
+        .fonctionnalites
+        .actif(crate::base::valeurs::CLE_PERSONNES)
+    {
+        state.note = Some(crate::app::state::Note::erreur(
+            "L'add-on « Personnes citées » est désactivé dans les normes de ce \
+             document : activez-le dans les normes pour éditer la balise."
+                .to_string(),
+        ));
+        return Task::none();
+    }
     let mut panneau =
         crate::plugins::personnes::PersonnePanneau::nouveau(&state.plugins.personnes.entrees);
     if let Some(entree) = state
@@ -40,20 +55,28 @@ pub(crate) fn ouvrir_panneau_sur(
 pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
     match message {
         Message::PersonnesFenetreOuvrir => {
+            // Une seule surface à la fois : le panneau du composeur, s'il
+            // était resté ouvert, siégerait **au-dessus** du registre et
+            // avalerait tous ses gestes (saisie, fermeture, insertion).
             state.plugins.personnes.fenetre = true;
             state.plugins.personnes.edition = None;
+            state.plugins.personnes.panneau = None;
+            state.balise_dialogue = None;
             state.editor.editor.lose_focus();
             Task::none()
         }
         Message::PersonnesFenetreFermer => {
             state.plugins.personnes.fenetre = false;
             state.plugins.personnes.filtre.clear();
-            Task::none()
+            crate::app::palette::redonner_le_clavier(state)
         }
         Message::PersonnesCreer => {
             state.plugins.personnes.fenetre = false;
+            state.plugins.personnes.panneau = None;
+            state.balise_dialogue = None;
             state.plugins.personnes.edition =
                 Some(crate::plugins::personnes::EditionPersonne::nouvelle());
+            state.editor.editor.lose_focus();
             iced::widget::operation::focus(crate::ui::personnes::id_premier_champ())
         }
         Message::PersonnesModifier(cle) => {
@@ -70,9 +93,12 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             };
 
             state.plugins.personnes.fenetre = false;
+            state.plugins.personnes.panneau = None;
+            state.balise_dialogue = None;
             state.plugins.personnes.edition = Some(
                 crate::plugins::personnes::EditionPersonne::depuis_entree(&entree),
             );
+            state.editor.editor.lose_focus();
 
             iced::widget::operation::focus(crate::ui::personnes::id_premier_champ())
         }
@@ -128,7 +154,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         }
         Message::EditionPersonneFermer => {
             state.plugins.personnes.edition = None;
-            Task::none()
+            crate::app::palette::redonner_le_clavier(state)
         }
         Message::EditionPersonneEnregistrer => {
             let Some(edition) = state.plugins.personnes.edition.clone() else {
@@ -153,6 +179,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                     state.plugins.personnes.entrees = personnes.entrees;
                     state.plugins.personnes.edition = None;
                     state.note = Some(crate::app::state::Note::info("Personne enregistrée."));
+                    return crate::app::palette::redonner_le_clavier(state);
                 }
                 Err(erreur) => {
                     state.note = Some(crate::app::state::Note::erreur(format!(
