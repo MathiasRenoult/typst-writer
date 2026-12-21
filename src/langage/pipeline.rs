@@ -1176,6 +1176,15 @@ fn bibliography_call_range(main: &str) -> Option<(usize, usize)> {
     None
 }
 
+/// Décode la sortie de `pdftotext` en acceptant le repli CP1252/Latin-1 (défaut Windows).
+#[cfg(test)]
+fn decode_sortie_pdftotext(octets: &[u8]) -> String {
+    match std::str::from_utf8(octets) {
+        Ok(s) => s.to_owned(),
+        Err(_) => octets.iter().map(|&b| b as char).collect(),
+    }
+}
+
 #[cfg(test)]
 /// Le texte replaté : les blancs, les césures de fin de ligne et les
 /// césures douces sortent. `pdftotext` coupe où la mise en page veut —
@@ -4433,7 +4442,7 @@ mod epreuves_de_renvois {
             eprintln!("pdftotext absent — épreuve du texte sautée");
             return;
         };
-        let texte = String::from_utf8_lossy(&sortie.stdout);
+        let texte = super::decode_sortie_pdftotext(&sortie.stdout);
         assert!(
             texte.contains("chapitre 1.1"),
             "le numéro du chapitre est composé : {texte}"
@@ -4493,7 +4502,7 @@ mod epreuves_de_renvois {
             eprintln!("pdftotext absent — épreuve du texte sautée");
             return;
         };
-        let texte = String::from_utf8_lossy(&sortie.stdout);
+        let texte = super::decode_sortie_pdftotext(&sortie.stdout);
         assert!(
             texte.contains("Figure 1"),
             "le numéro de figure est composé : {texte}"
@@ -4574,7 +4583,7 @@ mod epreuves_de_renvois {
             return;
         };
         assert!(sortie.status.success(), "pdftotext s'exécute");
-        let texte = String::from_utf8_lossy(&sortie.stdout);
+        let texte = super::decode_sortie_pdftotext(&sortie.stdout);
 
         assert!(
             texte.contains("La note exacte."),
@@ -4607,7 +4616,7 @@ mod epreuves_de_renvois {
             return;
         };
         assert!(sortie.status.success(), "pdftotext s'exécute");
-        let texte = String::from_utf8_lossy(&sortie.stdout);
+        let texte = super::decode_sortie_pdftotext(&sortie.stdout);
 
         assert!(
             texte.contains("Voir") && texte.contains("45"),
@@ -4695,7 +4704,7 @@ mod epreuves_de_renvois {
             return;
         };
         assert!(sortie.status.success(), "pdftotext s'exécute");
-        let texte = String::from_utf8_lossy(&sortie.stdout);
+        let texte = super::decode_sortie_pdftotext(&sortie.stdout);
 
         assert!(
             texte.contains("La légende exacte."),
@@ -5685,7 +5694,7 @@ mod pages_de_garde {
             return;
         };
         assert!(sortie.status.success(), "pdftotext s'exécute");
-        let texte = String::from_utf8_lossy(&sortie.stdout);
+        let texte = super::decode_sortie_pdftotext(&sortie.stdout);
         assert!(
             texte.contains("La page de garde"),
             "le titre de garde est composé : {texte}"
@@ -5827,7 +5836,7 @@ mod plusieurs_pages_de_garde {
             eprintln!("pdftotext absent — épreuve du texte sautée");
             return;
         };
-        let texte = String::from_utf8_lossy(&sortie.stdout);
+        let texte = super::decode_sortie_pdftotext(&sortie.stdout);
         assert!(texte.contains("Première garde."), "{texte}");
         assert!(texte.contains("Deuxième garde."), "{texte}");
         assert!(
@@ -5887,7 +5896,7 @@ mod page_de_titre_sans_numero {
             eprintln!("pdftotext absent — épreuve du texte sautée");
             return;
         };
-        let texte = String::from_utf8_lossy(&sortie.stdout);
+        let texte = super::decode_sortie_pdftotext(&sortie.stdout);
         assert!(
             !texte.lines().any(|ligne| ligne.trim() == "1"),
             "la page de titre ne porte pas de numéro : {texte}"

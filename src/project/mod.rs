@@ -4649,7 +4649,9 @@ mod tests_des_vignettes {
         let vignette = super::generer_miniature(&dir).expect("une vignette pour document.tw");
         let a_des_pixels_non_blancs = vignette
             .pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|px| px[0] < 240 || px[1] < 240 || px[2] < 240);
         assert!(
             a_des_pixels_non_blancs,
