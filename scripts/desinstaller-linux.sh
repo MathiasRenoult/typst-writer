@@ -35,5 +35,8 @@ fi
 if command -v update-desktop-database >/dev/null 2>&1 && [ -d "${base}/applications" ]; then
     update-desktop-database "${base}/applications" >/dev/null 2>&1 || true
 fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1 && [ -d "${base}/icons/hicolor" ]; then
+    gtk-update-icon-cache -f -t "${base}/icons/hicolor" >/dev/null 2>&1 || true
+fi
 
 echo "typst-writer est retiré. Vos documents (dossier des données) sont intacts."

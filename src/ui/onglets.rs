@@ -1,19 +1,21 @@
 //! Chaque onglet nomme une vue d'un document, jamais un projet déguisé.
 //!
-//! L'onglet actif se lit d'un coup d'œil : fond teinté, texte en pleine
-//! couleur, liseré sous la barre. Les inactifs restent discrets — le nom
-//! du document reste lisible, mais sans disputer la vedette.
+//! L'onglet actif se lit d'un coup d'œil : fond relié à la page, texte en pleine
+//! couleur, repère d'accent. Les inactifs restent calmes et sans bordure jusqu'au
+//! survol, pour laisser la lecture respirer.
+
 use crate::app::espace::Panneau;
 use crate::app::state::ModeVue;
 use crate::app::{Message, State};
 use crate::ui::theme::{self, Palette};
-use iced::widget::{button, container, mouse_area, row, scrollable, text};
-use iced::{Alignment, Element, Length};
+use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text, tooltip};
+use iced::{Alignment, Element, Length, Padding, Theme};
 
 /// La barre d'onglets d'un panneau.
 pub fn panneau<'a>(state: &'a State, panneau: &'a Panneau, focus: bool) -> Element<'a, Message> {
     let palette = state.resolved.palette;
-    let mut barre = row![].spacing(2).align_y(Alignment::Center);
+    let mut barre = row![].spacing(4).align_y(Alignment::Center);
+
     for (index, &id) in panneau.onglets.iter().enumerate() {
         let (projet, chemin, mode) = if id == state.espace.active {
             (&state.project, state.editor.path.as_deref(), state.mode)
@@ -25,111 +27,136 @@ pub fn panneau<'a>(state: &'a State, panneau: &'a Panneau, focus: bool) -> Eleme
         let fichier = chemin
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned());
-        // Le nom du projet est le vrai nom de l'onglet : tous les projets
-        // ont un `document.tw`, ce serait illisible. Le nom du fichier ne
-        // s'ajoute que s'il dit quelque chose de plus.
         let nom = match fichier.as_deref() {
-            Some("document.tw") | Some("main.typ") | None => projet.name.clone(),
+            Some("main.typ") => format!("{} · Code Typst", projet.name),
+            Some("document.tw") | None => match mode {
+                ModeVue::Rendu => format!("{} · Aperçu", projet.name),
+                ModeVue::Typst => format!("{} · Typst", projet.name),
+                ModeVue::Edition => projet.name.clone(),
+            },
             Some(fichier) => format!("{} · {fichier}", projet.name),
         };
         let courant = index == panneau.actif;
         let actif = id == state.espace.active;
+        let survole = state.survol_onglet == Some(id);
 
-        // Le nom du document, en pleine couleur pour l'onglet actif,
-        // atténué pour les autres — mais toujours lisible.
-        let couleur_texte = if actif {
-            palette.text
-        } else {
-            palette.text_muted
-        };
-        let etiquette = text(nom)
-            .size(theme::jetons::CORPS)
-            .color(couleur_texte)
-            .font(palette.interface);
-
-        // Un petit repère de mode : un point coloré, pas un mot de plus.
         let point_couleur = match mode {
             ModeVue::Edition => palette.accent,
             ModeVue::Rendu => palette.success,
             ModeVue::Typst => palette.warning,
         };
-        let point = container(text("●").size(7).color(point_couleur))
-            .padding(iced::Padding::new(0.0).left(4.0));
-
-        // La fermeture ne se montre qu'au survol : un × permanent sur chaque
-        // onglet est du bruit visuel — et une cible de clic dangereuse.
-        let survole = state.survol_onglet == Some(id);
-        let fermer: Element<'a, Message> = if survole {
-            button(text("×").size(13).color(palette.text_muted))
-                .on_press(Message::VueFermer(id))
-                .padding(iced::Padding::new(2.0).right(4.0).bottom(2.0).left(4.0))
-                .style(move |_, _| button::Style {
-                    background: None,
-                    text_color: palette.text_muted,
+        let point = container(
+            container(Space::new().width(7.0).height(7.0)).style(move |_| container::Style {
+                background: Some(point_couleur.into()),
+                border: iced::Border {
+                    radius: theme::jetons::RAYON_PILULE.into(),
                     ..Default::default()
-                })
-                .into()
+                },
+                ..Default::default()
+            }),
+        )
+        .padding(Padding::new(0.0).right(6.0));
+
+        let etiquette = if actif {
+            palette
+                .label_gras(nom)
+                .size(theme::jetons::CORPS)
+                .color(palette.text)
         } else {
-            // L'espace est réservé même quand le × est caché, pour que
-            // l'onglet ne change pas de largeur au survol.
-            container(text(" ").size(13))
-                .padding(iced::Padding::new(2.0).right(4.0).bottom(2.0).left(4.0))
-                .into()
+            palette
+                .label(nom)
+                .size(theme::jetons::CORPS)
+                .color(if courant || survole {
+                    palette.text
+                } else {
+                    palette.text_muted
+                })
         };
 
-        let contenu = row![etiquette, point, fermer]
+        // La fermeture ne se montre qu'au survol ou sur l'onglet actif ; l'espace
+        // reste réservé pour qu'aucun onglet ne saute en largeur.
+        let fermer: Element<'a, Message> = if survole || actif {
+            theme::infobulle(
+                palette,
+                button(theme::icon(
+                    lucide_icons::iced::icon_x::<Theme>(),
+                    11.0,
+                    palette.text_muted,
+                ))
+                .on_press(Message::VueFermer(id))
+                .padding([3, 4])
+                .style(move |_, status| theme::bouton_discret(status, palette)),
+                "Fermer l'onglet",
+                tooltip::Position::Bottom,
+            )
+            .into()
+        } else {
+            Space::new().width(19.0).height(17.0).into()
+        };
+
+        let contenu = row![point, etiquette, Space::new().width(6.0), fermer]
             .spacing(0)
             .align_y(Alignment::Center);
 
-        let fond = if actif {
-            // L'onglet actif : un fond teinté à l'accent, avec un liseré
-            // en dessous qui le rattache au contenu du panneau.
-            container(contenu)
-                .padding(iced::Padding::new(7.0).right(12.0).bottom(6.0).left(12.0))
-                .style(move |_: &iced::Theme| container::Style {
-                    background: Some(melange(palette.background, palette.accent, 0.12).into()),
-                    border: iced::Border {
-                        color: palette.accent,
-                        width: 1.0,
-                        radius: iced::border::Radius {
-                            top_left: 8.0,
-                            top_right: 8.0,
-                            bottom_right: 0.0,
-                            bottom_left: 0.0,
+        let fond = container(contenu)
+            .padding(Padding {
+                top: 6.0,
+                right: 8.0,
+                bottom: 6.0,
+                left: 11.0,
+            })
+            .style(move |_: &Theme| {
+                if actif {
+                    container::Style {
+                        background: Some(palette.background.into()),
+                        border: iced::Border {
+                            color: palette.border,
+                            width: 1.0,
+                            radius: iced::border::Radius {
+                                top_left: theme::jetons::RAYON_CONTROLE,
+                                top_right: theme::jetons::RAYON_CONTROLE,
+                                bottom_right: 0.0,
+                                bottom_left: 0.0,
+                            },
                         },
-                    },
-                    ..Default::default()
-                })
-        } else if courant {
-            // L'onglet actif du panneau mais pas la vue active (un autre
-            // panneau a le focus) : une bordure discrète, pas de fond.
-            container(contenu)
-                .padding(iced::Padding::new(7.0).right(12.0).bottom(6.0).left(12.0))
-                .style(move |_: &iced::Theme| container::Style {
-                    border: iced::Border {
-                        color: palette.border,
-                        width: 1.0,
-                        radius: 8.0.into(),
-                    },
-                    ..Default::default()
-                })
-        } else {
-            container(contenu)
-                .padding(iced::Padding::new(7.0).right(12.0).bottom(6.0).left(12.0))
-                .style(move |_: &iced::Theme| container::Style {
-                    background: Some(if survole {
-                        palette.surface_hover.into()
-                    } else {
-                        palette.surface.into()
-                    }),
-                    border: iced::Border {
-                        color: palette.border,
-                        width: 1.0,
-                        radius: 8.0.into(),
-                    },
-                    ..Default::default()
-                })
-        };
+                        ..Default::default()
+                    }
+                } else if courant {
+                    container::Style {
+                        background: Some(
+                            theme::melange(palette.surface, palette.background, 0.5).into(),
+                        ),
+                        border: iced::Border {
+                            color: iced::Color {
+                                a: 0.65,
+                                ..palette.border
+                            },
+                            width: 1.0,
+                            radius: iced::border::Radius {
+                                top_left: theme::jetons::RAYON_CONTROLE,
+                                top_right: theme::jetons::RAYON_CONTROLE,
+                                bottom_right: 0.0,
+                                bottom_left: 0.0,
+                            },
+                        },
+                        ..Default::default()
+                    }
+                } else {
+                    container::Style {
+                        background: survole.then(|| palette.surface_hover.into()),
+                        border: iced::Border {
+                            radius: iced::border::Radius {
+                                top_left: theme::jetons::RAYON_CONTROLE,
+                                top_right: theme::jetons::RAYON_CONTROLE,
+                                bottom_right: 0.0,
+                                bottom_left: 0.0,
+                            },
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    }
+                }
+            });
 
         let onglet = mouse_area(fond)
             .on_press(Message::OngletPrendre(id))
@@ -140,79 +167,100 @@ pub fn panneau<'a>(state: &'a State, panneau: &'a Panneau, focus: bool) -> Eleme
         barre = barre.push(onglet);
     }
 
-    // Le « + » reste à la suite du dernier onglet : il ouvre une nouvelle
-    // vue sur le document courant, sans détourner le geste de fermeture.
-    let plus = button(text("+").size(16).color(palette.text_muted))
+    let plus = theme::infobulle(
+        palette,
+        button(theme::icon(
+            lucide_icons::iced::icon_plus::<Theme>(),
+            14.0,
+            palette.text_muted,
+        ))
         .on_press(Message::VueDupliquer)
-        .padding(iced::Padding::new(6.0).right(8.0).left(8.0))
-        .style(move |_, statut| button::Style {
-            background: Some(match statut {
-                button::Status::Hovered => palette.surface_hover.into(),
-                _ => palette.surface.into(),
-            }),
-            text_color: palette.text_muted,
-            border: iced::Border {
-                color: palette.border,
-                width: 1.0,
-                radius: 6.0.into(),
-            },
-            ..Default::default()
-        });
+        .padding([5, 7])
+        .style(move |_, statut| theme::bouton_discret(statut, palette)),
+        "Ouvrir une nouvelle vue du document",
+        tooltip::Position::Bottom,
+    );
 
-    let bare = row![
-        scrollable(barre)
-            .direction(scrollable::Direction::Horizontal(
-                scrollable::Scrollbar::default(),
-            ))
-            .width(Length::Fill),
-        plus,
-    ]
-    .spacing(4)
-    .align_y(Alignment::Center)
-    .width(Length::Fill);
-    // Le liseré du panneau actif vit sous sa barre d'onglets — pas autour
-    // de tout le panneau. Un trait fin, au-dessus du contenu.
-    let liseré: Element<'a, Message> = if focus {
-        container(iced::widget::Space::new().height(2.0))
+    let bande = container(
+        row![
+            scrollable(barre)
+                .direction(scrollable::Direction::Horizontal(
+                    scrollable::Scrollbar::new().width(0).scroller_width(0),
+                ))
+                .width(Length::Fill),
+            plus,
+        ]
+        .spacing(4)
+        .align_y(Alignment::Center)
+        .width(Length::Fill),
+    )
+    .padding(Padding {
+        top: 5.0,
+        right: 8.0,
+        bottom: 0.0,
+        left: 8.0,
+    })
+    .width(Length::Fill)
+    .style(move |_| container::Style {
+        background: Some(palette.surface.into()),
+        ..Default::default()
+    });
+
+    // Le liseré du panneau actif vit sous sa barre d'onglets : fin et net.
+    let lisere: Element<'a, Message> = if focus {
+        container(Space::new().height(2.0))
             .width(Length::Fill)
-            .style(move |_: &iced::Theme| container::Style {
+            .style(move |_: &Theme| container::Style {
                 background: Some(palette.accent.into()),
                 ..Default::default()
             })
             .into()
     } else {
-        container(iced::widget::Space::new().height(2.0))
-            .width(Length::Fill)
-            .into()
+        theme::separateur_horizontal(palette)
     };
-    iced::widget::column![bare, liseré].into()
-}
 
-/// Mélange deux couleurs — pour teinter un fond sans l'opacifier.
-fn melange(a: iced::Color, b: iced::Color, poids: f32) -> iced::Color {
-    iced::Color {
-        r: a.r + (b.r - a.r) * poids,
-        g: a.g + (b.g - a.g) * poids,
-        b: a.b + (b.b - a.b) * poids,
-        a: 1.0,
-    }
+    column![bande, lisere].into()
 }
 
 pub fn source_typst(palette: Palette, genere: &str) -> Element<'_, Message> {
-    scrollable(
-        container(
-            iced::widget::column![
-                palette
-                    .label("Typst généré — lecture seule")
-                    .size(theme::jetons::DETAIL)
-                    .color(palette.text_muted),
-                iced::widget::text(genere).size(12),
-            ]
-            .spacing(8),
-        )
-        .padding(12)
-        .width(Length::Fill),
+    let entete = container(
+        row![
+            theme::icon(
+                lucide_icons::iced::icon_code::<Theme>(),
+                13.0,
+                palette.warning,
+            ),
+            palette
+                .label_gras("Typst généré")
+                .size(theme::jetons::DETAIL)
+                .color(palette.text),
+            theme::pastille(palette, "Lecture seule", palette.text_muted),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
     )
+    .padding([8, 14])
+    .width(Length::Fill)
+    .style(move |_| container::Style {
+        background: Some(palette.surface.into()),
+        ..Default::default()
+    });
+
+    column![
+        entete,
+        theme::separateur_horizontal(palette),
+        scrollable(
+            container(
+                text(genere)
+                    .size(theme::jetons::CORPS)
+                    .font(iced::Font::MONOSPACE),
+            )
+            .padding(16)
+            .width(Length::Fill),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill),
+    ]
     .width(Length::Fill)
     .height(Length::Fill)
     .into()

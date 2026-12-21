@@ -13,11 +13,18 @@ pub struct SourcePartagee {
 
 impl SourcePartagee {
     /// Texte canonique pour la compilation de toutes les sources ouvertes.
-    pub fn contenu(&self) -> String { self.buffer.to_string() }
+    pub fn contenu(&self) -> String {
+        self.buffer.to_string()
+    }
 
     /// Crée le modèle canonique depuis la première projection.
     pub fn nouvelle(editor: &CodeEditor) -> Self {
-        Self { buffer: editor.buffer.clone(), history: editor.history.clone(), grouping: false, revision: editor.buffer_revision }
+        Self {
+            buffer: editor.buffer.clone(),
+            history: editor.history.clone(),
+            grouping: false,
+            revision: editor.buffer_revision,
+        }
     }
 
     /// Prête l’historique unique à la vue qui reçoit un message.
@@ -40,7 +47,9 @@ impl SourcePartagee {
 
     /// Ne modifie ni curseur, ni sélection, ni défilement, ni identité widget.
     pub fn projeter(&self, editor: &mut CodeEditor) {
-        if editor.buffer_revision == self.revision { return; }
+        if editor.buffer_revision == self.revision {
+            return;
+        }
         self.projeter_force(editor);
     }
 

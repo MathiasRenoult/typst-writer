@@ -54,14 +54,37 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 return Task::none();
             }
 
+            // Si le document est vierge et que l'utilisateur a renseigné un titre
+            // ou un nom, activer la page de titre et amorcer le document pour que
+            // l'aperçu montre immédiatement le résultat au lieu d'une page blanche.
+            let a_identite = !accueil.titre.trim().is_empty() || !accueil.auteur.trim().is_empty();
+            let mut taches = Vec::new();
+            if a_identite {
+                if !state.reglages.page_de_titre {
+                    state.reglages.page_de_titre = true;
+                    let accrocher = crate::mise_en_page::accroche_manquante(&state.project.dir);
+                    let _ = crate::mise_en_page::appliquer(
+                        &state.project.dir,
+                        &state.reglages,
+                        accrocher,
+                    );
+                }
+                if state.editor.content().trim().is_empty() {
+                    let amorce = "# Introduction\n\n";
+                    taches.push(state.editor.replace_span(0, 0, amorce).map(Message::Editor));
+                }
+            }
+
             state.accueil = None;
             state.save_session();
-            relancer_compilation(state)
+            taches.push(super::palette::redonner_le_clavier(state));
+            taches.push(relancer_compilation(state));
+            Task::batch(taches)
         }
         Message::AccueilPasser => {
             state.accueil = None;
             state.save_session();
-            Task::none()
+            super::palette::redonner_le_clavier(state)
         }
         _ => Task::none(),
     }

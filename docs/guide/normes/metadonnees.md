@@ -8,6 +8,7 @@ appelée dans le texte par `{{m clé}}` ou insérée dans un en-tête/pied.
 
 | Geste | Effet |
 | --- | --- |
+| **Titre du document** | règle directement le titre utilisé sur la page de titre et les en-têtes |
 | **Ajouter une ligne** | ajoute une paire clé/valeur |
 | champ **clé** | le nom de la quick part : `auteur`, `directeur`, `université`… |
 | champ **valeur** | la valeur affichée |

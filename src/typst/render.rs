@@ -116,7 +116,13 @@ fn outline(world: &PreviewWorld, document: &PagedDocument) -> Vec<OutlineEntry> 
         .query(&HeadingElem::ELEM.select())
         .iter()
         .filter_map(|content| {
-            let level = content.with::<dyn Outlinable>()?.level().get();
+            let outlinable = content.with::<dyn Outlinable>()?;
+            // Les titres marqués `outlined: false` (page de garde, titre de
+            // `#outline()` lui-même) ne doivent pas entrer dans le sommaire.
+            if !outlinable.outlined() {
+                return None;
+            }
+            let level = outlinable.level().get();
             let location = content.location()?;
             let position = introspector.position(location)?;
 
@@ -598,10 +604,24 @@ pub fn pdf_du_document(document: &PagedDocument) -> Option<Vec<u8>> {
 /// Renvoie `None` si le document ne compile pas (les erreurs sont alors
 /// disponibles via [`compile`]).
 pub fn render_pdf(root: &Path, entry: &str, overrides: &[(PathBuf, String)]) -> Option<Vec<u8>> {
+    render_pdf_avec_entrees(root, entry, overrides, &[])
+}
+
+/// Exporte le document compilé en PDF (octets bruts) avec ses `sys.inputs`.
+pub fn render_pdf_avec_entrees(
+    root: &Path,
+    entry: &str,
+    overrides: &[(PathBuf, String)],
+    entrees: &[(String, String)],
+) -> Option<Vec<u8>> {
     assurer_si_primaviz(entry, overrides);
     assurer_si_showybox(entry, overrides);
 
-    let world = PreviewWorld::new(root, entry, overrides, &[]);
+    let nom_document = nom_du_document(entry);
+    let mut toutes: Vec<(String, String)> = vec![("document".to_string(), nom_document)];
+    toutes.extend(entrees.iter().cloned());
+
+    let world = PreviewWorld::new(root, entry, overrides, &toutes);
 
     let document = typst::compile::<PagedDocument>(&world).output.ok()?;
 
@@ -1005,6 +1025,17 @@ mod tests {
         println!("avertissements = {:#?}", outcome.warnings);
         println!("citations neutralisées = {rapports:#?}");
         println!("pages = {:?}", outcome.document.as_deref().map(page_count));
+        println!("outline ({}) :", outcome.outline.len());
+        for entry in &outcome.outline {
+            println!(
+                "  L{} p.{} l.{} {:?} => {:?}",
+                entry.level,
+                entry.page + 1,
+                entry.line,
+                entry.file.as_deref().and_then(Path::file_name),
+                entry.text
+            );
+        }
     }
 
     /// Ce que l'introspection donne réellement pour les titres d'un document.

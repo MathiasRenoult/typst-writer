@@ -9,7 +9,7 @@
 use crate::app::Message;
 use crate::app::state::State;
 use crate::ui::theme;
-use iced::widget::{Space, button, column, container, row, text_input};
+use iced::widget::{Space, button, column, container, row};
 use iced::{Element, Length};
 
 /// La largeur de la fenêtre.
@@ -26,6 +26,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
 
     let mut liste = column![].spacing(4);
 
+    let mut trouve = false;
     for entree in &state.plugins.glossaire.entrees {
         let cherche = filtre.is_empty()
             || entree.key.to_lowercase().contains(&filtre)
@@ -41,6 +42,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
         if !cherche {
             continue;
         }
+        trouve = true;
 
         let formes = [entree.short.as_deref(), entree.long.as_deref()]
             .into_iter()
@@ -50,68 +52,105 @@ pub fn view(state: &State) -> Element<'_, Message> {
 
         let mut rang = row![
             column![
-                palette.label(entree.key.as_str()).size(13),
-                palette.label(formes).size(11).color(palette.text_muted),
+                palette
+                    .label_gras(entree.key.as_str())
+                    .size(theme::jetons::SAILLANT),
+                palette
+                    .label(formes)
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
             ]
             .spacing(2),
             Space::new().width(Length::Fill),
             button(palette.label("Insérer").size(theme::jetons::DETAIL))
                 .on_press(Message::GlossaireInserer(entree.key.clone()))
-                .padding([5, 10]),
+                .padding([5, 10])
+                .style(move |_, s| theme::bouton_secondaire(s, palette)),
             button(theme::icon(
                 lucide_icons::iced::icon_pencil::<iced::Theme>(),
                 12.0,
                 palette.text_muted,
             ))
             .on_press(Message::GlossaireModifier(entree.key.clone()))
-            .padding(6),
+            .padding(6)
+            .style(move |_, s| theme::bouton_discret(s, palette)),
             button(theme::icon(
                 lucide_icons::iced::icon_trash_2::<iced::Theme>(),
                 12.0,
-                palette.danger,
+                palette.text_muted,
             ))
             .on_press(Message::GlossaireSupprimer(entree.key.clone()))
-            .padding(6),
+            .padding(6)
+            .style(move |_, s| theme::bouton_danger(s, palette)),
         ]
         .spacing(6)
         .align_y(iced::Alignment::Center);
 
         // Rangée pleine largeur : la liste lit d'un bout à l'autre.
         rang = rang.width(Length::Fill);
-        liste = liste.push(rang);
+        liste = liste.push(
+            container(rang)
+                .padding([6, 8])
+                .style(theme::surface_douce(palette)),
+        );
+    }
+
+    if !trouve {
+        let message = if state.plugins.glossaire.entrees.is_empty() {
+            "Aucun terme encore : ajoutez le premier, puis citez-le par {{g clé}}."
+        } else {
+            "Aucun terme ne correspond à cette recherche."
+        };
+        liste = liste.push(
+            container(
+                palette
+                    .label(message)
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
+            )
+            .padding(20)
+            .width(Length::Fill)
+            .center_x(Length::Fill),
+        );
     }
 
     let gestes = row![
-        button(
-            palette
-                .label("Ajouter une entrée")
-                .size(theme::jetons::DETAIL)
-        )
-        .on_press(Message::GlossaireCreer)
-        .padding([5, 12]),
-        button(palette.label("Fermer").size(theme::jetons::DETAIL))
-            .on_press(Message::GlossaireFenetreFermer)
-            .padding([5, 12]),
+        theme::action_principale(palette, "Ajouter une entrée", Some(Message::GlossaireCreer)),
+        Space::new().width(Length::Fill),
+        theme::action_secondaire(palette, "Fermer", Message::GlossaireFenetreFermer),
     ]
-    .spacing(8);
+    .spacing(theme::jetons::PAS)
+    .align_y(iced::Alignment::Center);
 
     let carte = column![
-        palette.label("Glossaire").size(theme::jetons::TITRE),
-        text_input("chercher un terme", &state.plugins.glossaire.filtre)
-            .on_input(Message::GlossaireFiltrer)
-            .padding(6),
+        theme::entete_dialogue(
+            palette,
+            "Glossaire",
+            Some("Les termes et définitions du projet."),
+        ),
+        theme::champ(
+            palette,
+            "Chercher un terme…",
+            &state.plugins.glossaire.filtre
+        )
+        .on_input(Message::GlossaireFiltrer),
         iced::widget::scrollable(liste).height(Length::Fixed(300.0)),
+        theme::separateur_horizontal(palette),
         gestes,
     ]
-    .spacing(12)
+    .spacing(theme::jetons::GRAND_PAS)
     .width(Length::Fixed(LARGEUR));
 
     // Centré dans la fenêtre — jamais rejeté dans un coin.
     crate::ui::voile(
-        container(container(carte).padding(18).style(theme::panneau(palette)))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill),
+        container(
+            container(carte)
+                .padding(theme::jetons::PAD_DIALOGUE)
+                .style(theme::panneau(palette)),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill),
     )
 }

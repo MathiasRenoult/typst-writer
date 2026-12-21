@@ -280,10 +280,7 @@ mod tests {
             balise.contains("entity.name.tag"),
             "la balise se nomme : {balise}"
         );
-        assert!(
-            balise.contains("tag.end"),
-            "la balise se ferme : {balise}"
-        );
+        assert!(balise.contains("tag.end"), "la balise se ferme : {balise}");
 
         let echappe = portees("Un astérisque \\* littéral.");
         assert!(

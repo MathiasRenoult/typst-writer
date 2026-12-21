@@ -4,10 +4,7 @@
 //! bibliographie y trouve son style, sa forme de citation et son placement,
 //! le plugin biblique sa forme de livre et ses chiffres.
 
-use iced::widget::{
-    Space, button, checkbox, column, container, pick_list, row, scrollable, text, text_input,
-    tooltip,
-};
+use iced::widget::{Space, button, column, container, row, scrollable, tooltip};
 use iced::{Alignment, Element, Length};
 
 use crate::app::message::Message;
@@ -35,6 +32,8 @@ pub fn view(state: &State) -> Element<'_, Message> {
     };
     let palette = state.resolved.palette;
     let onglet = dialogue.panneau_plugins.min(ONGLETS.len() - 1);
+    let requete = dialogue.recherche.trim();
+    let en_recherche = !requete.is_empty();
 
     let onglets: Vec<(Element<'_, Message>, &str)> = ONGLETS
         .iter()
@@ -55,38 +54,50 @@ pub fn view(state: &State) -> Element<'_, Message> {
             (pictogramme.into(), *nom)
         })
         .collect();
-    let rail = crate::ui::reglages::rail_onglets(palette, onglets, onglet, true);
+    let compteurs: Vec<usize> = if en_recherche {
+        (0..onglets.len())
+            .map(|i| crate::ui::reglages::compter_resultats_onglet(requete, true, i))
+            .collect()
+    } else {
+        vec![0; onglets.len()]
+    };
+    let rail = crate::ui::reglages::rail_onglets_avec_compteurs(
+        palette,
+        onglets,
+        onglet,
+        true,
+        en_recherche,
+        &compteurs,
+    );
 
-    let corps = match onglet {
-        0 => crate::ui::reglages::corps_bibliographie(palette, dialogue),
-        1 => corps_biblique(palette, dialogue),
-        2 => explication(
-            palette,
-            "Le glossaire se gère dans son panneau : ses termes, leurs formes et leurs citations.",
-        ),
-        3 => corps_graphiques(palette),
-        4 => corps_callouts(palette, dialogue),
-        _ => corps_personnes(palette, dialogue),
+    let corps: Element<'_, Message> = if en_recherche {
+        crate::ui::reglages::corps_resultats_recherche(palette, requete)
+    } else {
+        match onglet {
+            0 => crate::ui::reglages::corps_bibliographie(palette, dialogue).into(),
+            1 => corps_biblique(palette, dialogue).into(),
+            2 => explication(
+                palette,
+                "Le glossaire se gère dans son panneau : ses termes, leurs formes et leurs citations.",
+            )
+            .into(),
+            3 => corps_graphiques(palette).into(),
+            4 => corps_callouts(palette, dialogue).into(),
+            _ => corps_personnes(palette, dialogue).into(),
+        }
     };
 
-    let entete = row![
-        palette.label("Paramètres des plugins").size(16),
-        button(palette.label("Normes").size(theme::jetons::DETAIL))
-            .on_press(Message::ReglagesBasculerPlugins(false))
-            .padding([5, 12]),
-        Space::new().width(Length::Fill),
-        palette
-            .label("Le fichier de normes règle aussi ces paramètres.")
-            .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
-    ]
-    .spacing(8)
-    .align_y(iced::Alignment::Center);
+    let entete = crate::ui::reglages::barre_entete_reglages(palette, true, None);
+    let nb_resultats = if en_recherche {
+        crate::ui::reglages::compter_resultats_total(requete)
+    } else {
+        0
+    };
+    let barre_recherche =
+        crate::ui::reglages::barre_recherche_reglages(palette, &dialogue.recherche, nb_resultats);
 
     let mut pied = row![
-        button(text("Annuler").size(12))
-            .on_press(Message::MiseEnPageFermer)
-            .padding([8, 12]),
+        theme::action_secondaire(palette, "Annuler", Message::MiseEnPageFermer),
         Space::new().width(Length::Fill),
     ]
     .spacing(8)
@@ -96,42 +107,54 @@ pub fn view(state: &State) -> Element<'_, Message> {
     // l'auteur peut remplacer la norme chargée sans revenir au panneau des
     // normes. « Appliquer » reste le geste qui écrit le document.
     if dialogue.modifie && !dialogue.norme_originale.trim().is_empty() {
-        pied = pied.push(
-            button(
-                palette
-                    .label(format!("Écraser « {} »", dialogue.norme_originale))
-                    .size(12),
-            )
-            .on_press(Message::NormesEcraser)
-            .padding([8, 12]),
-        );
+        pied = pied.push(theme::action_secondaire(
+            palette,
+            format!("Écraser « {} »", dialogue.norme_originale),
+            Message::NormesEcraser,
+        ));
     }
 
-    pied = pied.push(
-        button(text("Appliquer").size(12))
-            .on_press(Message::MiseEnPageAppliquer)
-            .padding([8, 12]),
-    );
+    pied = pied.push(theme::action_principale(
+        palette,
+        "Appliquer",
+        Some(Message::MiseEnPageAppliquer),
+    ));
 
-    let largeur = 860.0_f32.min(state.window_size.width - 32.0).max(340.0);
-    let hauteur = 660.0_f32.min(state.window_size.height - 32.0).max(340.0);
+    let largeur = 940.0_f32.min(state.window_size.width - 32.0).max(340.0);
+    let hauteur = 700.0_f32.min(state.window_size.height - 32.0).max(340.0);
 
     let vu = row![
         container(rail)
-            .width(Length::FillPortion(1))
-            .height(Length::Fill),
-        scrollable(container(corps).padding([2, 10]))
+            .width(Length::Fixed(196.0))
             .height(Length::Fill)
-            .width(Length::FillPortion(5)),
+            .padding([6, 4])
+            .style(theme::surface_douce(palette)),
+        container(
+            scrollable(container(corps).padding([12, 16]).width(Length::Fill))
+                .height(Length::Fill)
+                .width(Length::Fill),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(theme::carte(palette)),
     ]
-    .spacing(4)
+    .spacing(12)
     .height(Length::Fill);
 
-    let fenetre = container(column![entete, vu, pied].spacing(12))
-        .padding(18)
-        .style(crate::ui::editor::bubble_style(palette))
-        .width(Length::Fixed(largeur))
-        .height(Length::Fixed(hauteur));
+    let fenetre = container(
+        column![
+            entete,
+            barre_recherche,
+            vu,
+            theme::separateur_horizontal(palette),
+            pied,
+        ]
+        .spacing(10),
+    )
+    .padding(18)
+    .style(crate::ui::editor::bubble_style(palette))
+    .width(Length::Fixed(largeur))
+    .height(Length::Fixed(hauteur));
 
     crate::ui::voile(
         container(fenetre)
@@ -181,7 +204,7 @@ fn corps_biblique<'a>(
                 .label("Traduction consultée")
                 .size(theme::jetons::DETAIL)
                 .width(Length::Fill),
-            iced::widget::pick_list(libelles, Some(traduction), move |choisi: String| {
+            theme::selecteur(palette, libelles, Some(traduction), move |choisi: String| {
                 let code = traductions
                     .iter()
                     .find(|traduction| traduction.libelle() == choisi)
@@ -201,7 +224,8 @@ fn corps_biblique<'a>(
                 .label("Ordre de la liste")
                 .size(theme::jetons::DETAIL)
                 .width(Length::Fill),
-            iced::widget::pick_list(
+            theme::selecteur(
+                palette,
                 vec!["Ordre d'apparition", "Ordre canonique"],
                 Some(tri),
                 |choisi| {
@@ -224,7 +248,8 @@ fn corps_biblique<'a>(
             .label("Ces paramètres voyagent dans le fichier de normes du document.")
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
-        iced::widget::pick_list(
+        theme::selecteur(
+            palette,
             vec!["Abréviation", "Nom complet", "OSIS", "Sans point", "TOB"],
             Some(forme),
             |choisi| Message::MiseEnPageChamp(
@@ -237,14 +262,14 @@ fn corps_biblique<'a>(
                     _ => "courte",
                 }
                 .to_string(),
-            )
+            ),
         )
         .width(Length::Fixed(190.0)),
         palette
             .label("Une balise peut choisir sa forme : {{Jn 3.16|long}} ou {{1 S 1.1|tob}}.")
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
-        iced::widget::pick_list(vec!["Arabes", "Romains"], Some(chiffres), |choisi| {
+        theme::selecteur(palette, vec!["Arabes", "Romains"], Some(chiffres), |choisi| {
             Message::MiseEnPageChamp(
                 crate::mise_en_page::modele::Champ::ReferencesChiffres,
                 if choisi == "Romains" {
@@ -256,15 +281,14 @@ fn corps_biblique<'a>(
             )
         })
         .width(Length::Fixed(190.0)),
-        checkbox(reglages.references.ordre_canonique)
+        theme::case(palette, reglages.references.ordre_canonique)
             .label("Ranger les références dans l'ordre canonique")
             .on_toggle(|actif| {
                 Message::MiseEnPageChamp(
                     crate::mise_en_page::modele::Champ::ReferencesOrdreCanonique,
                     actif.to_string(),
                 )
-            })
-            .size(theme::jetons::CORPS),
+            }),
         palette
             .label("Le même livre n'est nommé qu'une fois : ses occurrences sont séparées par une virgule.")
             .size(theme::jetons::DETAIL)
@@ -315,14 +339,13 @@ fn corps_biblique<'a>(
             .color(palette.text_muted),
     );
     corps = corps.push(
-        text_input("{livre} {nombres}", &reglages.references.gabarit)
+        theme::champ(palette, "{livre} {nombres}", &reglages.references.gabarit)
             .on_input(|gabarit| {
                 Message::MiseEnPageChamp(
                     crate::mise_en_page::modele::Champ::ReferencesGabarit,
                     gabarit,
                 )
             })
-            .padding([4, 6])
             .width(Length::Fill),
     );
     corps = corps.push(
@@ -345,30 +368,28 @@ fn corps_biblique<'a>(
 
     corps = corps.push(
         palette
-            .label("Index des citations")
+            .label_gras("Index des citations")
             .size(theme::jetons::SAILLANT),
     );
     corps = corps.push(
-        checkbox(reglages.index.afficher_pages)
+        theme::case(palette, reglages.index.afficher_pages)
             .label("Montrer les pages où chaque référence apparaît")
             .on_toggle(|actif| {
                 Message::MiseEnPageChamp(
                     crate::mise_en_page::modele::Champ::IndexAfficherPages,
                     actif.to_string(),
                 )
-            })
-            .size(theme::jetons::CORPS),
+            }),
     );
     corps = corps.push(
-        checkbox(reglages.index.regrouper_par_livre)
+        theme::case(palette, reglages.index.regrouper_par_livre)
             .label("Regrouper les références sous leur livre")
             .on_toggle(|actif| {
                 Message::MiseEnPageChamp(
                     crate::mise_en_page::modele::Champ::IndexRegrouperParLivre,
                     actif.to_string(),
                 )
-            })
-            .size(theme::jetons::CORPS),
+            }),
     );
     corps = corps.push(
         row![
@@ -376,7 +397,8 @@ fn corps_biblique<'a>(
                 .label("Canon de l'index")
                 .size(theme::jetons::DETAIL)
                 .width(Length::Fill),
-            iced::widget::pick_list(
+            theme::selecteur(
+                palette,
                 vec![
                     "Protestant",
                     "Catholique",
@@ -427,7 +449,8 @@ fn corps_biblique<'a>(
                 .label("Forme de l'index")
                 .size(theme::jetons::DETAIL)
                 .width(Length::Fill),
-            iced::widget::pick_list(
+            theme::selecteur(
+                palette,
                 vec![
                     "Héritée des références",
                     "Abrégée",
@@ -469,7 +492,8 @@ fn corps_biblique<'a>(
                 .label("Colonnes de l'index")
                 .size(theme::jetons::DETAIL)
                 .width(Length::Fill),
-            iced::widget::pick_list(
+            theme::selecteur(
+                palette,
                 vec!["1 colonne", "2 colonnes", "3 colonnes", "4 colonnes"],
                 Some(colonnes),
                 |choisi| {
@@ -530,32 +554,12 @@ fn jetons_gabarit(palette: Palette) -> Element<'static, Message> {
 
 /// Un jeton du gabarit, avec son explication dans une bulle.
 fn jeton_aide<'a>(palette: Palette, jeton: &'a str, aide: &'a str) -> Element<'a, Message> {
-    let bulle = container(
-        palette
-            .label(aide)
-            .size(theme::jetons::DETAIL)
-            .color(palette.text),
-    )
-    .padding([4, 8])
-    .style(move |_| container::Style {
-        background: Some(palette.surface.into()),
-        border: iced::Border {
-            color: palette.border,
-            width: 1.0,
-            radius: 6.0.into(),
-        },
-        ..Default::default()
-    });
-
-    tooltip(
-        palette
-            .label(jeton)
-            .size(theme::jetons::DETAIL)
-            .color(palette.text),
-        bulle,
+    theme::infobulle(
+        palette,
+        theme::touche_clavier(palette, jeton),
+        aide,
         tooltip::Position::Top,
     )
-    .gap(6)
     .into()
 }
 
@@ -600,10 +604,11 @@ fn corps_callouts<'a>(
             button(
                 palette
                     .label("Créer un préréglage")
-                    .size(theme::jetons::DETAIL)
+                    .size(theme::jetons::CORPS)
             )
             .on_press(Message::CalloutPresetAjouter)
-            .padding([6, 12]),
+            .padding(theme::jetons::PAD_BOUTON)
+            .style(move |_, s| theme::bouton_secondaire(s, palette)),
         ]
         .spacing(10);
     }
@@ -613,7 +618,7 @@ fn corps_callouts<'a>(
     let libelles: Vec<String> = presets.iter().map(|p| p.nom.clone()).collect();
     let mut corps = column![
         palette
-            .label("Callouts prédéfinis")
+            .label_gras("Callouts prédéfinis")
             .size(theme::jetons::SAILLANT),
         palette
             .label(
@@ -624,19 +629,30 @@ fn corps_callouts<'a>(
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
         row![
-            pick_list(libelles, Some(preset.nom.clone()), move |choisi: String| {
-                Message::CalloutPresetChoisir(
-                    presets.iter().position(|p| p.nom == choisi).unwrap_or(0),
-                )
-            })
-            .padding(4)
+            theme::selecteur(
+                palette,
+                libelles,
+                Some(preset.nom.clone()),
+                move |choisi: String| {
+                    Message::CalloutPresetChoisir(
+                        presets.iter().position(|p| p.nom == choisi).unwrap_or(0),
+                    )
+                }
+            )
             .width(Length::Fill),
             button(palette.label("Nouveau").size(theme::jetons::DETAIL))
                 .on_press(Message::CalloutPresetAjouter)
-                .padding([4, 8]),
-            button(palette.label("Supprimer").size(theme::jetons::DETAIL))
-                .on_press(Message::CalloutPresetSupprimer(index))
-                .padding([4, 8]),
+                .padding(theme::jetons::PAD_BOUTON_COMPACT)
+                .style(move |_, s| theme::bouton_secondaire(s, palette)),
+            button(
+                palette
+                    .label("Supprimer")
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.danger),
+            )
+            .on_press(Message::CalloutPresetSupprimer(index))
+            .padding(theme::jetons::PAD_BOUTON_COMPACT)
+            .style(move |_, s| theme::bouton_danger(s, palette)),
         ]
         .spacing(6)
         .align_y(Alignment::Center),
@@ -743,7 +759,7 @@ fn corps_callouts<'a>(
         .spacing(8)
         .align_y(Alignment::Center),
         row![
-            checkbox(preset.gras)
+            theme::case(palette, preset.gras)
                 .label("Titre en gras")
                 .on_toggle(move |actif| {
                     Message::CalloutPresetBascule(
@@ -751,9 +767,8 @@ fn corps_callouts<'a>(
                         crate::langage::callout::CalloutChamp::Gras,
                         actif,
                     )
-                })
-                .size(theme::jetons::CORPS),
-            checkbox(preset.rupture)
+                }),
+            theme::case(palette, preset.rupture)
                 .label("Coupure entre pages")
                 .on_toggle(move |actif| {
                     Message::CalloutPresetBascule(
@@ -761,8 +776,7 @@ fn corps_callouts<'a>(
                         crate::langage::callout::CalloutChamp::Rupture,
                         actif,
                     )
-                })
-                .size(theme::jetons::CORPS),
+                }),
         ]
         .spacing(16),
         palette
@@ -794,9 +808,9 @@ fn champ_preset<'a>(
             .label(libelle)
             .size(theme::jetons::DETAIL)
             .width(Length::Fixed(110.0)),
-        text_input("", valeur)
+        theme::champ(palette, "", valeur)
             .on_input(move |valeur| Message::CalloutPresetChamp(index, champ, valeur))
-            .padding([4, 6])
+            .padding([5, 8])
             .width(Length::Fill),
     ]
     .spacing(8)
@@ -817,15 +831,16 @@ fn couleur_preset<'a>(
             .label(libelle)
             .size(theme::jetons::DETAIL)
             .width(Length::Fixed(110.0)),
-        text_input("#000000", valeur)
+        theme::champ(palette, "#000000", valeur)
             .on_input(move |valeur| Message::CalloutPresetChamp(index, champ, valeur))
-            .padding([4, 6])
+            .padding([5, 8])
             .width(Length::Fixed(110.0)),
         button(palette.label("Roue…").size(theme::jetons::DETAIL))
             .on_press(Message::PickerCouleurPourCallout(
                 crate::app::state::CibleCouleur::Preset(index, champ)
             ))
-            .padding([3, 7]),
+            .padding(theme::jetons::PAD_BOUTON_COMPACT)
+            .style(move |_, s| theme::bouton_secondaire(s, palette)),
     ]
     .spacing(6)
     .align_y(Alignment::Center)
@@ -846,7 +861,8 @@ fn liste_preset<'a>(
     };
     row![
         palette.label(libelle).size(theme::jetons::DETAIL),
-        pick_list(
+        theme::selecteur(
+            palette,
             vec!["Trait plein", "Tirets", "Pointillés"],
             Some(courant),
             move |choisi: &'static str| Message::CalloutPresetChamp(
@@ -858,9 +874,8 @@ fn liste_preset<'a>(
                     _ => "solid",
                 }
                 .to_string(),
-            )
+            ),
         )
-        .padding(4)
         .width(Length::Fixed(130.0)),
     ]
     .spacing(6)
@@ -881,7 +896,8 @@ fn liste_alignement_preset<'a>(
     };
     row![
         palette.label("Alignement").size(theme::jetons::DETAIL),
-        pick_list(
+        theme::selecteur(
+            palette,
             vec!["Gauche", "Centre", "Droite"],
             Some(courant),
             move |choisi: &'static str| Message::CalloutPresetChamp(
@@ -893,9 +909,8 @@ fn liste_alignement_preset<'a>(
                     _ => "left",
                 }
                 .to_string(),
-            )
+            ),
         )
-        .padding(4)
         .width(Length::Fixed(130.0)),
     ]
     .spacing(6)
@@ -915,9 +930,9 @@ fn champ_separateur<'a>(
             .label(libelle)
             .size(theme::jetons::DETAIL)
             .width(Length::Fill),
-        text_input("", valeur)
+        theme::champ(palette, "", valeur)
             .on_input(move |valeur| Message::MiseEnPageChamp(champ, valeur))
-            .padding([4, 6])
+            .padding([5, 8])
             .width(Length::Fixed(110.0)),
     ]
     .spacing(8)
@@ -946,9 +961,10 @@ fn corps_personnes<'a>(
                 .size(theme::jetons::DETAIL),
         )
         .on_press(Message::PersonnePanneauOuvrir)
-        .padding([5, 10]),
+        .padding(theme::jetons::PAD_BOUTON_COMPACT)
+        .style(move |_, s| theme::bouton_secondaire(s, palette)),
         palette
-            .label("Formes des noms des balises sans expression (et auto)")
+            .label_gras("Formes des noms des balises sans expression (et auto)")
             .size(theme::jetons::SAILLANT),
         palette
             .label(
@@ -980,68 +996,63 @@ fn corps_personnes<'a>(
         crate::mise_en_page::modele::Champ::IndexPersonnesFormeIndex,
     ));
 
-    corps = corps.push(palette.label("Dates").size(theme::jetons::SAILLANT));
+    corps = corps.push(palette.label_gras("Dates").size(theme::jetons::SAILLANT));
     corps = corps.push(ligne_dates(palette, "Forme des dates", index.dates_forme));
     corps = corps.push(
-        checkbox(index.dates_premiere_seulement)
+        theme::case(palette, index.dates_premiere_seulement)
             .label("N'afficher les dates qu'à la première mention (sans expression / auto)")
             .on_toggle(|actif| {
                 Message::MiseEnPageChamp(
                     crate::mise_en_page::modele::Champ::IndexPersonnesDatesPremiereSeulement,
                     actif.to_string(),
                 )
-            })
-            .size(theme::jetons::CORPS),
+            }),
     );
     corps = corps.push(
-        checkbox(index.afficher_dates)
+        theme::case(palette, index.afficher_dates)
             .label("Afficher les dates dans le texte (sans expression / auto) et dans l'index")
             .on_toggle(|actif| {
                 Message::MiseEnPageChamp(
                     crate::mise_en_page::modele::Champ::IndexPersonnesAfficherDates,
                     actif.to_string(),
                 )
-            })
-            .size(theme::jetons::CORPS),
+            }),
     );
 
     corps = corps.push(
         palette
-            .label("Index des personnes")
+            .label_gras("Index des personnes")
             .size(theme::jetons::SAILLANT),
     );
     corps = corps.push(
-        checkbox(index.afficher_pages)
+        theme::case(palette, index.afficher_pages)
             .label("Montrer les pages où chaque personne apparaît")
             .on_toggle(|actif| {
                 Message::MiseEnPageChamp(
                     crate::mise_en_page::modele::Champ::IndexPersonnesAfficherPages,
                     actif.to_string(),
                 )
-            })
-            .size(theme::jetons::CORPS),
+            }),
     );
     corps = corps.push(
-        checkbox(index.grouper_par_initiale)
+        theme::case(palette, index.grouper_par_initiale)
             .label("Regrouper les entrées sous leur initiale")
             .on_toggle(|actif| {
                 Message::MiseEnPageChamp(
                     crate::mise_en_page::modele::Champ::IndexPersonnesGrouperParInitiale,
                     actif.to_string(),
                 )
-            })
-            .size(theme::jetons::CORPS),
+            }),
     );
     corps = corps.push(
-        checkbox(index.afficher_qualite)
+        theme::case(palette, index.afficher_qualite)
             .label("Afficher la qualité ou la fonction")
             .on_toggle(|actif| {
                 Message::MiseEnPageChamp(
                     crate::mise_en_page::modele::Champ::IndexPersonnesAfficherQualite,
                     actif.to_string(),
                 )
-            })
-            .size(theme::jetons::CORPS),
+            }),
     );
 
     let colonnes: Vec<String> = (1..=4)
@@ -1053,7 +1064,8 @@ fn corps_personnes<'a>(
                 .label("Colonnes de l'index")
                 .size(theme::jetons::DETAIL)
                 .width(Length::Fill),
-            pick_list(
+            theme::selecteur(
+                palette,
                 colonnes.clone(),
                 Some(format!("{} colonne(s)", index.colonnes)),
                 |choisi: String| {
@@ -1076,7 +1088,8 @@ fn corps_personnes<'a>(
                 .size(theme::jetons::CORPS),
         )
         .on_press(Message::PersonnesFenetreOuvrir)
-        .padding([7, 12]),
+        .padding(theme::jetons::PAD_BOUTON)
+        .style(move |_, s| theme::bouton_secondaire(s, palette)),
     );
     corps = corps.push(
         palette
@@ -1109,7 +1122,8 @@ fn ligne_forme(
             .label(libelle)
             .size(theme::jetons::DETAIL)
             .width(Length::Fill),
-        pick_list(
+        theme::selecteur(
+            palette,
             options,
             Some(forme.libelle().to_string()),
             move |choisi: String| Message::MiseEnPageChamp(champ, code_forme(&choisi).to_string()),
@@ -1142,7 +1156,8 @@ fn ligne_dates(
             .label(libelle)
             .size(theme::jetons::DETAIL)
             .width(Length::Fill),
-        pick_list(
+        theme::selecteur(
+            palette,
             options,
             Some(forme.libelle().to_string()),
             |choisi: String| Message::MiseEnPageChamp(

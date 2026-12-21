@@ -9,12 +9,21 @@ les balises.
 | Geste | Ce qu'il ouvre |
 | --- | --- |
 | `Ctrl+K` | toutes les commandes |
-| `/` en début de mot, suivi d'un caractère | les commandes système |
+| `Ctrl+K`, puis `@` | consulter les [sources du projet](plugins/bibliographie.md) |
+| `Ctrl+K`, puis `raccourcis` et `Entrée` | [échanger deux raccourcis](parametres.md) sans quitter le clavier |
+| `/` en début de mot, suivi d'un caractère | les commandes système (`Échap` ou clic extérieur restitue le `/`) |
 | `,,` n'importe où dans le texte | les balises et snippets insérables |
 
-`↑` / `↓` parcourent les résultats, `Entrée` insère avec les valeurs par
-défaut, `Tab` ouvre le formulaire de la balise sélectionnée, `Échap` ferme
-sans insérer. La recherche filtre sur le titre, la description et les alias.
+`↑` / `↓` ou la molette parcourent **toute** la liste des résultats (sans limite
+cachée), `Entrée` insère directement, `Tab` ouvre le formulaire de la balise
+sélectionnée, `Échap` ou un clic hors de la carte referme la palette. La
+recherche filtre sur le titre, la description et les alias.
+
+Les mots peuvent être saisis dans le désordre et sans accents. Essayez
+`publication atelier` ou `espace insecable`. La ligne indique votre raccourci.
+Pour vérifier un verset, tapez par exemple `Rm 8,28` après `Ctrl+K` :
+[le plugin biblique](plugins/references-bibliques.md) affiche le passage.
+Une ouverture explicite par `Ctrl+K` ne remplace pas le mot sous le curseur.
 
 ## Les balises insérables
 

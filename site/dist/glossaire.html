@@ -43,54 +43,8 @@
 <a href="installation-linux.html">Installer sous Linux</a>
 </nav>
 <main>
-<h1>Le glossaire</h1>
-<p>Un glossaire porte les termes du document — sigles, concepts, noms propres — avec leurs formes et leur définition. Il se gère entièrement du panneau gauche, et le paquet <a href="https://typst.app/universe/package/glossarium">glossarium</a> s&#x27;occupe du rendu : première occurrence développée, reprises serrées, liste finale avec renvoi aux pages.</p>
-<h2>Gérer les termes</h2>
-<p>La section <strong>Glossaire</strong> du panneau gauche, sous la bibliographie :</p>
-<ul>
-<li><strong>Nouveau terme</strong> (l&#x27;icône <code>+</code>) ouvre la fiche : clé, forme courte</li>
-</ul>
-<p>  (sigle), forme longue, définition, formes plurielles, groupe.</p>
-<ul>
-<li>Un <strong>clic sur un terme</strong> de la liste insère sa référence au curseur.</li>
-<li>Au survol, le <strong>crayon</strong> corrige le terme, la <strong>corbeille</strong> le</li>
-</ul>
-<p>  supprime.</p>
-<ul>
-<li>La <strong>loupe</strong> cherche un terme — par sa clé, ses formes ou sa</li>
-</ul>
-<p>  définition.</p>
-<p>Les termes vivent dans <code>glossaire.toml</code>, à la racine du projet, dans l&#x27;ordre où vous les avez posés. Ils voyagent avec le projet — archive portable et <code>.tw</code> unique.</p>
-<p><strong>La clé est un identifiant</strong> : lettres, chiffres, <code>-</code>, <code>_</code>, <code>.</code> — sans espace ni deux-points. Elle ne bouge plus une fois citée : pour une autre clé, créez un terme neuf et supprimez l&#x27;ancien.</p>
-<h2>Référencer un terme</h2>
-<p>Dans le texte :</p>
-<table><thead><tr>
-<th>Ce que vous écrivez</th>
-<th>Ce que le document rend</th>
-</tr></thead><tbody>
-<tr><td><code>{glo:sdo}</code></td><td>la forme du terme, développée à la première occurrence</td></tr>
-<tr><td><code>{glo:sdo pluriel}</code></td><td>la forme plurielle</td></tr>
-<tr><td><code>{glo:sdo majuscule}</code></td><td>la même, avec majuscule — en début de phrase</td></tr>
-<tr><td><code>{glo:sdo majuscule pluriel}</code></td><td>la majuscule et le pluriel</td></tr>
-</tbody></table>
-<p>Sur un chapitre <code>.typ</code> brut, l&#x27;insertion au curseur écrit la forme Typst équivalente : <code>#gls(&quot;sdo&quot;)</code>.</p>
-<h2>La liste finale</h2>
-<p>Là où vous la voulez — en général à la fin :</p>
-<pre><code>{glossaire}</code></pre>
-<p>Par défaut, la liste ne montre que les termes <strong>référencés</strong> dans le document. <code>{glossaire: tout}</code> y ajoute ceux que vous avez définis sans les citer.</p>
-<p>Sans <code>{glossaire}</code>, les termes se composent sans lien : il n&#x27;y a pas de liste où pointer. Un terme dont la clé n&#x27;existe pas se compose en <code>[clé]</code> et se signale dans les diagnostics — le document compile toujours.</p>
-<h2>Les formes</h2>
-<p>À la première occurrence, le terme développe sa <strong>forme longue</strong>, et la reprise garde la <strong>forme courte</strong>. Dans la fiche :</p>
-<ul>
-<li><em>Forme courte</em> — le sigle : « sdo » ;</li>
-<li><em>Forme longue</em> — le développement : « docteur scolastique » ;</li>
-<li><em>Pluriels</em> — les formes plurielles ; sans elles, glossarium</li>
-</ul>
-<p>  improvise ;</p>
-<ul>
-<li><em>Définition</em> — la glose, dans la liste finale ;</li>
-<li><em>Groupe</em> — la rubrique de la liste finale.</li>
-</ul>
+<h1>Page déplacée</h1>
+<p>Cette documentation a sa propre page : <a href="plugins/glossaire.md">plugins/glossaire.md</a>.</p>
 </main>
 </div>
 </body>

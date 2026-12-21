@@ -77,7 +77,6 @@ Les clés sont `largeur`, `hauteur`, `bordure`, `remplissage`, `rayon`,
 | --- | --- |
 | ligne non vide | paragraphe |
 | ligne vide | respiration |
-| deux lignes vides | saut de page |
 | `===` seul | saut de page |
 | `---` seul | séparateur horizontal |
 | `// …` en début de ligne | commentaire conservé, non composé |

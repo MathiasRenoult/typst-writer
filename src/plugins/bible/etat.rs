@@ -22,6 +22,9 @@ pub enum TriReferences {
 /// La construction d'une citation biblique, dans son panneau.
 #[derive(Debug, Clone, Default)]
 pub struct BiblePanneau {
+    /// Saisie au clavier d'un groupe entier, indépendante des champs guidés.
+    pub directe: String,
+    pub apercu_direct: Option<String>,
     /// Le filtre de la liste des livres.
     pub recherche: String,
     /// La liste déroulante cherchable : un seul champ, et ses options.
@@ -47,6 +50,18 @@ pub struct BiblePanneau {
 }
 
 impl BiblePanneau {
+    /// La saisie directe ne doit jamais écarter une citation en construction.
+    pub fn accepte_directe(&self) -> bool {
+        self.remplacement.is_none()
+            && self.references.is_empty()
+            && self.livre.is_none()
+            && self.recherche.is_empty()
+            && self.chapitre.is_empty()
+            && self.versets.is_empty()
+            && self.texte_libre.is_empty()
+            && self.forme.is_none()
+    }
+
     /// Le panneau neuf, avec sa liste déroulante déjà remplie.
     ///
     /// La liste est construite une fois à l'ouverture : le widget filtre

@@ -22,24 +22,24 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
         (
             "Écrire",
             &[
-                ("Ctrl+S", "Enregistrer"),
+                ("Ctrl+K", "Palette de commandes"),
+                ("Ctrl+S", "Enregistrer maintenant"),
                 ("Ctrl+Z / Ctrl+Y", "Annuler / refaire"),
-                ("Ctrl+F", "Chercher — expressions régulières"),
-                ("F3 / Maj+F3", "Suivant / précédent"),
+                ("Ctrl+F / Ctrl+H", "Chercher / Remplacer"),
+                ("F3 / Maj+F3", "Occurrence suivante / précédente"),
                 ("Ctrl+T / Ctrl+Maj+T", "Titre suivant / précédent"),
                 ("Ctrl+Maj+Haut/Bas", "Le bloc monte ou descend"),
                 ("Ctrl+Espace", "Accepter la complétion"),
             ],
         ),
         (
-            "Le document",
+            "Mise en forme et document",
             &[
-                ("Ctrl+N", "Le document d'écriture"),
-                ("Ctrl+O", "Charger un .typ dans le projet"),
-                ("Ctrl+E", "Exporter en PDF"),
-                ("Ctrl+I", "L'assistance à la frappe"),
-                ("F2", "Renommer le symbole sous le curseur"),
-                ("F12", "Aller à la définition"),
+                ("Ctrl+B / Ctrl+I / Ctrl+U", "Gras / Italique / Souligné"),
+                ("Ctrl+1 à Ctrl+6", "Titres de niveau 1 à 6"),
+                ("Ctrl+N", "Nouveau document d'écriture"),
+                ("Ctrl+O", "Ouvrir un document"),
+                ("Ctrl+P", "Normes du document"),
             ],
         ),
         (
@@ -48,6 +48,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
                 ("F11", "Le mode focus — le texte seul"),
                 ("Ctrl+= / Ctrl+-", "Agrandir / réduire l'aperçu"),
                 ("Ctrl+0", "Ajuster à la largeur"),
+                ("Ctrl+Maj+L", "Suivre le défilement dans l'aperçu"),
             ],
         ),
         (
@@ -55,40 +56,45 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
             &[
                 ("Tab / Maj+Tab", "Circuler dans les champs"),
                 ("Entrée", "Valider — ou le champ suivant"),
-                ("Échap", "Fermer celle du dessus"),
+                ("Échap", "Fermer la fenêtre du dessus"),
                 ("F1", "Cette carte"),
             ],
         ),
     ];
 
-    let mut colonnes = row![].spacing(theme::jetons::PAS * 2.0);
+    let mut colonnes = row![].spacing(theme::jetons::ESPACE_SECTION);
 
     for (titre, raccourcis) in groupes {
-        let mut groupe = column![palette.label(titre).size(theme::jetons::CORPS)].spacing(6);
+        let mut groupe = column![palette.label_gras(titre).size(theme::jetons::CORPS)].spacing(6);
 
         for &(touches, geste) in raccourcis.iter() {
             groupe = groupe.push(
                 row![
-                    palette
-                        .label(touches)
-                        .size(theme::jetons::DETAIL)
-                        .color(palette.accent),
+                    theme::touche_clavier(palette, touches),
                     palette
                         .label(geste)
                         .size(theme::jetons::DETAIL)
                         .color(palette.text_muted),
                 ]
-                .spacing(8),
+                .spacing(8)
+                .align_y(iced::Alignment::Center),
             );
         }
 
-        colonnes = colonnes.push(groupe);
+        colonnes = colonnes.push(
+            container(groupe)
+                .padding(12)
+                .width(Length::FillPortion(1))
+                .style(theme::surface_douce(palette)),
+        );
     }
 
     // Le parcours de première utilisation : quatre gestes, du projet à
     // l'export — c'est toute la promesse du premier quart d'heure.
     let premiers_pas = column![
-        palette.label("Premiers pas").size(theme::jetons::TITRE),
+        palette
+            .label_gras("Premiers pas")
+            .size(theme::jetons::TITRE),
         palette
             .label("1. Créer un projet — les boutons du panneau Projets.")
             .size(theme::jetons::DETAIL)
@@ -106,7 +112,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
         palette
-            .label("5. En cas d'accident, Aide → Restaurer une version.")
+            .label("5. En cas d'accident, utilisez « Restaurer une version… » ci-dessous.")
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
     ]
@@ -114,7 +120,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
 
     // Où vivent les documents : visible, et ouvrable d'un geste.
     let donnees = column![
-        palette.label("Vos données").size(theme::jetons::TITRE),
+        palette.label_gras("Vos données").size(theme::jetons::TITRE),
         palette
             .label(crate::services::stockage::work_dir().display().to_string())
             .size(theme::jetons::DETAIL)
@@ -126,14 +132,15 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
                     .size(theme::jetons::DETAIL)
             )
             .on_press(Message::OuvrirDossierDonnees)
-            .padding([4, 10]),
+            .padding([6, 12])
+            .style(move |_, s| theme::bouton_secondaire(s, palette)),
         ],
     ]
     .spacing(6);
 
     // Le diagnostic : l'état du poste, dit avec ses remèdes.
     let diagnostic = column![
-        palette.label("Diagnostic").size(theme::jetons::TITRE),
+        palette.label_gras("Diagnostic").size(theme::jetons::TITRE),
         palette
             .label(diagnostic_resume(state))
             .size(theme::jetons::DETAIL)
@@ -144,7 +151,9 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
     // La récupération : ce qui a été retiré se retrouve, ce qui a été
     // remplacé se relit, et les temporaires perdus reviennent seuls.
     let recuperation = column![
-        palette.label("Récupération").size(theme::jetons::TITRE),
+        palette
+            .label_gras("Récupération")
+            .size(theme::jetons::TITRE),
         palette
             .label("Les temporaires perdus sont récupérés à l'ouverture du projet.")
             .size(theme::jetons::DETAIL)
@@ -156,42 +165,113 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
                     .size(theme::jetons::DETAIL)
             )
             .on_press(Message::CorbeilleOuvrir)
-            .padding([4, 10]),
+            .padding([6, 12])
+            .style(move |_, s| theme::bouton_secondaire(s, palette)),
             button(
                 palette
                     .label("Ouvrir les sauvegardes du projet")
                     .size(theme::jetons::DETAIL)
             )
             .on_press(Message::OuvrirSauvegardes)
-            .padding([4, 10]),
+            .padding([6, 12])
+            .style(move |_, s| theme::bouton_secondaire(s, palette)),
             button(
                 palette
                     .label("Restaurer une version…")
                     .size(theme::jetons::DETAIL)
             )
             .on_press(Message::RestaurationOuvrir)
-            .padding([4, 10]),
+            .padding([6, 12])
+            .style(move |_, s| theme::bouton_secondaire(s, palette)),
         ]
         .spacing(8),
     ]
     .spacing(6);
 
-    let corps = column![
-        palette.label("Les raccourcis").size(theme::jetons::TITRE),
-        colonnes,
-        premiers_pas,
-        donnees,
-        diagnostic,
-        recuperation,
-        row![
-            button(palette.label("Fermer").size(theme::jetons::DETAIL))
-                .on_press(Message::AideBasculer)
-                .padding([4, 10]),
-        ],
+    let mut ateliers = column![
+        palette
+            .label_gras("Ateliers, insertions et vues")
+            .size(theme::jetons::CORPS),
+        palette
+            .label("Pour les modifier : Ctrl+K, puis « raccourcis » et Entrée.")
+            .size(theme::jetons::DETAIL)
+            .color(palette.text_muted),
     ]
-    .spacing(theme::jetons::PAS);
+    .spacing(5);
+    for geste in crate::app::atelier::gestes().filter(|g| g.actif(state)) {
+        ateliers = ateliers.push(
+            row![
+                container(theme::touche_clavier(
+                    palette,
+                    state.raccourcis.touche(geste),
+                ))
+                .width(145),
+                palette.label(geste.nom()).size(theme::jetons::DETAIL),
+            ]
+            .align_y(iced::Alignment::Center),
+        );
+    }
+    if state.reglages.fonctionnalites.bibliographie {
+        ateliers = ateliers.push(
+            row![
+                container(theme::touche_clavier(palette, "Ctrl+K puis @")).width(145),
+                palette
+                    .label("Vérifier une source du projet, puis Entrée pour la citer")
+                    .size(theme::jetons::DETAIL),
+            ]
+            .align_y(iced::Alignment::Center),
+        );
+    }
+    let entete = row![
+        theme::entete_dialogue(
+            palette,
+            "Raccourcis et aide",
+            Some("Repères essentiels, premiers pas, diagnostic et récupération."),
+        ),
+        Space::new().width(Length::Fill),
+        theme::touche_clavier(palette, "Échap"),
+        theme::action_secondaire(palette, "Fermer", Message::AideBasculer),
+    ]
+    .spacing(theme::jetons::PAS)
+    .align_y(iced::Alignment::Center);
 
-    let fenetre = container(corps).padding(16).style(theme::panneau(palette));
+    let corps = column![
+        colonnes,
+        container(ateliers)
+            .padding(12)
+            .width(Length::Fill)
+            .style(theme::surface_douce(palette)),
+        container(premiers_pas)
+            .padding(12)
+            .width(Length::Fill)
+            .style(theme::surface_douce(palette)),
+        container(donnees)
+            .padding(12)
+            .width(Length::Fill)
+            .style(theme::surface_douce(palette)),
+        container(diagnostic)
+            .padding(12)
+            .width(Length::Fill)
+            .style(theme::surface_douce(palette)),
+        container(recuperation)
+            .padding(12)
+            .width(Length::Fill)
+            .style(theme::surface_douce(palette)),
+    ]
+    .spacing(theme::jetons::GRAND_PAS);
+
+    let fenetre = container(
+        column![
+            entete,
+            theme::separateur_horizontal(palette),
+            iced::widget::scrollable(corps).height(Length::Shrink),
+        ]
+        .spacing(theme::jetons::GRAND_PAS),
+    )
+    .max_height((state.window_size.height - 40.0).max(1.0))
+    .max_width(960)
+    .padding(theme::jetons::PAD_DIALOGUE)
+    .style(theme::panneau(palette));
 
     crate::ui::voile(
         container(fenetre)

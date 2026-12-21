@@ -22,10 +22,12 @@ numérotée ; elle reste une image, avec une ancre de page disponible.
 
 ## Import et doublons
 
-Lorsqu'une image extérieure est importée depuis l'application, elle est
-copiée dans `images/`. Si un fichier porte déjà ce nom, la copie reçoit un
-suffixe (`figure-2.png`, par exemple) plutôt que de remplacer l'image
-existante. Le chemin écrit dans le document suit le nom réel.
+Lorsqu'une image extérieure est importée depuis l'application — par le menu
+**Insérer → Image…** ou par **glisser-déposer** du fichier (`.png`, `.jpg`,
+`.jpeg`, `.gif`, `.svg`, `.webp`) sur la fenêtre — elle est copiée dans
+`images/`. Si un fichier porte déjà ce nom, la copie reçoit un suffixe
+(`figure-2.png`, par exemple) plutôt que de remplacer l'image existante. Le
+chemin écrit dans le document suit le nom réel.
 
 ## Numérotation et renvois
 

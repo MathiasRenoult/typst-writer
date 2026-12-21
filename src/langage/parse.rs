@@ -58,41 +58,20 @@ pub fn parse(texte: &str) -> Document {
     while index < lignes.len() {
         let ligne = lignes[index];
 
-        // Les lignes vides ne sont pas un paragraphe : elles disent un
-        // espace volontaire entre deux paragraphes, ou une frontière de page.
-        //
-        // Une nouvelle ligne sépare déjà deux paragraphes (chaque ligne est
-        // un paragraphe). Une ligne vide en plus est un `LigneVide` entre
-        // deux paragraphes ; deux lignes vides — trois sauts de ligne — y
-        // sont un saut de page. Trois lignes vides restent une frontière de
-        // page historique partout.
+        // Les lignes vides ne sont pas un paragraphe : elles marquent une
+        // simple respiration entre deux paragraphes. Seul `===` produit un
+        // saut de page explicite.
         if ligne.trim().is_empty() {
-            let debut = index;
-
             while index < lignes.len() && lignes[index].trim().is_empty() {
                 index += 1;
             }
 
-            let vides = index - debut;
             let suivant_est_paragraphe = index < lignes.len()
                 && lignes[index].trim() != "==="
                 && !ouvre_un_bloc(lignes[index]);
             let precedent_est_paragraphe = blocs.last().is_some_and(est_paragraphe);
 
-            // Trois lignes vides restent un saut de page historique, quelle
-            // que soit la nature des blocs voisins. Deux lignes vides ne le
-            // sont qu'entre deux paragraphes : ailleurs, elles ne doivent
-            // pas transformer une simple aération de tableau ou de titre en
-            // page blanche. `===` reste le saut explicite universel.
-            let saut_de_page =
-                vides >= 3 || (vides == 2 && precedent_est_paragraphe && suivant_est_paragraphe);
-
-            if saut_de_page {
-                if !matches!(blocs.last(), Some(Bloc::SautDePage)) {
-                    blocs.push(Bloc::SautDePage);
-                }
-            } else if vides == 1
-                && precedent_est_paragraphe
+            if precedent_est_paragraphe
                 && suivant_est_paragraphe
                 && !matches!(blocs.last(), Some(Bloc::LigneVide))
             {
@@ -672,10 +651,40 @@ pub fn lire_proprietes_ligne(ligne: &str) -> Option<crate::langage::schema::Prop
     let mut reste = corps.trim();
 
     while !reste.is_empty() {
-        let egal = match reste.find('=') {
-            Some(egal) if !reste[..egal].contains(' ') => egal,
-            _ => return None,
-        };
+        let fin_mot = reste.find(' ').unwrap_or(reste.len());
+        let jeton = &reste[..fin_mot];
+
+        if !jeton.contains('=') {
+            // Seuls les noms de préréglage de mise en page connus sont acceptés nus.
+            if matches!(
+                jeton,
+                "encadré"
+                    | "encadre"
+                    | "plein"
+                    | "insécable"
+                    | "insecable"
+                    | "non-secable"
+                    | "collant"
+                    | "rogné"
+                    | "rogne"
+                    | "ombre"
+                    | "centré"
+                    | "centre"
+                    | "droite"
+                    | "gauche"
+                    | "justifié"
+                    | "justifie"
+                    | "italique"
+                    | "gras"
+            ) {
+                proprietes.noms.push(jeton.to_string());
+                reste = reste[fin_mot..].trim_start();
+                continue;
+            }
+            return None;
+        }
+
+        let egal = jeton.find('=')?;
         let cle = reste[..egal].trim();
 
         if cle.is_empty()
@@ -2483,14 +2492,15 @@ mod tests {
             ]
         );
 
-        let saut = parse("Un\n\n\nDeux\n");
+        let trois_sauts = parse("Un\n\n\nDeux\n");
         assert_eq!(
-            saut.blocs,
+            trois_sauts.blocs,
             vec![
                 Bloc::Paragraphe(vec![Inline::Texte("Un".to_string())]),
-                Bloc::SautDePage,
+                Bloc::LigneVide,
                 Bloc::Paragraphe(vec![Inline::Texte("Deux".to_string())]),
-            ]
+            ],
+            "les lignes vides ne déclenchent plus de saut de page automatique"
         );
 
         let symbole = parse("Un\n===\nDeux\n");

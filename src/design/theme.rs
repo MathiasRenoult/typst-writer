@@ -156,6 +156,17 @@ impl Palette {
     ) -> iced::widget::Text<'a, iced::Theme> {
         iced::widget::text(text).font(self.interface)
     }
+
+    /// Un texte de l'interface en graisse demi-grasse (titres, repères, noms).
+    pub fn label_gras<'a>(
+        &self,
+        text: impl iced::widget::text::IntoFragment<'a>,
+    ) -> iced::widget::Text<'a, iced::Theme> {
+        iced::widget::text(text).font(iced::Font {
+            weight: iced::font::Weight::Semibold,
+            ..self.interface
+        })
+    }
 }
 
 /// Icône Lucide, à la taille et dans la couleur voulues.
@@ -177,15 +188,27 @@ pub fn icon<'a>(
 /// un bouton, une rangée partagent un rayon, un pas, une échelle de corps.
 /// Ce que les yeux appellent « épuré » est souvent cette seule régularité.
 pub mod jetons {
-    /// Le rayon des surfaces : panneaux, boutons, champs, infobulles.
+    /// Petit rayon pour les badges, raccourcis clavier et boutons discrets.
+    pub const RAYON_PETIT: f32 = 6.0;
+
+    /// Rayon des contrôles : boutons, champs de saisie, listes déroulantes.
+    pub const RAYON_CONTROLE: f32 = 8.0;
+
+    /// Le rayon des surfaces : panneaux, cartes, infobulles.
     /// Un coin nettement arrondi — la douceur iOS — sans aller au pilule.
     pub const RAYON: f32 = 12.0;
+
+    /// Rayon pilule pour les pastilles et sélecteurs de filtre.
+    pub const RAYON_PILULE: f32 = 999.0;
 
     /// Le pas de l'entre-deux : entre des rangées, des blocs, des champs.
     pub const PAS: f32 = 8.0;
 
     /// Le pas large : entre les grandes sections d'une fenêtre.
     pub const GRAND_PAS: f32 = 12.0;
+
+    /// L'espace entre deux grandes sections d'une page.
+    pub const ESPACE_SECTION: f32 = 18.0;
 
     /// L'échelle des corps de texte, du plus discret au titre.
     pub const CHAPEAU: f32 = 10.0;
@@ -195,11 +218,85 @@ pub mod jetons {
     pub const CORPS: f32 = 12.0;
     /// Libellé qui doit ressortir dans une liste.
     pub const SAILLANT: f32 = 13.0;
+    /// Sous-titre ou intitulé de carte.
+    pub const SOUS_TITRE: f32 = 14.0;
     /// Titre de section ou de fenêtre.
     pub const TITRE: f32 = 15.0;
+    /// Grand titre d'écran (bibliothèque, accueil, paramètres).
+    pub const GRAND_TITRE: f32 = 18.0;
+    /// Titre héroïque d'accueil.
+    pub const HERO: f32 = 22.0;
+
+    /// Marges internes harmonisées des contrôles et dialogues.
+    pub const PAD_BOUTON: [u16; 2] = [6, 12];
+    pub const PAD_BOUTON_COMPACT: [u16; 2] = [4, 9];
+    pub const PAD_CHAMP: [u16; 2] = [6, 10];
+    pub const PAD_DIALOGUE: u16 = 20;
 }
 
-/// Le fond d'un panneau flottant : surface, lisière, rayon commun.
+/// Mélange deux couleurs — `poids` de 0 donne `a`, 1 donne `b`.
+pub fn melange(a: Color, b: Color, poids: f32) -> Color {
+    let p = poids.clamp(0.0, 1.0);
+    Color {
+        r: a.r + (b.r - a.r) * p,
+        g: a.g + (b.g - a.g) * p,
+        b: a.b + (b.b - a.b) * p,
+        a: a.a + (b.a - a.a) * p,
+    }
+}
+
+/// Teinte subtilement une surface de base avec une couleur sémantique.
+pub fn teinte(base: Color, couleur: Color, poids: f32) -> Color {
+    let resultat = melange(base, couleur, poids);
+    Color { a: 1.0, ..resultat }
+}
+
+/// Choisit un texte sombre ou clair lisible sur une couleur de fond donnée.
+pub fn lisible_sur(fond: Color) -> Color {
+    let luminance = 0.2126 * fond.r + 0.7152 * fond.g + 0.0722 * fond.b;
+    if luminance > 0.56 {
+        Color::from_rgb(0.10, 0.09, 0.09)
+    } else {
+        Color::from_rgb(0.98, 0.98, 0.98)
+    }
+}
+
+/// Ombre discrète d'une carte posée sur la page.
+pub fn ombre_carte() -> iced::Shadow {
+    iced::Shadow {
+        color: Color::from_rgba(0.0, 0.0, 0.0, 0.14),
+        offset: iced::Vector::new(0.0, 2.0),
+        blur_radius: 10.0,
+    }
+}
+
+/// Ombre d'une feuille ou couverture de document.
+pub fn ombre_feuille() -> iced::Shadow {
+    iced::Shadow {
+        color: Color::from_rgba(0.0, 0.0, 0.0, 0.22),
+        offset: iced::Vector::new(0.0, 4.0),
+        blur_radius: 14.0,
+    }
+}
+
+/// Ombre portée d'une fenêtre modale ou d'un panneau flottant.
+pub fn ombre_modale() -> iced::Shadow {
+    iced::Shadow {
+        color: Color::from_rgba(0.0, 0.0, 0.0, 0.34),
+        offset: iced::Vector::new(0.0, 12.0),
+        blur_radius: 32.0,
+    }
+}
+
+/// Fond semi-transparent d'un voile de fenêtre modale.
+pub fn voile_style() -> impl Fn(&iced::Theme) -> iced::widget::container::Style {
+    |_| iced::widget::container::Style {
+        background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.38).into()),
+        ..Default::default()
+    }
+}
+
+/// Le fond d'un panneau flottant : surface, lisière, rayon commun et ombre douce.
 pub fn panneau(palette: Palette) -> impl Fn(&iced::Theme) -> iced::widget::container::Style {
     move |_| iced::widget::container::Style {
         background: Some(palette.surface.into()),
@@ -208,8 +305,654 @@ pub fn panneau(palette: Palette) -> impl Fn(&iced::Theme) -> iced::widget::conta
             width: 1.0,
             radius: jetons::RAYON.into(),
         },
+        shadow: ombre_modale(),
         ..Default::default()
     }
+}
+
+/// Une carte de contenu posée dans une page ou une modale.
+pub fn carte(palette: Palette) -> impl Fn(&iced::Theme) -> iced::widget::container::Style {
+    move |_| iced::widget::container::Style {
+        background: Some(palette.surface.into()),
+        border: iced::Border {
+            color: palette.border,
+            width: 1.0,
+            radius: jetons::RAYON.into(),
+        },
+        shadow: ombre_carte(),
+        ..Default::default()
+    }
+}
+
+/// Une surface légèrement en retrait (rail latéral, cadre de vignette, pied discret).
+pub fn surface_douce(palette: Palette) -> impl Fn(&iced::Theme) -> iced::widget::container::Style {
+    move |_| iced::widget::container::Style {
+        background: Some(melange(palette.background, palette.surface, 0.55).into()),
+        border: iced::Border {
+            color: alpha(palette.border, 0.7),
+            width: 1.0,
+            radius: jetons::RAYON_CONTROLE.into(),
+        },
+        ..Default::default()
+    }
+}
+
+/// Style d'infobulle partagé dans toute l'application.
+pub fn infobulle_style(
+    palette: Palette,
+) -> impl Fn(&iced::Theme) -> iced::widget::container::Style {
+    move |_| iced::widget::container::Style {
+        background: Some(palette.surface_hover.into()),
+        border: iced::Border {
+            color: palette.border,
+            width: 1.0,
+            radius: jetons::RAYON_PETIT.into(),
+        },
+        shadow: ombre_carte(),
+        ..Default::default()
+    }
+}
+
+/// Bouton d'action principale : accent plein, contraste garanti, survol doux.
+pub fn bouton_principal(
+    status: iced::widget::button::Status,
+    palette: Palette,
+) -> iced::widget::button::Style {
+    use iced::widget::button::{Status, Style};
+    let (fond, bord, texte) = match status {
+        Status::Active => (palette.accent, palette.accent, lisible_sur(palette.accent)),
+        Status::Hovered => {
+            let f = melange(palette.accent, lisible_sur(palette.accent), 0.10);
+            (f, f, lisible_sur(f))
+        }
+        Status::Pressed => {
+            let f = melange(palette.accent, palette.background, 0.18);
+            (f, f, lisible_sur(f))
+        }
+        Status::Disabled => (
+            alpha(palette.accent, 0.35),
+            alpha(palette.accent, 0.25),
+            alpha(lisible_sur(palette.accent), 0.65),
+        ),
+    };
+    Style {
+        background: Some(fond.into()),
+        text_color: texte,
+        border: iced::Border {
+            color: bord,
+            width: 1.0,
+            radius: jetons::RAYON_CONTROLE.into(),
+        },
+        ..Default::default()
+    }
+}
+
+/// Bouton secondaire : surface calme, lisière nette, réagit au survol.
+pub fn bouton_secondaire(
+    status: iced::widget::button::Status,
+    palette: Palette,
+) -> iced::widget::button::Style {
+    use iced::widget::button::{Status, Style};
+    let (fond, bord, texte) = match status {
+        Status::Active => (palette.surface, palette.border, palette.text),
+        Status::Hovered => (
+            palette.surface_hover,
+            melange(palette.border, palette.accent, 0.45),
+            palette.text,
+        ),
+        Status::Pressed => (palette.surface_active, palette.accent, palette.text),
+        Status::Disabled => (
+            alpha(palette.surface, 0.6),
+            alpha(palette.border, 0.5),
+            alpha(palette.text_muted, 0.65),
+        ),
+    };
+    Style {
+        background: Some(fond.into()),
+        text_color: texte,
+        border: iced::Border {
+            color: bord,
+            width: 1.0,
+            radius: jetons::RAYON_CONTROLE.into(),
+        },
+        ..Default::default()
+    }
+}
+
+/// Bouton discret (fantôme) : transparent au repos, léger halo au survol.
+pub fn bouton_discret(
+    status: iced::widget::button::Status,
+    palette: Palette,
+) -> iced::widget::button::Style {
+    use iced::widget::button::{Status, Style};
+    let (fond, texte) = match status {
+        Status::Active => (None, palette.text_muted),
+        Status::Hovered => (Some(palette.surface_hover), palette.text),
+        Status::Pressed => (Some(palette.surface_active), palette.text),
+        Status::Disabled => (None, alpha(palette.text_muted, 0.45)),
+    };
+    Style {
+        background: fond.map(Into::into),
+        text_color: texte,
+        border: iced::Border {
+            radius: jetons::RAYON_PETIT.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// Bouton de suppression discret : neutre au repos, teinté de danger au survol.
+pub fn bouton_danger(
+    status: iced::widget::button::Status,
+    palette: Palette,
+) -> iced::widget::button::Style {
+    use iced::widget::button::{Status, Style};
+    let (fond, bord, texte) = match status {
+        Status::Active => (None, Color::TRANSPARENT, palette.text_muted),
+        Status::Hovered => (
+            Some(teinte(palette.surface, palette.danger, 0.16)),
+            alpha(palette.danger, 0.65),
+            palette.danger,
+        ),
+        Status::Pressed => (
+            Some(teinte(palette.surface, palette.danger, 0.28)),
+            palette.danger,
+            palette.danger,
+        ),
+        Status::Disabled => (None, Color::TRANSPARENT, alpha(palette.text_muted, 0.45)),
+    };
+    Style {
+        background: fond.map(Into::into),
+        text_color: texte,
+        border: iced::Border {
+            color: bord,
+            width: 1.0,
+            radius: jetons::RAYON_CONTROLE.into(),
+        },
+        ..Default::default()
+    }
+}
+
+/// Bouton destructif plein (confirmation de suppression).
+pub fn bouton_danger_plein(
+    status: iced::widget::button::Status,
+    palette: Palette,
+) -> iced::widget::button::Style {
+    use iced::widget::button::{Status, Style};
+    let fond = match status {
+        Status::Active => palette.danger,
+        Status::Hovered => melange(palette.danger, lisible_sur(palette.danger), 0.10),
+        Status::Pressed => melange(palette.danger, palette.background, 0.18),
+        Status::Disabled => alpha(palette.danger, 0.4),
+    };
+    Style {
+        background: Some(fond.into()),
+        text_color: lisible_sur(fond),
+        border: iced::Border {
+            color: fond,
+            width: 1.0,
+            radius: jetons::RAYON_CONTROLE.into(),
+        },
+        ..Default::default()
+    }
+}
+
+/// Pilule de filtre, d'onglet segmenté ou de bascule d'état.
+pub fn bouton_pilule(
+    status: iced::widget::button::Status,
+    palette: Palette,
+    actif: bool,
+) -> iced::widget::button::Style {
+    use iced::widget::button::{Status, Style};
+    let (fond, bord, texte) = if actif {
+        let base = teinte(palette.surface, palette.accent, 0.18);
+        match status {
+            Status::Hovered => (
+                teinte(palette.surface, palette.accent, 0.25),
+                palette.accent,
+                palette.accent,
+            ),
+            Status::Pressed => (
+                teinte(palette.surface, palette.accent, 0.30),
+                palette.accent,
+                palette.accent,
+            ),
+            _ => (base, alpha(palette.accent, 0.65), palette.accent),
+        }
+    } else {
+        match status {
+            Status::Hovered => (palette.surface_hover, palette.border, palette.text),
+            Status::Pressed => (palette.surface_active, palette.border, palette.text),
+            Status::Disabled => (
+                Color::TRANSPARENT,
+                Color::TRANSPARENT,
+                alpha(palette.text_muted, 0.5),
+            ),
+            Status::Active => (Color::TRANSPARENT, Color::TRANSPARENT, palette.text_muted),
+        }
+    };
+    Style {
+        background: Some(fond.into()),
+        text_color: texte,
+        border: iced::Border {
+            color: bord,
+            width: 1.0,
+            radius: jetons::RAYON_CONTROLE.into(),
+        },
+        ..Default::default()
+    }
+}
+
+/// Champ de saisie harmonisé : coins arrondis, bordure douce, accent au focus.
+pub fn champ_style(
+    status: iced::widget::text_input::Status,
+    palette: Palette,
+) -> iced::widget::text_input::Style {
+    use iced::widget::text_input::{Status, Style};
+    let (fond, bord) = match status {
+        Status::Active => (palette.background, palette.border),
+        Status::Hovered => (
+            palette.background,
+            melange(palette.border, palette.text_muted, 0.35),
+        ),
+        Status::Focused { .. } => (palette.background, palette.accent),
+        Status::Disabled => (palette.surface, alpha(palette.border, 0.5)),
+    };
+    Style {
+        background: fond.into(),
+        border: iced::Border {
+            color: bord,
+            width: if matches!(status, Status::Focused { .. }) {
+                1.5
+            } else {
+                1.0
+            },
+            radius: jetons::RAYON_CONTROLE.into(),
+        },
+        icon: palette.text_muted,
+        placeholder: palette.text_muted,
+        value: palette.text,
+        selection: alpha(palette.accent, 0.32),
+    }
+}
+
+/// Liste déroulante harmonisée avec les champs de saisie.
+pub fn selecteur_style(
+    status: iced::widget::pick_list::Status,
+    palette: Palette,
+) -> iced::widget::pick_list::Style {
+    use iced::widget::pick_list::{Status, Style};
+    let (fond, bord) = match status {
+        Status::Active => (palette.background, palette.border),
+        Status::Hovered => (
+            palette.surface_hover,
+            melange(palette.border, palette.accent, 0.45),
+        ),
+        Status::Opened { .. } => (palette.surface_hover, palette.accent),
+    };
+    Style {
+        text_color: palette.text,
+        placeholder_color: palette.text_muted,
+        handle_color: palette.text_muted,
+        background: fond.into(),
+        border: iced::Border {
+            color: bord,
+            width: 1.0,
+            radius: jetons::RAYON_CONTROLE.into(),
+        },
+    }
+}
+
+/// Menu déroulant d'une liste `pick_list` assorti à la palette courante.
+pub fn menu_selecteur_style(palette: Palette) -> iced::overlay::menu::Style {
+    iced::overlay::menu::Style {
+        background: palette.surface.into(),
+        border: iced::Border {
+            color: palette.border,
+            width: 1.0,
+            radius: jetons::RAYON_CONTROLE.into(),
+        },
+        text_color: palette.text,
+        selected_text_color: lisible_sur(palette.accent),
+        selected_background: palette.accent.into(),
+        shadow: ombre_carte(),
+    }
+}
+
+/// Case à cocher harmonisée : coins arrondis, accent cochée, survol net.
+pub fn case_style(
+    status: iced::widget::checkbox::Status,
+    palette: Palette,
+) -> iced::widget::checkbox::Style {
+    use iced::widget::checkbox::{Status, Style};
+    let (fond, bord, coche, texte) = match status {
+        Status::Active { is_checked: true } => (
+            palette.accent,
+            palette.accent,
+            lisible_sur(palette.accent),
+            palette.text,
+        ),
+        Status::Hovered { is_checked: true } => {
+            let f = melange(palette.accent, lisible_sur(palette.accent), 0.12);
+            (f, f, lisible_sur(f), palette.text)
+        }
+        Status::Active { is_checked: false } => (
+            palette.background,
+            palette.border,
+            Color::TRANSPARENT,
+            palette.text,
+        ),
+        Status::Hovered { is_checked: false } => (
+            palette.surface_hover,
+            melange(palette.border, palette.accent, 0.55),
+            Color::TRANSPARENT,
+            palette.text,
+        ),
+        Status::Disabled { is_checked } => (
+            if is_checked {
+                alpha(palette.accent, 0.4)
+            } else {
+                palette.surface
+            },
+            alpha(palette.border, 0.5),
+            alpha(lisible_sur(palette.accent), 0.65),
+            alpha(palette.text_muted, 0.65),
+        ),
+    };
+    Style {
+        background: fond.into(),
+        icon_color: coche,
+        border: iced::Border {
+            color: bord,
+            width: 1.0,
+            radius: 4.0.into(),
+        },
+        text_color: Some(texte),
+    }
+}
+
+/// Style unifié d'une ligne interactive dans une liste ou une bulle.
+pub fn bouton_liste(
+    status: iced::widget::button::Status,
+    palette: Palette,
+    selection: bool,
+) -> iced::widget::button::Style {
+    use iced::widget::button::{Status, Style};
+    let fond = if selection {
+        alpha(palette.accent, 0.16)
+    } else if matches!(status, Status::Hovered | Status::Pressed) {
+        palette.surface_hover
+    } else {
+        Color::TRANSPARENT
+    };
+    Style {
+        background: Some(fond.into()),
+        text_color: if selection {
+            palette.accent
+        } else {
+            palette.text
+        },
+        border: iced::Border {
+            color: if selection {
+                alpha(palette.accent, 0.65)
+            } else {
+                Color::TRANSPARENT
+            },
+            width: 1.0,
+            radius: jetons::RAYON_CONTROLE.into(),
+        },
+        ..Default::default()
+    }
+}
+
+/// Champ de saisie multiligne (`text_editor`) assorti aux champs simples.
+pub fn editeur_texte_style(
+    status: iced::widget::text_editor::Status,
+    palette: Palette,
+) -> iced::widget::text_editor::Style {
+    use iced::widget::text_editor::{Status, Style};
+    let (fond, bord) = match status {
+        Status::Active => (palette.background, palette.border),
+        Status::Hovered => (
+            palette.background,
+            melange(palette.border, palette.text_muted, 0.35),
+        ),
+        Status::Focused { .. } => (palette.background, palette.accent),
+        Status::Disabled => (palette.surface, alpha(palette.border, 0.5)),
+    };
+    Style {
+        background: fond.into(),
+        border: iced::Border {
+            color: bord,
+            width: if matches!(status, Status::Focused { .. }) {
+                1.5
+            } else {
+                1.0
+            },
+            radius: jetons::RAYON_CONTROLE.into(),
+        },
+        placeholder: palette.text_muted,
+        value: palette.text,
+        selection: alpha(palette.accent, 0.32),
+    }
+}
+
+/// Champ de saisie pré-harmonisé (police du thème, corps courant, style unifié).
+pub fn champ<'a, M: Clone + 'a>(
+    palette: Palette,
+    placeholder: &str,
+    value: &str,
+) -> iced::widget::TextInput<'a, M> {
+    iced::widget::text_input(placeholder, value)
+        .font(palette.interface)
+        .size(jetons::CORPS)
+        .padding(jetons::PAD_CHAMP)
+        .style(move |_, status| champ_style(status, palette))
+}
+
+/// Liste déroulante pré-harmonisée (police du thème, corps courant, menu assorti).
+pub fn selecteur<'a, T, L, V, M>(
+    palette: Palette,
+    options: L,
+    selected: Option<V>,
+    on_selected: impl Fn(T) -> M + 'a,
+) -> iced::widget::PickList<'a, T, L, V, M>
+where
+    T: ToString + PartialEq + Clone + 'a,
+    L: std::borrow::Borrow<[T]> + 'a,
+    V: std::borrow::Borrow<T> + 'a,
+    M: Clone + 'a,
+{
+    iced::widget::pick_list(options, selected, on_selected)
+        .font(palette.interface)
+        .text_size(jetons::CORPS)
+        .padding(jetons::PAD_CHAMP)
+        .style(move |_, status| selecteur_style(status, palette))
+        .menu_style(move |_| menu_selecteur_style(palette))
+}
+
+/// Case à cocher pré-harmonisée (police du thème, taille et style unifiés).
+pub fn case<'a, M: 'a>(palette: Palette, is_checked: bool) -> iced::widget::Checkbox<'a, M> {
+    iced::widget::checkbox(is_checked)
+        .font(palette.interface)
+        .text_size(jetons::CORPS)
+        .size(15.0)
+        .spacing(8.0)
+        .style(move |_, status| case_style(status, palette))
+}
+
+/// Infobulle pré-harmonisée (police du thème, taille `DETAIL`, style commun).
+pub fn infobulle<'a, M: 'a>(
+    palette: Palette,
+    contenu: impl Into<iced::Element<'a, M>>,
+    texte: impl iced::widget::text::IntoFragment<'a>,
+    position: iced::widget::tooltip::Position,
+) -> iced::widget::Tooltip<'a, M> {
+    iced::widget::tooltip(
+        contenu,
+        iced::widget::container(
+            palette
+                .label(texte)
+                .size(jetons::DETAIL)
+                .color(palette.text),
+        )
+        .padding([5, 9])
+        .style(infobulle_style(palette)),
+        position,
+    )
+    .gap(6.0)
+}
+
+/// En-tête de dialogue épuré : titre demi-gras et sous-titre discret facultatif.
+pub fn entete_dialogue<'a, M: 'a>(
+    palette: Palette,
+    titre: impl iced::widget::text::IntoFragment<'a>,
+    sous_titre: Option<impl iced::widget::text::IntoFragment<'a>>,
+) -> iced::Element<'a, M> {
+    let mut col = iced::widget::column![palette.label_gras(titre).size(jetons::TITRE)].spacing(2);
+    if let Some(detail) = sous_titre {
+        col = col.push(
+            palette
+                .label(detail)
+                .size(jetons::DETAIL)
+                .color(palette.text_muted),
+        );
+    }
+    col.into()
+}
+
+/// En-tête de dialogue avec icône d'accent à gauche.
+pub fn entete_dialogue_icone<'a, M: 'a>(
+    palette: Palette,
+    icone: iced::widget::Text<'a, Theme>,
+    titre: impl iced::widget::text::IntoFragment<'a>,
+    sous_titre: Option<impl iced::widget::text::IntoFragment<'a>>,
+) -> iced::Element<'a, M> {
+    iced::widget::row![
+        icon(icone, 18.0, palette.accent),
+        entete_dialogue(palette, titre, sous_titre),
+    ]
+    .spacing(10)
+    .align_y(iced::Alignment::Center)
+    .into()
+}
+
+/// Bouton d'action principale dans un pied de dialogue (`Enregistrer`, `Insérer`, `Appliquer`…).
+pub fn action_principale<'a, M: Clone + 'a>(
+    palette: Palette,
+    libelle: impl iced::widget::text::IntoFragment<'a>,
+    on_press: Option<M>,
+) -> iced::Element<'a, M> {
+    iced::widget::button(
+        palette
+            .label_gras(libelle)
+            .size(jetons::CORPS)
+            .color(lisible_sur(palette.accent)),
+    )
+    .on_press_maybe(on_press)
+    .padding(jetons::PAD_BOUTON)
+    .style(move |_, s| bouton_principal(s, palette))
+    .into()
+}
+
+/// Bouton d'action secondaire dans un pied de dialogue (`Annuler`, `Fermer`…).
+pub fn action_secondaire<'a, M: Clone + 'a>(
+    palette: Palette,
+    libelle: impl iced::widget::text::IntoFragment<'a>,
+    on_press: M,
+) -> iced::Element<'a, M> {
+    iced::widget::button(palette.label(libelle).size(jetons::CORPS))
+        .on_press(on_press)
+        .padding(jetons::PAD_BOUTON)
+        .style(move |_, s| bouton_secondaire(s, palette))
+        .into()
+}
+
+/// Bouton d'action destructive discrète dans un pied de dialogue (`Supprimer`…).
+pub fn action_danger<'a, M: Clone + 'a>(
+    palette: Palette,
+    libelle: impl iced::widget::text::IntoFragment<'a>,
+    on_press: M,
+) -> iced::Element<'a, M> {
+    iced::widget::button(
+        palette
+            .label(libelle)
+            .size(jetons::CORPS)
+            .color(palette.danger),
+    )
+    .on_press(on_press)
+    .padding(jetons::PAD_BOUTON)
+    .style(move |_, s| bouton_danger(s, palette))
+    .into()
+}
+
+/// Filet horizontal discret entre deux zones.
+pub fn separateur_horizontal<'a, M: 'a>(palette: Palette) -> iced::Element<'a, M> {
+    iced::widget::rule::horizontal(1)
+        .style(move |_| iced::widget::rule::Style {
+            color: alpha(palette.border, 0.7),
+            radius: 0.0.into(),
+            fill_mode: iced::widget::rule::FillMode::Full,
+            snap: true,
+        })
+        .into()
+}
+
+/// Filet vertical discret entre deux colonnes.
+pub fn separateur_vertical<'a, M: 'a>(palette: Palette) -> iced::Element<'a, M> {
+    iced::widget::rule::vertical(1)
+        .style(move |_| iced::widget::rule::Style {
+            color: alpha(palette.border, 0.7),
+            radius: 0.0.into(),
+            fill_mode: iced::widget::rule::FillMode::Full,
+            snap: true,
+        })
+        .into()
+}
+
+/// Une pastille teintée (statut, compteur, étiquette de projet).
+pub fn pastille<'a, M: 'a>(
+    palette: Palette,
+    texte: impl iced::widget::text::IntoFragment<'a>,
+    couleur: Color,
+) -> iced::Element<'a, M> {
+    iced::widget::container(palette.label(texte).size(jetons::CHAPEAU).color(couleur))
+        .padding([2, 7])
+        .style(move |_| iced::widget::container::Style {
+            background: Some(teinte(palette.surface, couleur, 0.16).into()),
+            border: iced::Border {
+                color: alpha(couleur, 0.35),
+                width: 1.0,
+                radius: jetons::RAYON_PILULE.into(),
+            },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// Une touche de clavier (raccourci dans la palette, l'aide ou l'accueil).
+pub fn touche_clavier<'a, M: 'a>(
+    palette: Palette,
+    texte: impl iced::widget::text::IntoFragment<'a>,
+) -> iced::Element<'a, M> {
+    iced::widget::container(
+        palette
+            .label(texte)
+            .size(jetons::CHAPEAU)
+            .color(palette.text_muted),
+    )
+    .padding([2, 6])
+    .style(move |_| iced::widget::container::Style {
+        background: Some(palette.background.into()),
+        border: iced::Border {
+            color: palette.border,
+            width: 1.0,
+            radius: jetons::RAYON_PETIT.into(),
+        },
+        ..Default::default()
+    })
+    .into()
 }
 
 /// Les polices résolues d'un thème.
@@ -848,5 +1591,24 @@ accent = "#89b4fa"
 
         assert_ne!(light.surface, dark.surface);
         assert_ne!(light.text, dark.text);
+    }
+
+    #[test]
+    fn lisible_sur_choisit_un_texte_contraste() {
+        let clair = Color::from_rgb(0.95, 0.93, 0.88);
+        let sombre = Color::from_rgb(0.12, 0.14, 0.18);
+
+        assert!(lisible_sur(clair).r < 0.25, "texte sombre sur fond clair");
+        assert!(lisible_sur(sombre).r > 0.85, "texte clair sur fond sombre");
+    }
+
+    #[test]
+    fn bouton_principal_reste_contraste_sur_tous_les_themes_natifs() {
+        for theme in [Theme::Light, Theme::Dark] {
+            let palette = Palette::from_theme(&theme);
+            let style = bouton_principal(iced::widget::button::Status::Active, palette);
+            assert_eq!(style.background, Some(palette.accent.into()));
+            assert_ne!(style.text_color, palette.accent);
+        }
     }
 }

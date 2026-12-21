@@ -6,10 +6,7 @@
 //! projet, et les valeurs fautives sont dites, champ par champ, avant que
 //! quoi que ce soit ne soit écrit.
 
-use iced::widget::{
-    Space, button, checkbox, column, combo_box, container, pick_list, row, scrollable, text,
-    text_input,
-};
+use iced::widget::{Space, button, column, combo_box, container, row, scrollable, text};
 use iced::{Element, Length};
 
 use crate::app::message::Message;
@@ -75,90 +72,79 @@ pub fn view(state: &State) -> Element<'_, Message> {
 
     let palette = state.resolved.palette;
     let reglages = &dialogue.reglages;
+    let requete = dialogue.recherche.trim();
+    let en_recherche = !requete.is_empty();
 
-    // ---- Le titre, et la gestion des modèles (NORMS-04-03 : au-dessus
-    // des réglages, jamais au milieu) ----
+    // ---- L'en-tête harmonisé : titre, bascule Normes / Plugins et sélecteur de modèle compact ----
     let noms_normes = crate::project::noms_de_normes();
-    let entete = row![
-        palette.label("Normes du document").size(16),
-        Space::new().width(Length::Fill),
-        button(palette.label("Plugins").size(theme::jetons::DETAIL))
-            .on_press(Message::ReglagesBasculerPlugins(true))
-            .padding([5, 12]),
-        button(palette.label("Importer").size(theme::jetons::DETAIL))
-            .on_press(Message::MiseEnPageImporter)
-            .padding([5, 12]),
-        button(palette.label("Exporter").size(theme::jetons::DETAIL))
-            .on_press(Message::MiseEnPageExporter)
-            .padding([5, 12]),
-        button(palette.label("Fichiers…").size(theme::jetons::DETAIL))
-            .on_press(Message::MiseEnPagePanneau(11))
-            .padding([5, 12]),
-    ]
-    .spacing(8)
-    .align_y(iced::Alignment::Center);
-
-    // ---- La norme en cours : celle du document, ou un brouillon ----
-    // L'état dit ce qu'on modifie, et l'enregistrement propose d'écraser
-    // la norme chargée ou d'en garder une copie nommée (bug-report-9).
-    let chargee = !dialogue.norme_originale.is_empty();
-    let etat_normes = match (chargee, dialogue.modifie) {
-        (true, true) => format!("Modification de « {} »", dialogue.norme_originale),
-        (true, false) => format!("« {} » est chargée", dialogue.norme_originale),
-        (false, true) => "Normes personnalisées — modifiées".to_string(),
-        (false, false) => "Normes personnalisées".to_string(),
+    let selection_norme = if !dialogue.norme.is_empty() {
+        Some(dialogue.norme.clone())
+    } else if !dialogue.norme_originale.is_empty() {
+        Some(dialogue.norme_originale.clone())
+    } else {
+        noms_normes.first().cloned()
     };
-    let ecraser = format!("Écraser « {} »", dialogue.norme_originale);
 
-    // Le choix s'applique en choisissant : le menu est le seul « Appliquer ».
-    let modeles = row![
-        palette
-            .label("Modèle de normes :")
-            .size(theme::jetons::DETAIL),
-        pick_list(
+    let mut actions_entete = row![
+        theme::icon(
+            lucide_icons::iced::icon_file_text::<iced::Theme>(),
+            13.0,
+            palette.text_muted,
+        ),
+        theme::selecteur(
+            palette,
             noms_normes,
-            Some(dialogue.norme.to_string()),
-            Message::NormesAppliquer
+            selection_norme,
+            Message::NormesAppliquer,
         )
-        .width(Length::Fixed(160.0)),
-        button(theme::icon(
-            lucide_icons::iced::icon_trash_2::<iced::Theme>(),
-            12.0,
-            palette.text_muted,
-        ))
-        .on_press(Message::NormesSupprimerDemande(dialogue.norme.to_string()))
-        .padding([4, 6]),
-        Space::new().width(Length::Fill),
-        text_input("nom de la copie", &dialogue.norme)
-            .on_input(Message::NormesNom)
-            .padding(5)
-            .width(Length::Fixed(180.0)),
-        button(theme::icon(
-            lucide_icons::iced::icon_save::<iced::Theme>(),
-            12.0,
-            palette.text_muted,
-        ))
-        .on_press(Message::NormesEnregistrer(dialogue.norme.to_string()))
-        .padding([4, 6]),
+        .text_size(theme::jetons::DETAIL)
+        .width(Length::Fixed(165.0)),
     ]
-    .spacing(8)
+    .spacing(6)
     .align_y(iced::Alignment::Center);
 
-    // La ligne du bas : ce qu'on modifie, et l'écrasement éventuel — à
-    // part, pour ne jamais écraser les autres éléments (bug-report-9).
-    let mut etat = row![palette.label(etat_normes).size(theme::jetons::DETAIL)]
-        .spacing(8)
-        .align_y(iced::Alignment::Center);
-
-    if chargee {
-        etat = etat.push(
-            button(palette.label(ecraser).size(theme::jetons::DETAIL))
-                .on_press(Message::NormesEcraser)
-                .padding([5, 12]),
-        );
+    if dialogue.modifie && !dialogue.norme_originale.is_empty() {
+        actions_entete = actions_entete.push(theme::pastille(palette, "modifiée", palette.accent));
+        actions_entete = actions_entete.push(theme::infobulle(
+            palette,
+            button(theme::icon(
+                lucide_icons::iced::icon_save::<iced::Theme>(),
+                13.0,
+                palette.accent,
+            ))
+            .on_press(Message::NormesEcraser)
+            .padding([5, 7])
+            .style(move |_, s| theme::bouton_secondaire(s, palette)),
+            format!("Écraser « {} »", dialogue.norme_originale),
+            iced::widget::tooltip::Position::Bottom,
+        ));
     }
 
-    // ---- Le rail des onglets : à gauche, une icône et son nom ----
+    actions_entete = actions_entete.push(theme::infobulle(
+        palette,
+        button(theme::icon(
+            lucide_icons::iced::icon_folder_open::<iced::Theme>(),
+            13.0,
+            palette.text_muted,
+        ))
+        .on_press(Message::MiseEnPagePanneau(11))
+        .padding([5, 7])
+        .style(move |_, s| theme::bouton_discret(s, palette)),
+        "Gérer les modèles de normes (copier, importer, exporter, supprimer)",
+        iced::widget::tooltip::Position::Bottom,
+    ));
+
+    let entete = barre_entete_reglages(palette, false, Some(actions_entete.into()));
+
+    // ---- Barre de recherche dynamique (Normes + Plugins) ----
+    let nb_resultats = if en_recherche {
+        chercher_reglages(requete).len()
+    } else {
+        0
+    };
+    let barre_recherche = barre_recherche_reglages(palette, &dialogue.recherche, nb_resultats);
+
+    // ---- Le rail des onglets : à gauche, une icône, son nom et les comptes ----
     macro_rules! picto {
         ($icone:ident) => {
             theme::icon(
@@ -184,39 +170,71 @@ pub fn view(state: &State) -> Element<'_, Message> {
     ]
     .into_iter()
     .collect();
-    let rail = rail_onglets(palette, onglets, dialogue.panneau, false);
-
-    let corps = match dialogue.panneau {
-        1 => corps_page(palette, reglages),
-        2 => corps_texte(palette, reglages, &state.police_combo),
-        3 => corps_citations(palette, reglages, &state.police_combo),
-        4 => corps_notes(palette, reglages),
-        5 => corps_titres(palette, reglages),
-        6 => corps_figures_dates(palette, reglages),
-        7 => corps_entete_pied(palette, reglages, &dialogue.metadonnees),
-        8 => corps_typographie(palette, reglages),
-        9 => column![
-            corps_couleurs(palette, reglages),
-            corps_decor(palette, reglages)
-        ]
-        .spacing(20),
-        10 => corps_addons(palette, dialogue),
-        11 => crate::ui::normes_fichiers::corps(palette, dialogue),
-        _ => column![corps_metadonnees(palette, dialogue)].spacing(20),
+    let compteurs: Vec<usize> = if en_recherche {
+        (0..onglets.len())
+            .map(|i| compter_resultats_onglet(requete, false, i))
+            .collect()
+    } else {
+        vec![0; onglets.len()]
     };
+    let rail = rail_onglets_avec_compteurs(
+        palette,
+        onglets,
+        dialogue.panneau,
+        false,
+        en_recherche,
+        &compteurs,
+    );
+
+    let corps: Element<'_, Message> = if en_recherche {
+        corps_resultats_recherche(palette, requete)
+    } else {
+        match dialogue.panneau {
+            1 => corps_page(palette, reglages).into(),
+            2 => corps_texte(palette, reglages, &state.police_combo).into(),
+            3 => corps_citations(palette, reglages, &state.police_combo).into(),
+            4 => corps_notes(palette, reglages).into(),
+            5 => corps_titres(palette, reglages).into(),
+            6 => corps_figures_dates(palette, reglages).into(),
+            7 => corps_entete_pied(palette, reglages, &dialogue.metadonnees).into(),
+            8 => corps_typographie(palette, reglages).into(),
+            9 => column![
+                corps_couleurs(palette, reglages),
+                corps_decor(palette, reglages)
+            ]
+            .spacing(20)
+            .into(),
+            10 => corps_addons(palette, dialogue).into(),
+            11 => crate::ui::normes_fichiers::corps(palette, dialogue).into(),
+            _ => column![corps_metadonnees(palette, dialogue)]
+                .spacing(20)
+                .into(),
+        }
+    };
+
     // ---- Le pied : ce qui ne va pas, et les gestes ----
-    let mut pied = column![].spacing(10);
+    let mut pied = column![].spacing(8);
 
     let problemes = reglages.problemes();
 
     if !problemes.is_empty() {
-        let mut liste = column![].spacing(4);
+        let mut liste = column![].spacing(3);
 
         for (champ, probleme) in &problemes {
-            liste = liste.push(palette.label(format!("{champ} : {probleme}")).size(11));
+            liste = liste.push(
+                palette
+                    .label(format!("{champ} : {probleme}"))
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.danger),
+            );
         }
 
-        pied = pied.push(liste);
+        pied = pied.push(
+            container(liste)
+                .padding([6, 10])
+                .width(Length::Fill)
+                .style(theme::surface_douce(palette)),
+        );
     }
 
     if dialogue.regles_main > 0 {
@@ -226,62 +244,61 @@ pub fn view(state: &State) -> Element<'_, Message> {
                     "main.typ porte déjà {} règles #set écrites à la main : elles priment sur cette fenêtre.",
                     dialogue.regles_main
                 ))
-                .size(11),
+                .size(theme::jetons::DETAIL)
+                .color(palette.text_muted),
         );
     }
 
     if dialogue.accroche_manquante {
         pied = pied.push(
-            checkbox(dialogue.accrocher)
+            theme::case(palette, dialogue.accrocher)
                 .label(
                     "Écrire dans main.typ le rappel des normes : le document se \
                      compose alors seul, hors de l'application, avec sa mise en page",
                 )
+                .text_size(theme::jetons::DETAIL)
                 .on_toggle(Message::MiseEnPageAccrocher),
         );
     }
 
-    let pied = pied.push(
+    let pied = pied.push(theme::separateur_horizontal(palette)).push(
         row![
-            button(text("Annuler").size(12))
-                .on_press(Message::MiseEnPageFermer)
-                .padding([8, 12]),
+            theme::action_secondaire(palette, "Annuler", Message::MiseEnPageFermer),
             Space::new().width(Length::Fill),
-            button(text("Appliquer").size(12))
-                .on_press(Message::MiseEnPageAppliquer)
-                .padding([8, 12]),
+            theme::action_principale(palette, "Appliquer", Some(Message::MiseEnPageAppliquer)),
         ]
         .spacing(8)
         .align_y(iced::Alignment::Center),
     );
 
-    // La fenêtre tient dans la fenêtre : une taille fixe dépassait d'une
-    // application ramenée à son minimum, et le pied — « Appliquer » —
-    // atterrissait hors écran.
-    let largeur = 860.0_f32.min(state.window_size.width - 32.0).max(340.0);
-    let hauteur = 660.0_f32.min(state.window_size.height - 32.0).max(340.0);
+    let largeur = 940.0_f32.min(state.window_size.width - 32.0).max(340.0);
+    let hauteur = 700.0_f32.min(state.window_size.height - 32.0).max(340.0);
 
-    // Le corps : le rail des onglets à gauche — un sixième de la
-    // largeur, pas davantage — et le panneau à droite.
     let vu = row![
         container(rail)
-            .width(Length::FillPortion(1))
-            .height(Length::Fill),
-        scrollable(container(corps).padding([2, 10]))
+            .width(Length::Fixed(196.0))
             .height(Length::Fill)
-            .width(Length::FillPortion(5)),
+            .padding([6, 4])
+            .style(theme::surface_douce(palette)),
+        container(
+            scrollable(container(corps).padding([12, 16]).width(Length::Fill))
+                .height(Length::Fill)
+                .width(Length::Fill),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(theme::carte(palette)),
     ]
-    .spacing(4)
+    .spacing(12)
     .height(Length::Fill);
 
-    // Les fonctionnalités du projet : une débranchée, son interface
-    // disparaît (demande de l'auteur). La liste vient du registre : aucune
-    // case ne peut être oubliée ici.
+    // Les fonctionnalités du projet : compactes dans une surface douce.
     let mut fonctionnalites = iced::widget::Row::new()
         .push(
             palette
-                .label("Fonctionnalités du projet :")
-                .size(theme::jetons::DETAIL),
+                .label_gras("MODULES")
+                .size(theme::jetons::CHAPEAU)
+                .color(palette.text_muted),
         )
         .spacing(10)
         .align_y(iced::Alignment::Center);
@@ -289,13 +306,25 @@ pub fn view(state: &State) -> Element<'_, Message> {
     for desc in crate::base::valeurs::PLUGINS {
         let cle = desc.cle;
         fonctionnalites = fonctionnalites.push(
-            checkbox(reglages.fonctionnalites.actif(cle))
+            theme::case(palette, reglages.fonctionnalites.actif(cle))
                 .label(desc.nom)
+                .text_size(theme::jetons::DETAIL)
                 .on_toggle(move |v| Message::ReglagesFonctionnalite(cle.to_string(), v)),
         );
     }
 
-    let fenetre = container(column![entete, modeles, fonctionnalites, etat, vu, pied].spacing(12))
+    let bloc_fonctionnalites = container(fonctionnalites)
+        .padding([6, 12])
+        .width(Length::Fill)
+        .style(theme::surface_douce(palette));
+
+    let mut pile = column![entete, barre_recherche].spacing(10);
+    if !en_recherche {
+        pile = pile.push(bloc_fonctionnalites);
+    }
+    pile = pile.push(vu).push(pied);
+
+    let fenetre = container(pile)
         .padding(18)
         .style(bubble_style(palette))
         .width(Length::Fixed(largeur))
@@ -328,13 +357,49 @@ fn corps_metadonnees<'a>(
     );
     contenu = contenu.push(
         palette
-            .label("Vos quick parts : ce que vous voulez, dans votre ordre.")
+            .label("Ces informations alimentent la page de titre, les en-têtes et les champs personnalisés du document.")
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
     );
+
+    let titre_doc = dialogue
+        .metadonnees
+        .valeur("titre")
+        .unwrap_or_default()
+        .to_string();
+    contenu = contenu.push(
+        container(
+            column![
+                palette
+                    .label_gras("Identité du document")
+                    .size(theme::jetons::DETAIL),
+                row![
+                    palette
+                        .label("Titre du document")
+                        .size(theme::jetons::DETAIL)
+                        .color(palette.text_muted)
+                        .width(Length::Fixed(150.0)),
+                    champ_texte(
+                        palette,
+                        "Titre principal (page de titre et en-têtes)",
+                        &titre_doc,
+                        Length::Fill,
+                        move |v| Message::MetaChamp("titre".to_string(), "titre".to_string(), v),
+                    ),
+                ]
+                .spacing(8)
+                .align_y(iced::Alignment::Center),
+            ]
+            .spacing(6),
+        )
+        .padding([10, 12])
+        .width(Length::Fill)
+        .style(theme::surface_douce(palette)),
+    );
+
     contenu = contenu.push(
         palette
-            .label("La clé est le nom de la quick part : {directeur}, {université}…")
+            .label("Champs personnalisés : insérés dans le document via {nom_du_champ}.")
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
     );
@@ -353,10 +418,10 @@ fn corps_metadonnees<'a>(
     contenu = contenu.push(
         row![
             palette.label("Profil :").size(theme::jetons::DETAIL),
-            pick_list(noms_profil, actif, Message::MetaProfilActiver).width(Length::Fixed(160.0)),
-            text_input("nom du profil", &dialogue.profil_nom)
+            theme::selecteur(palette, noms_profil, actif, Message::MetaProfilActiver)
+                .width(Length::Fixed(160.0)),
+            theme::champ(palette, "Nom du profil", &dialogue.profil_nom)
                 .on_input(Message::MetaProfilNom)
-                .padding(5)
                 .width(Length::Fixed(140.0)),
             button(theme::icon(
                 lucide_icons::iced::icon_save::<iced::Theme>(),
@@ -364,7 +429,8 @@ fn corps_metadonnees<'a>(
                 palette.text_muted,
             ))
             .on_press(Message::MetaProfilEnregistrer(dialogue.profil_nom.clone()))
-            .padding([4, 6]),
+            .padding([5, 7])
+            .style(move |_, s| theme::bouton_secondaire(s, palette)),
             button(theme::icon(
                 lucide_icons::iced::icon_trash_2::<iced::Theme>(),
                 12.0,
@@ -373,7 +439,8 @@ fn corps_metadonnees<'a>(
             .on_press(Message::MetaProfilSupprimer(
                 dialogue.metadonnees.profil_actif.clone()
             ))
-            .padding([4, 6]),
+            .padding([5, 7])
+            .style(move |_, s| theme::bouton_danger(s, palette)),
         ]
         .spacing(8)
         .align_y(iced::Alignment::Center),
@@ -387,7 +454,8 @@ fn corps_metadonnees<'a>(
                 .size(theme::jetons::DETAIL),
         )
         .on_press(Message::MetaRemplacer)
-        .padding([5, 12]),
+        .padding(theme::jetons::PAD_BOUTON_COMPACT)
+        .style(move |_, s| theme::bouton_secondaire(s, palette)),
     );
 
     for (cle, valeur) in dialogue.metadonnees.visibles() {
@@ -396,17 +464,23 @@ fn corps_metadonnees<'a>(
         let pour_valeur = ancienne.clone();
         contenu = contenu.push(
             row![
-                champ_texte("clé", cle, Length::Fixed(150.0), move |v| {
+                champ_texte(palette, "clé", cle, Length::Fixed(150.0), move |v| {
                     Message::MetaChamp(pour_cle.clone(), v, valeur.clone())
                 }),
-                champ_texte("valeur", valeur, Length::Fill, move |v| {
+                champ_texte(palette, "valeur", valeur, Length::Fill, move |v| {
                     Message::MetaChamp(pour_valeur.clone(), pour_valeur.clone(), v)
                 }),
-                button(text("×").size(13))
-                    .on_press(Message::MetaSupprimer(ancienne.clone()))
-                    .padding([4, 8]),
+                button(theme::icon(
+                    lucide_icons::iced::icon_x::<iced::Theme>(),
+                    12.0,
+                    palette.text_muted,
+                ))
+                .on_press(Message::MetaSupprimer(ancienne.clone()))
+                .padding([5, 7])
+                .style(move |_, s| theme::bouton_danger(s, palette)),
             ]
-            .spacing(8),
+            .spacing(8)
+            .align_y(iced::Alignment::Center),
         );
     }
 
@@ -417,10 +491,11 @@ fn corps_metadonnees<'a>(
                 .size(theme::jetons::DETAIL),
         )
         .on_press(Message::MetaAjouter)
-        .padding([5, 12]),
+        .padding(theme::jetons::PAD_BOUTON_COMPACT)
+        .style(move |_, s| theme::bouton_secondaire(s, palette)),
     );
 
-    scrollable(contenu).height(Length::Fill).into()
+    contenu.into()
 }
 
 /// Le panneau de mise en page : la page, le texte, les titres, les couleurs.
@@ -519,7 +594,8 @@ fn corps_entete_pied<'a>(
         let valeur = valeur.to_string();
         let valeur_pour = valeur.clone();
         let libelles: Vec<String> = quick.iter().map(|(libelle, _)| libelle.clone()).collect();
-        let rapide = iced::widget::pick_list(
+        let rapide = theme::selecteur(
+            palette,
             libelles,
             Some("Quick part…".to_string()),
             move |choisi: String| {
@@ -531,8 +607,7 @@ fn corps_entete_pied<'a>(
                 Message::MiseEnPageChamp(champ, format!("{valeur_pour}{marqueur}"))
             },
         )
-        .text_size(12)
-        .padding([4, 6]);
+        .padding([5, 8]);
 
         // L'ajout d'image : une icône, à côté des quick parts
         // (bug-report-8, T4.2-T4.3).
@@ -541,7 +616,8 @@ fn corps_entete_pied<'a>(
             14.0,
             palette.text_muted,
         ))
-        .padding(4)
+        .padding([5, 7])
+        .style(move |_, s| theme::bouton_secondaire(s, palette))
         .on_press(Message::EntetePiedImage(champ));
 
         row![
@@ -607,6 +683,7 @@ fn corps_entete_pied<'a>(
         column![
             row![
                 choix(
+                    palette,
                     FORMES_NUMEROTATION,
                     entete_pied.numerotation.as_str(),
                     Champ::EntetePiedNumerotation
@@ -651,6 +728,7 @@ fn corps_page<'a>(
                 "Format",
                 "Le papier de composition : a4, letter, a5…",
                 choix(
+                    palette,
                     FORMATS,
                     reglages.papier.format.as_str(),
                     Champ::PapierFormat
@@ -661,6 +739,7 @@ fn corps_page<'a>(
                 "Orientation",
                 "Portrait, ou paysage.",
                 choix(
+                    palette,
                     ORIENTATIONS,
                     reglages.papier.orientation.as_str(),
                     Champ::PapierOrientation
@@ -713,13 +792,14 @@ fn corps_texte<'a>(
                 palette,
                 "Police",
                 "La police de composition, par son nom système.",
-                choix_police(&reglages.texte.police, Champ::TextePolice, combo)
+                choix_police(palette, &reglages.texte.police, Champ::TextePolice, combo)
             ),
             ligne(
                 palette,
                 "Hébreu",
                 "La police prioritaire du script hébreu — par exemple Ezra SIL SR. Vide : la police de base.",
                 choix_police(
+                    palette,
                     &reglages.texte.police_hebreu,
                     Champ::TextePoliceHebreu,
                     combo
@@ -730,6 +810,7 @@ fn corps_texte<'a>(
                 "Grec",
                 "La police prioritaire du script grec — par exemple Galatia SIL. Vide : la police de base.",
                 choix_police(
+                    palette,
                     &reglages.texte.police_grecque,
                     Champ::TextePoliceGrecque,
                     combo
@@ -741,7 +822,7 @@ fn corps_texte<'a>(
                 "Le corps du texte (11pt) et la langue de césure (fr).",
                 row![
                     saisie_numerique(palette, &reglages.texte.taille, Champ::TexteTaille, "11pt"),
-                    choix(LANGUES, reglages.texte.langue.as_str(), Champ::TexteLangue),
+                    choix(palette, LANGUES, reglages.texte.langue.as_str(), Champ::TexteLangue),
                 ]
                 .spacing(8)
             ),
@@ -836,6 +917,7 @@ fn corps_texte<'a>(
                 saisie_numerique(palette, &reglages.texte.retrait, Champ::TexteRetrait, "0cm")
             ),
             row![case(
+                palette,
                 "Paragraphes justifiés",
                 reglages.texte.justification,
                 Champ::TexteJustification
@@ -864,7 +946,7 @@ fn corps_citations<'a>(
                 palette,
                 "Police",
                 "La police des blocs de citation (`>`) — vide : celle du texte.",
-                choix_police(&citations.police, Champ::CitationsPolice, combo)
+                choix_police(palette, &citations.police, Champ::CitationsPolice, combo)
             ),
             ligne(
                 palette,
@@ -888,6 +970,7 @@ fn corps_citations<'a>(
                 controle_couleur(palette, &citations.couleur, Champ::CitationsCouleur, "vide")
             ),
             row![case(
+                palette,
                 "Citations en italique",
                 citations.italique,
                 Champ::CitationsItalique
@@ -957,6 +1040,7 @@ fn corps_notes<'a>(
                     )
                 ),
                 row![case(
+                    palette,
                     "Repartir à un sur chaque page",
                     notes.relance_par_page,
                     Champ::NotesRelanceParPage
@@ -1033,13 +1117,18 @@ fn corps_titres<'a>(
 
     // Une case à bascule : elle montre l'état **réel** du niveau (le
     // réglage global fait défaut) et écrit l'opposé.
-    fn bascule(valeur: &str, defaut: bool, champ: Champ) -> Element<'static, Message> {
+    fn bascule(
+        palette: Palette,
+        valeur: &str,
+        defaut: bool,
+        champ: Champ,
+    ) -> Element<'static, Message> {
         let actif = if valeur.is_empty() {
             defaut
         } else {
             valeur == "true"
         };
-        checkbox(actif)
+        theme::case(palette, actif)
             .on_toggle(move |_v| Message::MiseEnPageChamp(champ, (!actif).to_string()))
             .into()
     }
@@ -1168,6 +1257,7 @@ fn corps_titres<'a>(
                 ),
                 largeur(
                     bascule(
+                        palette,
                         gras.map(|v| v.to_string()).unwrap_or_default().as_str(),
                         titres.gras,
                         match niveau {
@@ -1183,6 +1273,7 @@ fn corps_titres<'a>(
                 ),
                 largeur(
                     bascule(
+                        palette,
                         italique.map(|v| v.to_string()).unwrap_or_default().as_str(),
                         false,
                         match niveau {
@@ -1198,6 +1289,7 @@ fn corps_titres<'a>(
                 ),
                 largeur(
                     bascule(
+                        palette,
                         souligne.map(|v| v.to_string()).unwrap_or_default().as_str(),
                         false,
                         match niveau {
@@ -1213,6 +1305,7 @@ fn corps_titres<'a>(
                 ),
                 largeur(
                     choix(
+                        palette,
                         CASSES,
                         casse_affichee,
                         match niveau {
@@ -1297,9 +1390,10 @@ fn corps_titres<'a>(
                 "Numérotation des titres",
                 "1 = chiffre, a/A = lettre, i/I = romain ; le reste s'écrit \
                  tel quel — « 1.1 », « A.a », « 1) ». Un modèle ou votre \
-                 propre format (bug-report-8, T2.3).",
+                 propre format.",
                 row![
                     choix(
+                        palette,
                         NUMEROTATIONS,
                         titres.numerotation.as_str(),
                         Champ::TitresNumerotation
@@ -1369,6 +1463,7 @@ fn corps_figures_dates<'a>(
                 "1, A, a, I, i, 1.1 — ou votre propre format, vide pour le défaut.",
                 row![
                     choix_defaut_vide(
+                        palette,
                         NUMERATIONS_FIGURES,
                         &reglages.numerotation_figures,
                         Champ::NumerotationFigures
@@ -1404,7 +1499,12 @@ fn corps_figures_dates<'a>(
                 palette,
                 "Style de la légende",
                 "italique, gras, normal — ou le défaut.",
-                choix_defaut_vide(STYLES_LEGENDE, &reglages.legende_style, Champ::LegendeStyle)
+                choix_defaut_vide(
+                    palette,
+                    STYLES_LEGENDE,
+                    &reglages.legende_style,
+                    Champ::LegendeStyle
+                )
             ),
         ]
         .spacing(10),
@@ -1418,8 +1518,8 @@ fn corps_figures_dates<'a>(
                 palette,
                 "Langue des dates",
                 "La langue des noms de mois et de jours — indépendante de \
-             celle de l'interface (bug-report-8, T3.2).",
-                choix_langue(&reglages.dates.langue, Champ::DatesLangue)
+             celle de l'interface.",
+                choix_langue(palette, &reglages.dates.langue, Champ::DatesLangue)
             ),
             ligne(
                 palette,
@@ -1468,8 +1568,7 @@ fn corps_figures_dates<'a>(
             ligne(
                 palette,
                 "Format des dates pleines",
-                "Les jetons se composent librement — voir la table juste \
-                 dessous (bug-report-8, T3.1).",
+                "Les jetons se composent librement — voir la table juste dessous.",
                 saisie(
                     palette,
                     &reglages.dates.format,
@@ -1654,7 +1753,7 @@ fn corps_typographie(
                     palette,
                     "Langue",
                     "Charge les règles de la langue choisie — qu'on reprend ensuite.",
-                    choix_defaut(typo.base.as_str())
+                    choix_defaut(palette, typo.base.as_str())
                 ),
                 row![
                     button(
@@ -1663,7 +1762,8 @@ fn corps_typographie(
                             .size(theme::jetons::DETAIL)
                     )
                     .on_press(Message::MiseEnPageTypographieDefaut(typo.base.clone()))
-                    .padding([5, 12]),
+                    .padding(theme::jetons::PAD_BOUTON_COMPACT)
+                    .style(move |_, s| theme::bouton_secondaire(s, palette)),
                     Space::new().width(Length::Fill),
                 ],
             ]
@@ -1677,19 +1777,30 @@ fn corps_typographie(
                     palette,
                     "Devant ; : ! ?",
                     "En français, une espace insécable — `~` en Typst.",
-                    choix(ESPACES, typo.avant_signes.as_str(), Champ::TypoAvantSignes)
+                    choix(
+                        palette,
+                        ESPACES,
+                        typo.avant_signes.as_str(),
+                        Champ::TypoAvantSignes
+                    )
                 ),
                 ligne(
                     palette,
                     "Après ; : ! ?",
                     "Une espace normale en français ; la ponctuation colle en anglais.",
-                    choix(ESPACES, typo.apres_signes.as_str(), Champ::TypoApresSignes)
+                    choix(
+                        palette,
+                        ESPACES,
+                        typo.apres_signes.as_str(),
+                        Champ::TypoApresSignes
+                    )
                 ),
                 ligne(
                     palette,
                     "Après , .",
                     "Hors nombres : `3.14` et `1,2` ne sont jamais touchés.",
                     choix(
+                        palette,
                         ESPACES,
                         typo.apres_virgule_point.as_str(),
                         Champ::TypoApresVirgulePoint
@@ -1700,6 +1811,7 @@ fn corps_typographie(
                     "Après les points de suspension",
                     "À la fin d'une phrase, `…` prend cette espace ; elle est supprimée devant `)`, `]` ou `}`.",
                     choix(
+                        palette,
                         ESPACES,
                         typo.apres_points_suspension.as_str(),
                         Champ::TypoApresPointsSuspension
@@ -1710,6 +1822,7 @@ fn corps_typographie(
                     "Dans les guillemets",
                     "L'espace entre le guillemet et le texte qu'il cite.",
                     choix(
+                        palette,
                         ESPACES,
                         typo.espace_guillemets.as_str(),
                         Champ::TypoEspaceGuillemets
@@ -1728,6 +1841,7 @@ fn corps_typographie(
                     "Deux caractères : l'ouvrant puis le fermant — « » en français.",
                     row![
                         choix(
+                            palette,
                             GUILLEMETS_1,
                             &paire_lue(&typo.guillemets, 0),
                             Champ::TypoGuillemets1
@@ -1748,6 +1862,7 @@ fn corps_typographie(
                     "Ce que la citation de niveau 1 contient — “ ” en français.",
                     row![
                         choix(
+                            palette,
                             GUILLEMETS_2,
                             &paire_lue(&typo.guillemets, 1),
                             Champ::TypoGuillemets2
@@ -1768,6 +1883,7 @@ fn corps_typographie(
                     "Et le suivant — ‘ ’ en français.",
                     row![
                         choix(
+                            palette,
                             GUILLEMETS_3,
                             &paire_lue(&typo.guillemets, 2),
                             Champ::TypoGuillemets3
@@ -1825,11 +1941,11 @@ fn paire_lue(paires: &[String], niveau: usize) -> String {
 }
 
 /// La liste des défauts de langue : le choix charge leurs règles.
-fn choix_defaut(valeur: &str) -> Element<'static, Message> {
+fn choix_defaut(palette: Palette, valeur: &str) -> Element<'static, Message> {
     let options: Vec<String> = DEFAUTS.iter().map(|option| option.to_string()).collect();
     let valeur = valeur.to_string();
 
-    pick_list(options, Some(valeur), |choisi: String| {
+    theme::selecteur(palette, options, Some(valeur), |choisi: String| {
         Message::MiseEnPageTypographieDefaut(choisi)
     })
     .width(Length::Fixed(170.0))
@@ -1839,12 +1955,12 @@ fn choix_defaut(valeur: &str) -> Element<'static, Message> {
 /// L'onglet Add-ons : les fonctionnalités que l'on active ou désactive à
 /// souhait — comme les plugins natifs.
 fn corps_addons(
-    _palette: Palette,
+    palette: Palette,
     dialogue: &crate::app::state::DialogueMiseEnPage,
 ) -> iced::widget::Column<'static, Message> {
     let f = &dialogue.reglages.fonctionnalites;
 
-    let mut contenu = column![text("Les add-ons").size(16)]
+    let mut contenu = column![palette.label_gras("Add-ons").size(theme::jetons::TITRE)]
         .spacing(10)
         .padding(16);
     for desc in crate::base::valeurs::PLUGINS {
@@ -1854,12 +1970,20 @@ fn corps_addons(
         let aide = desc.aide;
         contenu = contenu.push(
             row![
-                checkbox(actif).label("").on_toggle(move |_| {
+                theme::case(palette, actif).label("").on_toggle(move |_| {
                     Message::ReglagesFonctionnalite(cle.to_string(), !actif)
                 }),
-                column![text(nom).size(13), text(aide).size(11)],
+                column![
+                    palette.label(nom).size(theme::jetons::CORPS),
+                    palette
+                        .label(aide)
+                        .size(theme::jetons::DETAIL)
+                        .color(palette.text_muted),
+                ]
+                .spacing(2),
             ]
-            .spacing(8),
+            .spacing(8)
+            .align_y(iced::Alignment::Center),
         );
     }
     contenu
@@ -1869,77 +1993,555 @@ fn corps_addons(
 ///
 /// Les panneaux de normes et de plugins partagent cette forme : un onglet
 /// ajouté ne peut plus être rogné par le bas quand la fenêtre est courte.
-pub(crate) fn rail_onglets<'a>(
+/// Entrée d'index de recherche couvrant à la fois les normes et les plugins.
+struct EntreeRecherche {
+    plugins: bool,
+    panneau: usize,
+    onglet: &'static str,
+    titre: &'static str,
+    description: &'static str,
+    mots_cles: &'static str,
+}
+
+const INDEX_RECHERCHE: &[EntreeRecherche] = &[
+    EntreeRecherche {
+        plugins: false,
+        panneau: 0,
+        onglet: "Métadonnées",
+        titre: "Profils et métadonnées du document",
+        description: "Titre, auteur, université, directeur et balises {clé}",
+        mots_cles: "meta metadonnees quick parts profil titre auteur date",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 1,
+        onglet: "Page",
+        titre: "Format de papier et orientation",
+        description: "A3, A4, A5, B5, Letter, portrait ou paysage",
+        mots_cles: "page papier format a4 a5 a3 letter legal portrait paysage",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 1,
+        onglet: "Page",
+        titre: "Marges du document",
+        description: "Haut, bas, gauche, droite, reliure et colonnes",
+        mots_cles: "marges haut bas gauche droite reliure colonnes gouttiere",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 2,
+        onglet: "Texte",
+        titre: "Police et corps de texte",
+        description: "Famille de police, taille, graisse, couleur du texte",
+        mots_cles: "police font taille corps texte couleur",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 2,
+        onglet: "Texte",
+        titre: "Paragraphe et interligne",
+        description: "Interligne, retrait de première ligne, espacement et justification",
+        mots_cles: "interligne retrait alinea justification espacement paragraphe leading",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 3,
+        onglet: "Citations",
+        titre: "Citations en bloc et guillemets",
+        description: "Retrait, taille, police, guillemets de niveau 1, 2 et 3",
+        mots_cles: "citation bloc guillemets retrait niveau francais anglais",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 4,
+        onglet: "Notes",
+        titre: "Notes de bas de page",
+        description: "Numérotation, filet séparateur, taille et espacement des notes",
+        mots_cles: "notes bas de page footnote filet numerotation",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 5,
+        onglet: "Titres",
+        titre: "Style et numérotation des titres",
+        description: "Niveaux 1 à 6, schéma 1.1 / I.i, casse, police et espacement",
+        mots_cles: "titre heading numerotation casse majuscules niveau sommaire",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 6,
+        onglet: "Figures et dates",
+        titre: "Figures, tableaux et légendes",
+        description: "Numérotation des figures, style et position des légendes",
+        mots_cles: "figure image tableau legende numerotation",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 6,
+        onglet: "Figures et dates",
+        titre: "Langue et format des dates",
+        description: "Formatage automatique des dates en français, anglais, allemand, italien",
+        mots_cles: "date langue format fr en de it",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 7,
+        onglet: "En-tête et pied",
+        titre: "En-têtes et pieds de page",
+        description: "Zones gauche/centre/droite, pagination, logos et images",
+        mots_cles: "entete en-tete pied de page header footer pagination numero logo image",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 8,
+        onglet: "Typographie",
+        titre: "Règles typographiques et espaces fines",
+        description: "Espaces insécables, guillemets, tirets, ligatures et micro-typographie",
+        mots_cles: "typographie espace insecable fine ponctuation tiret ligature",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 9,
+        onglet: "Couleurs et décor",
+        titre: "Palette de couleurs du document",
+        description: "Couleurs d'accent, liens, fonds et bordures par défaut",
+        mots_cles: "couleur palette accent lien fond bordure theme",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 9,
+        onglet: "Couleurs et décor",
+        titre: "Décor des blocs et encadrés",
+        description: "Épaisseur de bordure, rayon des coins, marge interne et remplissage",
+        mots_cles: "decor bloc encadre bordure rayon marge remplissage fond",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 10,
+        onglet: "Add-ons",
+        titre: "Extensions et add-ons Typst",
+        description: "Activation et configuration des modules complémentaires du projet",
+        mots_cles: "addon add-on extension module plugin",
+    },
+    EntreeRecherche {
+        plugins: false,
+        panneau: 11,
+        onglet: "Fichiers",
+        titre: "Fichiers de normes et modèles",
+        description: "Import, export, gestion et suppression des fichiers de normes",
+        mots_cles: "fichier norme modele importer exporter gestion",
+    },
+    EntreeRecherche {
+        plugins: true,
+        panneau: 0,
+        onglet: "Bibliographie",
+        titre: "Style CSL et citations bibliographiques",
+        description: "Chicago, MLA, APA, Zotero, forme des citations et liste finale",
+        mots_cles: "bibliographie biblio csl zotero chicago mla apa reference citation",
+    },
+    EntreeRecherche {
+        plugins: true,
+        panneau: 1,
+        onglet: "Biblique",
+        titre: "Traduction et format des références bibliques",
+        description: "LSG, TOB, OSIS, abréviations, chiffres arabes ou romains, tri",
+        mots_cles: "bible biblique verset traduction lsg tob osis abreviation chiffres",
+    },
+    EntreeRecherche {
+        plugins: true,
+        panneau: 2,
+        onglet: "Glossaire",
+        titre: "Plugin glossaire",
+        description: "Gestion des termes, formes abrégées et index du glossaire",
+        mots_cles: "glossaire terme definition index",
+    },
+    EntreeRecherche {
+        plugins: true,
+        panneau: 3,
+        onglet: "Graphiques",
+        titre: "Plugin graphiques et diagrammes",
+        description: "Rendu des graphiques et visualisation de données intégrés",
+        mots_cles: "graphique chart diagramme courbe barre",
+    },
+    EntreeRecherche {
+        plugins: true,
+        panneau: 4,
+        onglet: "Callouts",
+        titre: "Préréglages et styles de callouts",
+        description: "Encadrés note, attention, citation, couleurs, titres et icônes",
+        mots_cles: "callout encadre showybox note attention astuce preset",
+    },
+    EntreeRecherche {
+        plugins: true,
+        panneau: 5,
+        onglet: "Personnes",
+        titre: "Format d'affichage des personnes",
+        description: "Forme des noms, dates de naissance/mort et index onomastique",
+        mots_cles: "personne nom biographie dates naissance mort index onomastique",
+    },
+];
+
+fn normaliser_recherche(texte: &str) -> String {
+    texte
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'à' | 'â' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'î' | 'ï' => 'i',
+            'ô' | 'ö' => 'o',
+            'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            autre => autre,
+        })
+        .collect()
+}
+
+fn chercher_reglages(requete: &str) -> Vec<&'static EntreeRecherche> {
+    let q = normaliser_recherche(requete.trim());
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let termes: Vec<&str> = q.split_whitespace().collect();
+    INDEX_RECHERCHE
+        .iter()
+        .filter(|e| {
+            let foin = normaliser_recherche(&format!(
+                "{} {} {} {}",
+                e.onglet, e.titre, e.description, e.mots_cles
+            ));
+            termes.iter().all(|t| foin.contains(t))
+        })
+        .collect()
+}
+
+pub(crate) fn compter_resultats_onglet(requete: &str, plugins: bool, panneau: usize) -> usize {
+    chercher_reglages(requete)
+        .into_iter()
+        .filter(|e| e.plugins == plugins && e.panneau == panneau)
+        .count()
+}
+
+pub(crate) fn compter_resultats_total(requete: &str) -> usize {
+    chercher_reglages(requete).len()
+}
+
+pub(crate) fn barre_entete_reglages<'a>(
+    palette: Palette,
+    plugins: bool,
+    actions: Option<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    let bascule = container(
+        row![
+            button(
+                row![
+                    theme::icon(
+                        lucide_icons::iced::icon_sliders_horizontal::<iced::Theme>(),
+                        13.0,
+                        if !plugins {
+                            palette.accent
+                        } else {
+                            palette.text_muted
+                        },
+                    ),
+                    palette.label("Normes").size(theme::jetons::DETAIL),
+                ]
+                .spacing(5)
+                .align_y(iced::Alignment::Center)
+            )
+            .on_press(Message::ReglagesBasculerPlugins(false))
+            .padding([5, 11])
+            .style(move |_, s| theme::bouton_pilule(s, palette, !plugins)),
+            button(
+                row![
+                    theme::icon(
+                        lucide_icons::iced::icon_puzzle::<iced::Theme>(),
+                        13.0,
+                        if plugins {
+                            palette.accent
+                        } else {
+                            palette.text_muted
+                        },
+                    ),
+                    palette.label("Plugins").size(theme::jetons::DETAIL),
+                ]
+                .spacing(5)
+                .align_y(iced::Alignment::Center)
+            )
+            .on_press(Message::ReglagesBasculerPlugins(true))
+            .padding([5, 11])
+            .style(move |_, s| theme::bouton_pilule(s, palette, plugins)),
+        ]
+        .spacing(2)
+        .align_y(iced::Alignment::Center),
+    )
+    .padding(3)
+    .style(theme::surface_douce(palette));
+
+    let titre = if plugins {
+        "Paramètres des plugins"
+    } else {
+        "Normes du document"
+    };
+    let sous_titre = if plugins {
+        "Configuration des modules actifs et de leurs styles"
+    } else {
+        "Mise en page, typographie, titres et modèles"
+    };
+
+    let mut ligne = row![
+        theme::entete_dialogue_icone(
+            palette,
+            if plugins {
+                lucide_icons::iced::icon_puzzle::<iced::Theme>()
+            } else {
+                lucide_icons::iced::icon_sliders_horizontal::<iced::Theme>()
+            },
+            titre,
+            Some(sous_titre),
+        ),
+        Space::new().width(Length::Fill),
+        bascule,
+    ]
+    .spacing(10)
+    .align_y(iced::Alignment::Center);
+
+    if let Some(a) = actions {
+        ligne = ligne.push(a);
+    }
+
+    ligne.into()
+}
+
+pub(crate) fn barre_recherche_reglages<'a>(
+    palette: Palette,
+    valeur: &'a str,
+    nb_resultats: usize,
+) -> Element<'a, Message> {
+    let mut barre = row![
+        theme::icon(
+            lucide_icons::iced::icon_search::<iced::Theme>(),
+            14.0,
+            palette.text_muted,
+        ),
+        theme::champ(
+            palette,
+            "Rechercher un réglage, un onglet ou un plugin (ex. marges, bible, police)…",
+            valeur,
+        )
+        .on_input(Message::MiseEnPageRecherche)
+        .size(theme::jetons::CORPS)
+        .width(Length::Fill),
+    ]
+    .spacing(8)
+    .align_y(iced::Alignment::Center);
+
+    if !valeur.trim().is_empty() {
+        let etiquette = if nb_resultats == 0 {
+            "Aucun résultat".to_string()
+        } else if nb_resultats == 1 {
+            "1 résultat".to_string()
+        } else {
+            format!("{nb_resultats} résultats")
+        };
+        barre = barre
+            .push(theme::pastille(
+                palette,
+                etiquette,
+                if nb_resultats > 0 {
+                    palette.accent
+                } else {
+                    palette.text_muted
+                },
+            ))
+            .push(
+                button(theme::icon(
+                    lucide_icons::iced::icon_x::<iced::Theme>(),
+                    13.0,
+                    palette.text_muted,
+                ))
+                .on_press(Message::MiseEnPageRecherche(String::new()))
+                .padding([5, 7])
+                .style(move |_, s| theme::bouton_discret(s, palette)),
+            );
+    }
+
+    container(barre)
+        .padding([7, 12])
+        .width(Length::Fill)
+        .style(theme::surface_douce(palette))
+        .into()
+}
+
+pub(crate) fn corps_resultats_recherche<'a>(
+    palette: Palette,
+    requete: &str,
+) -> Element<'a, Message> {
+    let resultats = chercher_reglages(requete);
+    let mut contenu = column![].spacing(10);
+
+    if resultats.is_empty() {
+        return container(
+            column![
+                theme::icon(
+                    lucide_icons::iced::icon_search::<iced::Theme>(),
+                    28.0,
+                    palette.text_muted,
+                ),
+                palette
+                    .label_gras(format!("Aucun réglage trouvé pour « {requete} »"))
+                    .size(theme::jetons::SAILLANT),
+                palette
+                    .label("Essayez un autre mot-clé : marges, police, notes, titre, bible, zotero, callout…")
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
+                button(palette.label("Effacer la recherche").size(theme::jetons::DETAIL))
+                    .on_press(Message::MiseEnPageRecherche(String::new()))
+                    .padding(theme::jetons::PAD_BOUTON_COMPACT)
+                    .style(move |_, s| theme::bouton_secondaire(s, palette)),
+            ]
+            .spacing(8)
+            .align_x(iced::Alignment::Center),
+        )
+        .width(Length::Fill)
+        .padding([36, 16])
+        .center_x(Length::Fill)
+        .into();
+    }
+
+    contenu = contenu.push(
+        palette
+            .label_gras(format!(
+                "RÉSULTATS POUR « {} » ({})",
+                requete.to_uppercase(),
+                resultats.len()
+            ))
+            .size(theme::jetons::CHAPEAU)
+            .color(palette.text_muted),
+    );
+
+    for entree in resultats {
+        let cible_plugins = entree.plugins;
+        let cible_panneau = entree.panneau;
+        let badge = if cible_plugins { "Plugin" } else { "Normes" };
+        let couleur_badge = if cible_plugins {
+            palette.accent
+        } else {
+            palette.text_muted
+        };
+
+        let carte = button(
+            row![
+                column![
+                    row![
+                        palette.label_gras(entree.titre).size(theme::jetons::CORPS),
+                        theme::pastille(palette, badge, couleur_badge),
+                        palette
+                            .label(format!("· {}", entree.onglet))
+                            .size(theme::jetons::DETAIL)
+                            .color(palette.text_muted),
+                    ]
+                    .spacing(6)
+                    .align_y(iced::Alignment::Center),
+                    palette
+                        .label(entree.description)
+                        .size(theme::jetons::DETAIL)
+                        .color(palette.text_muted),
+                ]
+                .spacing(3)
+                .width(Length::Fill),
+                theme::icon(
+                    lucide_icons::iced::icon_arrow_right::<iced::Theme>(),
+                    15.0,
+                    palette.accent,
+                ),
+            ]
+            .spacing(10)
+            .align_y(iced::Alignment::Center),
+        )
+        .on_press(Message::MiseEnPageAller {
+            plugins: cible_plugins,
+            panneau: cible_panneau,
+        })
+        .padding([10, 14])
+        .width(Length::Fill)
+        .style(move |_, s| theme::bouton_liste(s, palette, false));
+
+        contenu = contenu.push(carte);
+    }
+
+    contenu.into()
+}
+
+pub(crate) fn rail_onglets_avec_compteurs<'a>(
     palette: Palette,
     onglets: Vec<(Element<'a, Message>, &'a str)>,
     courant: usize,
     plugins: bool,
+    en_recherche: bool,
+    compteurs: &[usize],
 ) -> Element<'a, Message> {
     let mut rail = column![].spacing(2);
     for (indice, (picto, nom)) in onglets.into_iter().enumerate() {
-        rail = rail.push(onglet_vertical(
-            palette, picto, nom, indice, courant, plugins,
+        let count = compteurs.get(indice).copied().unwrap_or(0);
+        if en_recherche && count == 0 {
+            continue;
+        }
+        rail = rail.push(onglet_vertical_avec_compteur(
+            palette,
+            picto,
+            nom,
+            indice,
+            courant,
+            plugins,
+            if en_recherche { Some(count) } else { None },
         ));
     }
 
-    scrollable(container(rail).padding([4, 6]))
+    scrollable(container(rail).padding([2, 4]))
         .height(Length::Fill)
         .width(Length::Fill)
         .into()
 }
 
 /// Un onglet vertical : son pictogramme, son nom — et l'élu, marqué.
-pub(crate) fn onglet_vertical<'a>(
+fn onglet_vertical_avec_compteur<'a>(
     palette: Palette,
     pictogramme: impl Into<Element<'a, Message>>,
     nom: &'a str,
     index: usize,
     courant: usize,
     plugins: bool,
+    compteur: Option<usize>,
 ) -> Element<'a, Message> {
-    let actif = index == courant;
+    let actif = index == courant && compteur.is_none();
 
-    button(
-        row![
-            pictogramme.into(),
-            text(nom)
-                .size(12.5)
-                .width(Length::Fill)
-                .wrapping(iced::widget::text::Wrapping::Word)
-        ]
-        .spacing(8)
-        .align_y(iced::Alignment::Center),
-    )
-    .on_press(if plugins {
-        Message::MiseEnPagePanneauPlugins(index)
-    } else {
-        Message::MiseEnPagePanneau(index)
-    })
-    .padding([7, 10])
-    .width(Length::Fill)
-    .style(move |_, _| button::Style {
-        background: if actif {
-            Some(palette.surface.into())
+    let mut ligne = row![
+        pictogramme.into(),
+        palette
+            .label(nom)
+            .size(theme::jetons::CORPS)
+            .width(Length::Fill)
+            .wrapping(iced::widget::text::Wrapping::Word)
+    ]
+    .spacing(8)
+    .align_y(iced::Alignment::Center);
+
+    if let Some(n) = compteur {
+        ligne = ligne.push(theme::pastille(palette, n.to_string(), palette.accent));
+    }
+
+    button(ligne)
+        .on_press(if plugins {
+            Message::MiseEnPagePanneauPlugins(index)
         } else {
-            None
-        },
-        text_color: if actif {
-            palette.accent
-        } else {
-            palette.text_muted
-        },
-        border: iced::Border {
-            color: if actif {
-                palette.accent
-            } else {
-                iced::Color::TRANSPARENT
-            },
-            width: 1.5,
-            radius: crate::ui::theme::jetons::RAYON.into(),
-        },
-        ..Default::default()
-    })
-    .into()
+            Message::MiseEnPagePanneau(index)
+        })
+        .padding([7, 10])
+        .width(Length::Fill)
+        .style(move |_, s| theme::bouton_pilule(s, palette, actif))
+        .into()
 }
 
 /// L'onglet Bibliographie : le style des citations et de la liste finale.
@@ -1997,7 +2599,7 @@ pub(crate) fn corps_bibliographie(
                 palette,
                 "Style des citations",
                 "Le style des renvois et de la bibliographie finale.",
-                pick_list(options, Some(courant.clone()), |choisi: String| {
+                theme::selecteur(palette, options, Some(courant.clone()), |choisi: String| {
                     let valeur = if choisi == DOCUMENT {
                         String::new()
                     } else {
@@ -2015,7 +2617,8 @@ pub(crate) fn corps_bibliographie(
                         .size(theme::jetons::DETAIL)
                 )
                 .on_press(Message::StyleCslImporter)
-                .padding([5, 12]),
+                .padding(theme::jetons::PAD_BOUTON_COMPACT)
+                .style(move |_, s| theme::bouton_secondaire(s, palette)),
                 palette
                     .label(format!("Rendu des références : {type_style}."))
                     .size(theme::jetons::DETAIL),
@@ -2042,7 +2645,7 @@ pub(crate) fn corps_bibliographie(
                     "Rendu par le moteur du projet — style « {courant} »."
                 ))
                 .size(theme::jetons::DETAIL),
-            text(apercu).size(theme::jetons::CORPS),
+            palette.label(apercu).size(theme::jetons::CORPS),
         ]
         .spacing(8),
     ));
@@ -2054,11 +2657,13 @@ pub(crate) fn corps_bibliographie(
         "Placement de la bibliographie",
         column![
             case(
+                palette,
                 "Un saut de page avant la bibliographie",
                 reglages.bibliographie.saut_de_page,
                 Champ::BiblioSautDePage
             ),
             case(
+                palette,
                 "La bibliographie en titre de niveau 1",
                 reglages.bibliographie.titre_un,
                 Champ::BiblioTitreUn
@@ -2117,11 +2722,13 @@ pub(crate) fn corps_bibliographie(
                 .spacing(8)
             ),
             row![case(
+                palette,
                 "Notices justifiées",
                 reglages.bibliographie.justifie_entrees,
                 Champ::BiblioJustifieEntrees
             )],
             row![case(
+                palette,
                 "Toutes les notices, même non citées",
                 reglages.bibliographie.toutes_les_notices,
                 Champ::BiblioToutesLesNotices
@@ -2157,7 +2764,7 @@ pub(crate) fn corps_bibliographie(
                 palette
                     .label("Un style installé dans Zotero se copie dans le projet.")
                     .size(theme::jetons::DETAIL),
-                pick_list(titres, None::<String>, move |titre: String| {
+                theme::selecteur(palette, titres, None::<String>, move |titre: String| {
                     let id = styles
                         .iter()
                         .find(|style| style.title == titre)
@@ -2180,9 +2787,15 @@ fn section<'a>(
     titre: &'a str,
     corps: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    column![palette.label(titre.to_uppercase()).size(11), corps.into(),]
-        .spacing(8)
-        .into()
+    column![
+        palette
+            .label_gras(titre.to_uppercase())
+            .size(theme::jetons::CHAPEAU)
+            .color(palette.text_muted),
+        corps.into(),
+    ]
+    .spacing(8)
+    .into()
 }
 
 /// Une saisie de couleur, avec son carré de prévisualisation.
@@ -2203,23 +2816,10 @@ fn ligne<'a>(
 ) -> Element<'a, Message> {
     use iced::widget::tooltip;
 
-    // Le fond de l'infobulle : sans lui, du texte nu se perdait dans ce
-    // qui est derrière. Une boîte, une lisière, et la lecture est tenue.
-    let bulle = container(text(note).size(theme::jetons::DETAIL).color(palette.text))
-        .padding(8)
-        .style(move |_| container::Style {
-            background: Some(palette.surface.into()),
-            border: iced::Border {
-                color: palette.border,
-                width: 1.0,
-                radius: crate::ui::theme::jetons::RAYON.into(),
-            },
-            ..Default::default()
-        });
-
-    let etiquette = tooltip(
-        palette.label(libelle).size(12),
-        bulle,
+    let etiquette = theme::infobulle(
+        palette,
+        palette.label(libelle).size(theme::jetons::CORPS),
+        note,
         tooltip::Position::Top,
     );
 
@@ -2236,8 +2836,13 @@ fn ligne<'a>(
 }
 
 /// Une case à cocher.
-fn case<'a>(libelle: &'a str, valeur: bool, champ: Champ) -> Element<'a, Message> {
-    checkbox(valeur)
+fn case<'a>(
+    palette: Palette,
+    libelle: &'a str,
+    valeur: bool,
+    champ: Champ,
+) -> Element<'a, Message> {
+    theme::case(palette, valeur)
         .label(libelle)
         .on_toggle(move |_| Message::MiseEnPageBascule(champ))
         .into()
@@ -2278,6 +2883,7 @@ fn saisie_numerique(
 /// Le champ de texte **canonique** (bug-report-8, T8.2) : même coque —
 /// même police, même marge — partout où une valeur se tape.
 fn champ_texte<'a, F>(
+    palette: Palette,
     exemple: &str,
     valeur: &str,
     largeur: Length,
@@ -2286,11 +2892,9 @@ fn champ_texte<'a, F>(
 where
     F: Fn(String) -> Message + 'a,
 {
-    text_input(exemple, valeur)
+    theme::champ(palette, exemple, valeur)
         .on_input(sur_saisie)
         .width(largeur)
-        .padding(6)
-        .size(12)
         .into()
 }
 
@@ -2306,31 +2910,27 @@ fn saisie_interne(
     let champ_bas = champ;
     let fleches: Element<'static, Message> = if numerique {
         iced::widget::column![
-            button(text("▲").size(8))
+            button(palette.label("▲").size(8).color(palette.text_muted))
                 .on_press(Message::MiseEnPageMolette(champ_haut, 1))
                 .padding([1, 3])
-                .style(move |_, _| button::Style {
-                    background: None,
-                    text_color: palette.text_muted,
-                    ..Default::default()
-                }),
-            button(text("▼").size(8))
+                .style(move |_, s| theme::bouton_discret(s, palette)),
+            button(palette.label("▼").size(8).color(palette.text_muted))
                 .on_press(Message::MiseEnPageMolette(champ_bas, -1))
                 .padding([1, 3])
-                .style(move |_, _| button::Style {
-                    background: None,
-                    text_color: palette.text_muted,
-                    ..Default::default()
-                }),
+                .style(move |_, s| theme::bouton_discret(s, palette)),
         ]
         .spacing(0)
         .into()
     } else {
         iced::widget::Space::new().width(0.0).into()
     };
-    let champ = champ_texte(exemple, valeur, Length::Fixed(140.0), move |texte| {
-        Message::MiseEnPageChamp(champ, texte)
-    });
+    let champ = champ_texte(
+        palette,
+        exemple,
+        valeur,
+        Length::Fixed(140.0),
+        move |texte| Message::MiseEnPageChamp(champ, texte),
+    );
     let contenu: Element<'static, Message> = if numerique {
         iced::widget::mouse_area(
             row![champ, fleches]
@@ -2359,7 +2959,7 @@ fn saisie_interne(
 ///
 /// Le champ numérique reste à côté : le choix pose une longueur Typst connue,
 /// la saisie permet une valeur exacte hors des quatre propositions.
-fn choix_interligne(_palette: Palette, valeur: &str, champ: Champ) -> Element<'static, Message> {
+fn choix_interligne(palette: Palette, valeur: &str, champ: Champ) -> Element<'static, Message> {
     let options: Vec<String> = INTERLIGNES
         .iter()
         .map(|(libelle, _)| (*libelle).to_string())
@@ -2371,7 +2971,7 @@ fn choix_interligne(_palette: Palette, valeur: &str, champ: Champ) -> Element<'s
         .unwrap_or_else(|| "Personnalisé".to_string());
     let actuelle = valeur.to_string();
 
-    pick_list(options, Some(courante), move |choisi: String| {
+    theme::selecteur(palette, options, Some(courante), move |choisi: String| {
         let nouvelle = INTERLIGNES
             .iter()
             .find(|(libelle, _)| *libelle == choisi)
@@ -2391,11 +2991,16 @@ fn choix_interligne(_palette: Palette, valeur: &str, champ: Champ) -> Element<'s
 }
 
 /// Une liste déroulante.
-fn choix(options: &[&'static str], valeur: &str, champ: Champ) -> Element<'static, Message> {
+fn choix(
+    palette: Palette,
+    options: &[&'static str],
+    valeur: &str,
+    champ: Champ,
+) -> Element<'static, Message> {
     let options: Vec<String> = options.iter().map(|option| option.to_string()).collect();
     let valeur = valeur.to_string();
 
-    pick_list(options, Some(valeur), move |choisi: String| {
+    theme::selecteur(palette, options, Some(valeur), move |choisi: String| {
         Message::MiseEnPageChamp(champ, choisi)
     })
     .width(Length::Fixed(170.0))
@@ -2403,7 +3008,7 @@ fn choix(options: &[&'static str], valeur: &str, champ: Champ) -> Element<'stati
 }
 
 /// Le choix de la langue des dates : le libellé écrit le code.
-fn choix_langue(valeur: &str, champ: Champ) -> Element<'static, Message> {
+fn choix_langue(palette: Palette, valeur: &str, champ: Champ) -> Element<'static, Message> {
     let libelles: Vec<String> = LANGUES_DATES
         .iter()
         .map(|(libelle, _)| libelle.to_string())
@@ -2414,7 +3019,7 @@ fn choix_langue(valeur: &str, champ: Champ) -> Element<'static, Message> {
         .map(|(libelle, _)| libelle.to_string())
         .unwrap_or_else(|| "français".to_string());
 
-    pick_list(libelles, Some(courant), move |choisi: String| {
+    theme::selecteur(palette, libelles, Some(courant), move |choisi: String| {
         let code = LANGUES_DATES
             .iter()
             .find(|(libelle, _)| *libelle == choisi)
@@ -2429,6 +3034,7 @@ fn choix_langue(valeur: &str, champ: Champ) -> Element<'static, Message> {
 /// Un choix avec une entrée « défaut » : elle mappe sur la valeur vide,
 /// qui laisse les défauts du moteur parler.
 fn choix_defaut_vide(
+    palette: Palette,
     options: &[&'static str],
     valeur: &str,
     champ: Champ,
@@ -2441,7 +3047,7 @@ fn choix_defaut_vide(
         valeur.to_string()
     };
 
-    pick_list(choix, Some(affiche), move |choisi: String| {
+    theme::selecteur(palette, choix, Some(affiche), move |choisi: String| {
         let valeur = if choisi == "défaut" {
             String::new()
         } else {
@@ -2462,6 +3068,7 @@ fn choix_defaut_vide(
 /// inscrit au passage la valeur tapée (« une saisie valide se garde telle
 /// quelle ») ; choisir dans le menu pose le nom exact.
 fn choix_police<'a>(
+    palette: Palette,
     valeur: &str,
     champ: Champ,
     combo: &'a iced::widget::combo_box::State<String>,
@@ -2471,21 +3078,29 @@ fn choix_police<'a>(
 
     let menu = combo_box(
         combo,
-        "nom de la police",
+        "Nom de la police",
         Some(&selection),
         move |famille: String| Message::MiseEnPageChamp(champ, famille),
     )
     .on_input(move |texte| Message::MiseEnPageChamp(champ, texte))
-    .padding([4, 8])
+    .font(palette.interface)
+    .size(theme::jetons::CORPS)
+    .padding(theme::jetons::PAD_CHAMP)
+    .input_style(move |_, s| theme::champ_style(s, palette))
+    .menu_style(move |_| theme::menu_selecteur_style(palette))
     .width(Length::Fixed(220.0));
 
     let apercu = if pour_apercu.is_empty() {
-        text("Aa Bb Cc — le texte se compose ainsi").size(14)
+        palette
+            .label("Aa Bb Cc — le texte se compose ainsi")
+            .size(theme::jetons::SOUS_TITRE)
     } else {
-        text("Aa Bb Cc — le texte se compose ainsi").font(iced::Font {
-            family: iced::font::Family::Name(crate::theming::intern_family(&pour_apercu)),
-            ..Default::default()
-        })
+        text("Aa Bb Cc — le texte se compose ainsi")
+            .size(theme::jetons::SOUS_TITRE)
+            .font(iced::Font {
+                family: iced::font::Family::Name(crate::theming::intern_family(&pour_apercu)),
+                ..Default::default()
+            })
     };
 
     row![menu, apercu]
@@ -2511,13 +3126,14 @@ fn pastille(palette: Palette, valeur: &str, champ: Champ) -> Element<'static, Me
                 border: iced::Border {
                     color: palette.border,
                     width: 1.0,
-                    radius: 4.0.into(),
+                    radius: theme::jetons::RAYON_PETIT.into(),
                 },
                 ..Default::default()
             }),
     )
     .padding(0)
     .on_press(Message::PickerCouleurPourReglage(champ))
+    .style(move |_, s| theme::bouton_discret(s, palette))
     .into()
 }
 

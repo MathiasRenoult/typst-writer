@@ -8,7 +8,7 @@
 //! Ses deux visages : choisir une référence, donner la page, ajouter une autre
 //! référence à la même note ; ou la liste de complétion du serveur.
 
-use iced::widget::{Space, button, column, container, row, text_input};
+use iced::widget::{Space, button, column, container, row};
 use iced::{Alignment, Element, Length};
 
 use crate::app::composeur::{Composeur, Etape};
@@ -42,14 +42,14 @@ pub fn view(state: &State) -> Element<'_, Message> {
         return container(Space::new()).into();
     };
 
-    let recherche: Element<'_, Message> = text_input("Chercher un livre", &open.typed)
+    let recherche: Element<'_, Message> = theme::champ(palette, "Chercher un livre", &open.typed)
         .id(iced::widget::Id::new("completion-champ"))
         .on_input(Message::CompletionChercher)
         .into();
 
     let entete = row![
         palette
-            .label("Choisir une référence")
+            .label_gras("Choisir une référence")
             .size(theme::jetons::TITRE),
         Space::new().width(Length::Fill),
         palette
@@ -101,277 +101,270 @@ pub(super) fn contenu_composeur<'a>(
     palette: Palette,
     intermediaire: bool,
 ) -> Element<'a, Message> {
+    let apercu = composeur.apercu(intermediaire);
     let (titre, invite, raccourcis) = match composeur.etape {
         Etape::Reference => (
-            if composeur.references.is_empty() {
+            if composeur.rang.is_some() {
+                "Modifier la référence"
+            } else if composeur.references.is_empty() {
                 "Choisir une référence"
             } else {
-                "Ajouter une référence à la même note"
+                "Ajouter une référence"
             },
-            "Chercher une clé…",
-            "↑↓ · Tab : page · Entrée : insérer · Échap",
+            "Auteur, titre, année ou clé…",
+            if apercu.is_empty() {
+                "Essayez moins de mots ou saisissez une clé complète."
+            } else if composeur.ajout_en_attente() {
+                "↑ Modifier la note  ·  Tab Ajouter  ·  Entrée Terminer"
+            } else {
+                "↑ ↓ Choisir  ·  Tab Page  ·  Entrée Insérer"
+            },
         ),
         Etape::Page => (
-            "Numéro de page",
-            "p. 45, pp. 12-15, chap. 3…",
-            "Tab : autre référence · Entrée · Échap",
+            "Page (facultative)",
+            "42 ou 42–45",
+            "Maj+Tab Retour  ·  Tab Autre référence  ·  Entrée Insérer",
         ),
     };
-
-    let entete = row![
-        palette.label(titre).size(theme::jetons::TITRE),
-        Space::new().width(Length::Fill),
+    let mut entete = row![palette.label_gras(titre).size(theme::jetons::TITRE)]
+        .spacing(theme::jetons::PAS)
+        .align_y(Alignment::Center);
+    if composeur.etape == Etape::Reference && !composeur.visibles().is_empty() {
+        entete = entete.push(
+            palette
+                .label(format!(
+                    "{} / {}",
+                    composeur.selection + 1,
+                    composeur.visibles().len()
+                ))
+                .size(theme::jetons::DETAIL)
+                .color(palette.text_muted),
+        );
+    }
+    let entete = entete.push(Space::new().width(Length::Fill)).push(
         palette
-            .label("Échap pour fermer")
+            .label("Échap Annuler")
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
-    ]
-    .spacing(theme::jetons::PAS)
-    .align_y(Alignment::Center);
+    );
 
-    // Un seul champ pour les deux étapes : la forme de la fenêtre ne change
-    // jamais quand l'étape change, et le focus y demeure.
-    let champ: Element<'_, Message> = text_input(invite, &composeur.saisie)
+    // Le champ reste au même rang dans l'arbre de widgets aux deux étapes.
+    let champ = theme::champ(palette, invite, &composeur.saisie)
         .id(Composeur::champ_id())
         .on_input(Message::ComposeurSaisie)
-        .padding(6)
-        .width(Length::Fixed(LARGEUR))
-        .into();
-
-    let note = lignes_note(composeur, palette);
-
-    let corps = match composeur.etape {
-        Etape::Reference => liste_references(composeur, palette),
-        Etape::Page => container(
-            container(
+        .width(Length::Fill);
+    let mut contenu = column![entete, champ].spacing(theme::jetons::PAS);
+    if !composeur.references.is_empty() {
+        contenu = contenu.push(lignes_note(composeur, palette));
+    }
+    contenu = match composeur.etape {
+        Etape::Reference => contenu.push(liste_references(composeur, palette)),
+        Etape::Page => contenu.push(
+            column![
                 palette
-                    .label("La page s'écrit comme elle apparaîtra dans la note.")
+                    .label("Saisissez le numéro seul. Le style de citation règle l’affichage.")
                     .size(theme::jetons::CORPS)
                     .color(palette.text_muted),
-            )
-            .width(Length::Fill)
-            .height(Length::Fixed(28.0))
-            .padding([5, 8]),
-        )
-        .width(Length::Fixed(LARGEUR))
-        .style(bubble_style(palette))
-        .into(),
+                row![
+                    button(palette.label("Retour").size(theme::jetons::DETAIL))
+                        .on_press(Message::ComposeurRevenir)
+                        .padding(theme::jetons::PAD_BOUTON_COMPACT)
+                        .style(move |_, s| theme::bouton_secondaire(s, palette)),
+                    button(palette.label("Autre réf.").size(theme::jetons::DETAIL))
+                        .on_press(Message::ComposeurAvancer)
+                        .padding(theme::jetons::PAD_BOUTON_COMPACT)
+                        .style(move |_, s| theme::bouton_secondaire(s, palette)),
+                    Space::new().width(Length::Fill),
+                    button(
+                        palette
+                            .label_gras("Insérer")
+                            .size(theme::jetons::DETAIL)
+                            .color(theme::lisible_sur(palette.accent))
+                    )
+                    .on_press(Message::ComposeurTerminer)
+                    .padding(theme::jetons::PAD_BOUTON_COMPACT)
+                    .style(move |_, s| theme::bouton_principal(s, palette)),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            ]
+            .spacing(8),
+        ),
     };
-
-    // La note telle qu'elle se compose : c'est exactement ce que le document
-    // recevra, et c'est ce qui rend le composeur honnête.
-    let apercu = row![
+    if !apercu.is_empty() {
+        contenu = contenu.push(
+            row![
+                palette
+                    .label("Source")
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
+                container(iced::widget::scrollable(
+                    palette
+                        .label(apercu)
+                        .size(theme::jetons::CORPS)
+                        .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                        .color(palette.text)
+                ))
+                .max_height(48)
+                .width(Length::Fill),
+            ]
+            .spacing(theme::jetons::PAS),
+        );
+    }
+    contenu = contenu.push(
         palette
-            .label("Note")
-            .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
-        palette
-            .label(composeur.apercu(intermediaire))
+            .label(raccourcis)
             .size(theme::jetons::CORPS)
             .color(palette.text),
-    ]
-    .spacing(theme::jetons::PAS)
-    .align_y(Alignment::Center);
-
-    let pied = palette
-        .label(raccourcis)
-        .size(theme::jetons::DETAIL)
-        .color(palette.text_muted);
-
-    let fenetre = container(column![entete, champ, note, corps, apercu, pied].spacing(10))
+    );
+    container(contenu)
         .width(Length::Fixed(LARGEUR + 32.0))
         .padding(16)
-        .style(bubble_style(palette));
-
-    fenetre.into()
+        .style(bubble_style(palette))
+        .into()
 }
 
-/// Le fond d'un bouton au survol : une brume, jamais un bloc.
-///
-/// La sélection ne colore pas la boîte — c'est sa **bordure** qui se teinte.
-/// Le survol n'est qu'un soupçon de surface, pour dire que ça se clique.
-fn survol(status: button::Status, palette: Palette) -> Option<iced::Background> {
-    match status {
-        button::Status::Hovered | button::Status::Pressed => Some(palette.surface_hover.into()),
-        _ => None,
-    }
+/// La sélection clavier se distingue du simple survol, même sans pointeur.
+fn style_ligne(palette: Palette, selection: bool, status: button::Status) -> button::Style {
+    theme::bouton_liste(status, palette, selection)
 }
 
-/// Les lignes de la note : chacune se reprend, à son rang.
-///
-/// Cliquer une ligne remet sa clé et sa page sous les doigts — c'est la
-/// première, la deuxième, ou celle qu'on veut — et la réécriture la remet à
-/// sa place. L'ordre de la note ne bouge jamais.
-fn lignes_note<'a>(composeur: &'a Composeur, palette: Palette) -> Element<'a, Message> {
-    let mut liste = column![].spacing(0.0).width(Length::Fixed(LARGEUR));
+/// Un titre ou une clé très longs ne doivent pas pousser le choix hors de la bulle.
+fn ligne_courte(texte: iced::widget::Text<'_>) -> Element<'_, Message> {
+    container(texte.wrapping(iced::widget::text::Wrapping::None))
+        .width(Length::Fill)
+        .clip(true)
+        .into()
+}
 
+/// Les références déjà retenues se reprennent chacune à leur rang.
+fn lignes_note(composeur: &Composeur, palette: Palette) -> Element<'_, Message> {
+    let mut liste = column![].width(Length::Fill);
     for (index, reference) in composeur.references.iter().enumerate() {
         let tenue = composeur.rang == Some(index);
-        let page = reference.page.as_deref().unwrap_or("");
-
-        let mut ligne = row![]
-            .width(Length::Fill)
-            .padding([4, 8])
-            .spacing(theme::jetons::PAS)
-            .align_y(Alignment::Center);
-
-        ligne = ligne.push(
+        let ligne = row![
             palette
-                .label(format!("{}", index + 1))
+                .label((index + 1).to_string())
                 .size(theme::jetons::DETAIL)
-                .color(if tenue {
-                    palette.accent
-                } else {
-                    palette.text_muted
-                }),
-        );
-
-        ligne = ligne.push(
+                .color(palette.text_muted),
+            ligne_courte(palette.label(&reference.cle).size(theme::jetons::CORPS)),
             palette
-                .label(&reference.cle)
-                .size(theme::jetons::SAILLANT)
-                .color(if tenue { palette.accent } else { palette.text }),
-        );
-
-        ligne = ligne.push(Space::new().width(Length::Fill));
-
-        if !page.is_empty() {
-            ligne = ligne.push(
-                palette
-                    .label(page)
-                    .size(theme::jetons::DETAIL)
-                    .color(if tenue {
-                        palette.accent
-                    } else {
-                        palette.text_muted
-                    }),
-            );
-        }
-
+                .label(reference.page.as_deref().unwrap_or_default())
+                .size(theme::jetons::CORPS),
+        ]
+        .spacing(theme::jetons::PAS)
+        .align_y(Alignment::Center);
         liste = liste.push(
             button(ligne)
                 .width(Length::Fill)
-                .padding([6, 10])
-                .style(move |_, status| button::Style {
-                    background: survol(status, palette),
-                    text_color: if tenue { palette.accent } else { palette.text },
-                    border: iced::Border {
-                        color: if tenue {
-                            palette.accent
-                        } else {
-                            iced::Color::TRANSPARENT
-                        },
-                        width: if tenue { 1.5 } else { 1.0 },
-                        radius: theme::jetons::RAYON.into(),
-                    },
-                    ..Default::default()
-                })
+                .padding([4, 8])
+                .style(move |_, status| style_ligne(palette, tenue, status))
                 .on_press(Message::ComposeurChoisir(index)),
         );
     }
-
-    if composeur.references.is_empty() {
-        return Space::new()
-            .width(Length::Fixed(LARGEUR))
-            .height(Length::Fixed(0.0))
-            .into();
-    }
-
-    container(liste)
-        .width(Length::Fixed(LARGEUR))
-        .style(bubble_style(palette))
+    container(iced::widget::scrollable(liste))
+        .max_height(96)
+        .width(Length::Fill)
         .into()
 }
 
-/// Les clés citables, filtrées par ce qui est tapé dans le champ.
-fn liste_references<'a>(composeur: &'a Composeur, palette: Palette) -> Element<'a, Message> {
+/// La fenêtre suit la sélection. Les clics désignent toujours le rang absolu
+/// dans les résultats filtrés, et non le rang dans les cinq lignes dessinées.
+fn liste_references(composeur: &Composeur, palette: Palette) -> Element<'_, Message> {
+    use iced::mouse::ScrollDelta;
+    const LIGNES: usize = 5;
     let visibles = composeur.visibles();
-
     if visibles.is_empty() {
-        return container(
-            container(
-                palette
-                    .label(if composeur.cles.is_empty() {
-                        "Aucune référence dans la bibliographie"
-                    } else {
-                        "Aucune référence correspondante"
-                    })
-                    .size(theme::jetons::SAILLANT)
-                    .color(palette.text_muted),
-            )
-            .width(Length::Fill)
-            .height(Length::Fixed(28.0))
-            .padding([5, 8]),
-        )
-        .width(Length::Fixed(LARGEUR))
-        .style(bubble_style(palette))
-        .into();
+        let message = if crate::langage::citation::cle_valide(composeur.saisie.trim()) {
+            "Clé absente de la bibliographie · insertion manuelle"
+        } else if composeur.cles.is_empty() {
+            "Bibliographie vide"
+        } else {
+            "Aucune référence ne contient tous ces mots."
+        };
+        return palette
+            .label(message)
+            .size(theme::jetons::CORPS)
+            .color(palette.text_muted)
+            .into();
     }
-
-    let mut liste = column![].spacing(0.0).width(Length::Fixed(LARGEUR));
-
-    for (position, index) in visibles.iter().enumerate() {
-        let (cle, genre, _) = &composeur.cles[*index];
-        let selected = composeur.sur_palette() && position == composeur.selection;
-
-        let mut ligne = row![]
-            .width(Length::Fill)
-            .padding([5, 8])
-            .spacing(theme::jetons::PAS)
-            .align_y(Alignment::Center);
-
-        ligne = ligne.push(
-            palette
-                .label(cle)
-                .size(theme::jetons::SAILLANT)
-                .color(if selected {
-                    palette.accent
-                } else {
-                    palette.text
-                }),
-        );
-
-        ligne = ligne.push(Space::new().width(Length::Fill));
-
-        ligne = ligne.push(
+    let debut = composeur
+        .selection
+        .saturating_sub(LIGNES / 2)
+        .min(visibles.len().saturating_sub(LIGNES));
+    let mut liste = column![].width(Length::Fill);
+    for (position, index) in visibles.iter().enumerate().skip(debut).take(LIGNES) {
+        let (cle, genre, details) = &composeur.cles[*index];
+        let selection = composeur.sur_palette() && position == composeur.selection;
+        let entete = row![
+            ligne_courte(palette.label(cle).size(theme::jetons::SAILLANT)),
             palette
                 .label(genre)
                 .size(theme::jetons::DETAIL)
-                .color(if selected {
-                    palette.accent
-                } else {
-                    palette.text_muted
-                }),
-        );
-
+                .color(palette.text_muted),
+        ]
+        .spacing(theme::jetons::PAS)
+        .align_y(Alignment::Center);
+        let mut ligne = column![entete].spacing(1);
+        if !details.is_empty() {
+            ligne = ligne.push(ligne_courte(
+                palette
+                    .label(details)
+                    .size(theme::jetons::CORPS)
+                    .color(palette.text_muted),
+            ));
+        }
         liste = liste.push(
             button(ligne)
                 .width(Length::Fill)
-                .padding([6, 10])
-                .style(move |_, status| button::Style {
-                    background: survol(status, palette),
-                    text_color: if selected {
-                        palette.accent
-                    } else {
-                        palette.text
-                    },
-                    border: iced::Border {
-                        color: if selected {
-                            palette.accent
-                        } else {
-                            iced::Color::TRANSPARENT
-                        },
-                        width: if selected { 1.5 } else { 1.0 },
-                        radius: theme::jetons::RAYON.into(),
-                    },
-                    ..Default::default()
-                })
+                .padding([5, 8])
+                .style(move |_, status| style_ligne(palette, selection, status))
                 .on_press(Message::ComposeurPrendre(position)),
         );
     }
-
-    container(liste)
-        .width(Length::Fixed(LARGEUR))
-        .style(bubble_style(palette))
+    iced::widget::mouse_area(liste)
+        .on_scroll(move |delta| {
+            let y = match delta {
+                ScrollDelta::Lines { y, .. } | ScrollDelta::Pixels { y, .. } => y,
+            };
+            if y < 0.0 {
+                Message::ComposeurDeplacer(1)
+            } else if y > 0.0 && composeur.selection > 0 {
+                Message::ComposeurDeplacer(-1)
+            } else {
+                Message::Rien
+            }
+        })
         .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use iced::advanced::widget::Tree;
+
+    #[test]
+    fn la_bulle_ne_construit_pas_un_widget_par_notice_du_projet() {
+        fn taille(arbre: &Tree) -> usize {
+            1 + arbre.children.iter().map(taille).sum::<usize>()
+        }
+        let mesurer = |nombre| {
+            let mut note = Composeur::ouvert(
+                (0..nombre)
+                    .map(|i| {
+                        (
+                            format!("cle{i}"),
+                            "book".into(),
+                            "Dupont · 2023 · Théologie".into(),
+                        )
+                    })
+                    .collect(),
+                0,
+            );
+            note.deplacer(nombre / 2);
+            let vue = contenu_composeur(&note, Palette::from_theme(&iced::Theme::Dark), true);
+            taille(&Tree::new(&vue))
+        };
+        assert_eq!(mesurer(1000), mesurer(20));
+    }
 }

@@ -111,10 +111,8 @@ pub(super) fn update(state: &mut State, message: Message) -> Option<Task<Message
             };
 
             let avant = state.editor.content();
-            let rempli = crate::project::metadonnees::remplacer_les_balises(
-                &avant,
-                &dialogue.metadonnees,
-            );
+            let rempli =
+                crate::project::metadonnees::remplacer_les_balises(&avant, &dialogue.metadonnees);
 
             if rempli == avant {
                 state.note = Some(crate::app::state::Note::info(
@@ -129,20 +127,21 @@ pub(super) fn update(state: &mut State, message: Message) -> Option<Task<Message
                 .replace_span(0, avant.len(), &rempli)
                 .map(Message::Editor);
             state.note = Some(crate::app::state::Note::info(
-                "Les balises de métadonnées sont remplacées par leurs valeurs."
-                    .to_string(),
+                "Les balises de métadonnées sont remplacées par leurs valeurs.".to_string(),
             ));
 
             tache
         }
 
         Message::MetaChamp(ancienne, nouvelle, valeur) => {
-            // Les clés système sont réservées (bug-report-10, 4.5) : une
-            // métadonnée ne s'appelle ni `date` ni `glo` — sa balise
-            // `{clé}` se confondrait avec une balise de la langue.
-            if crate::project::metadonnees::cle_reservee(&nouvelle) {
+            // L'édition directe du titre du document depuis Normes → Métadonnées
+            // reste autorisée ; seule la création de clés personnalisées portant
+            // un nom réservé par le langage est bloquée.
+            let est_titre_systeme =
+                ancienne.eq_ignore_ascii_case("titre") && nouvelle.eq_ignore_ascii_case("titre");
+            if !est_titre_systeme && crate::project::metadonnees::cle_reservee(&nouvelle) {
                 state.note = Some(crate::app::state::Note::erreur(format!(
-                    "« {nouvelle} » est un nom réservé par le langage —                     choisissez-en un autre."
+                    "« {nouvelle} » est un nom réservé par le langage — choisissez-en un autre."
                 )));
 
                 return Some(Task::none());
@@ -314,6 +313,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Option<Task<Message
         Message::MiseEnPagePanneau(panneau) => {
             if let Some(dialogue) = state.mise_en_page.as_mut() {
                 dialogue.panneau = panneau;
+                dialogue.recherche.clear();
             }
 
             Task::none()
@@ -322,6 +322,29 @@ pub(super) fn update(state: &mut State, message: Message) -> Option<Task<Message
         Message::MiseEnPagePanneauPlugins(panneau) => {
             if let Some(dialogue) = state.mise_en_page.as_mut() {
                 dialogue.panneau_plugins = panneau;
+                dialogue.recherche.clear();
+            }
+
+            Task::none()
+        }
+
+        Message::MiseEnPageRecherche(requete) => {
+            if let Some(dialogue) = state.mise_en_page.as_mut() {
+                dialogue.recherche = requete;
+            }
+
+            Task::none()
+        }
+
+        Message::MiseEnPageAller { plugins, panneau } => {
+            if let Some(dialogue) = state.mise_en_page.as_mut() {
+                dialogue.plugins = plugins;
+                if plugins {
+                    dialogue.panneau_plugins = panneau;
+                } else {
+                    dialogue.panneau = panneau;
+                }
+                dialogue.recherche.clear();
             }
 
             Task::none()
@@ -471,7 +494,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Option<Task<Message
 
 /// Ouvre le panneau de travail — les normes, ou les paramètres des plugins.
 fn ouvrir_panneau(state: &mut State, plugins: bool) -> Task<Message> {
-    let reglages = mise_en_page::charger(&state.project.dir);
+    let mut reglages = mise_en_page::charger(&state.project.dir);
     let accroche_manquante = mise_en_page::accroche_manquante(&state.project.dir);
     let apercu_style = crate::typst::styles::apercu_du_style(
         &state.project.dir,
@@ -485,15 +508,42 @@ fn ouvrir_panneau(state: &mut State, plugins: bool) -> Task<Message> {
     let styles_zotero = crate::zotero::data_dir()
         .map(|dir| crate::zotero::styles::installed(&dir.join("styles")))
         .unwrap_or_default();
-    let norme_chargee =
+
+    // Toujours garantir un modèle chargé à l'ouverture des normes :
+    // priorité à l'association du document, puis à une correspondance exacte,
+    // puis au premier modèle disponible dans la bibliothèque.
+    let mut norme_chargee =
         crate::project::norme_du_document_ou_correspondante(&state.project.dir, &reglages);
+    let mut modifie = false;
+
+    if norme_chargee.is_empty() {
+        let noms = crate::project::noms_de_normes();
+        if let Some(repli) = noms
+            .iter()
+            .find(|n| n.eq_ignore_ascii_case("standard"))
+            .or_else(|| noms.iter().find(|n| n.eq_ignore_ascii_case("classique")))
+            .or_else(|| noms.first())
+            .cloned()
+        {
+            if let Some(modele) = crate::project::norme(&repli) {
+                let fichier_existe = state.project.dir.join("mise-en-page.toml").exists();
+                if fichier_existe {
+                    modifie = reglages != modele;
+                } else {
+                    reglages = modele;
+                }
+            }
+            norme_chargee = repli;
+        }
+    }
 
     state.mise_en_page = Some(DialogueMiseEnPage {
         metadonnees: crate::project::metadonnees::Metadonnees::charger(&state.project.dir),
         norme: norme_chargee.clone(),
         profil_nom: String::new(),
         norme_originale: norme_chargee,
-        modifie: false,
+        modifie,
+        recherche: String::new(),
         reglages,
         plugins,
         panneau: 0,

@@ -5,7 +5,7 @@
 //! « J'aimerais qu'une GUI lui permette de paramétrer son truc comme il
 //! le veut » : voici la maison.
 
-use iced::widget::{button, column, container, pick_list, row, text_input};
+use iced::widget::{column, container, row};
 use iced::{Element, Length, Theme};
 
 use crate::app::Message;
@@ -25,20 +25,25 @@ pub fn view(state: &State) -> Element<'_, Message> {
 
     let mut carte = column![
         palette
-            .label("Insérer une extension")
-            .size(theme::jetons::SAILLANT),
+            .label_gras("Insérer une extension")
+            .size(theme::jetons::TITRE),
     ]
     .spacing(10);
 
     if exts.len() > 1 {
         let noms: Vec<&'static str> = exts.iter().map(|e| e.nom()).collect();
-        carte = carte.push(pick_list(noms, Some(ext.nom()), |choisi: &'static str| {
-            let rang = crate::extensions::extensions()
-                .iter()
-                .position(|e| e.nom() == choisi)
-                .unwrap_or_default();
-            Message::ExtensionChoisir(rang)
-        }));
+        carte = carte.push(theme::selecteur(
+            palette,
+            noms,
+            Some(ext.nom()),
+            |choisi: &'static str| {
+                let rang = crate::extensions::extensions()
+                    .iter()
+                    .position(|e| e.nom() == choisi)
+                    .unwrap_or_default();
+                Message::ExtensionChoisir(rang)
+            },
+        ));
     }
 
     for (cle, defaut) in ext.parametres() {
@@ -50,33 +55,33 @@ pub fn view(state: &State) -> Element<'_, Message> {
         let pour_cle = (*cle).to_string();
         carte = carte.push(
             row![
-                palette.label(*cle).size(theme::jetons::DETAIL),
-                text_input(defaut, valeur)
+                palette
+                    .label(*cle)
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
+                theme::champ(palette, defaut, valeur)
                     .on_input(move |v| Message::ExtensionParam(pour_cle.clone(), v))
-                    .padding([4, 8])
                     .width(Length::Fill),
             ]
-            .spacing(8),
+            .spacing(8)
+            .align_y(iced::Alignment::Center),
         );
     }
 
-    carte = carte.push(
+    carte = carte.push(theme::separateur_horizontal(palette)).push(
         row![
-            button(
-                palette
-                    .label("Poser dans le document")
-                    .size(theme::jetons::DETAIL),
-            )
-            .on_press(Message::ExtensionInserer)
-            .padding([5, 12]),
-            button(palette.label("Annuler").size(theme::jetons::DETAIL))
-                .on_press(Message::ExtensionAnnuler)
-                .padding([5, 12]),
+            iced::widget::Space::new().width(Length::Fill),
+            theme::action_secondaire(palette, "Annuler", Message::ExtensionAnnuler),
+            theme::action_principale(palette, "Insérer", Some(Message::ExtensionInserer),),
         ]
-        .spacing(8),
+        .spacing(theme::jetons::PAS)
+        .align_y(iced::Alignment::Center),
     );
 
-    let carte = container(carte).padding(18).style(theme::panneau(palette));
+    let carte = container(carte)
+        .width(Length::Fixed(460.0))
+        .padding(theme::jetons::PAD_DIALOGUE)
+        .style(theme::panneau(palette));
 
     crate::ui::voile(
         container(carte)

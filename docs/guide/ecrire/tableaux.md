@@ -1,5 +1,11 @@
 # Tableaux
 
+Sur une ligne vide, utilisez `Ctrl+Maj+M` ou `Ctrl+K` puis « tableau ».
+Le nombre de lignes est sélectionné. Indiquez de 1 à 200 lignes, en-tête
+compris, puis `Tab` et de 1 à 20 colonnes. Le titre est facultatif.
+`Entrée` insère la grille et place le curseur dans la première cellule ;
+`Échap` revient au texte sans insérer.
+
 Un tableau s'écrit avec la grille Markdown et sa ligne de séparation :
 
 ```text
@@ -44,10 +50,13 @@ existe ; sinon le texte du lien reste affiché.
 - `Entrée` / `Maj+Entrée` : même colonne, ligne suivante / précédente ;
 - `Ctrl+Tab` : insérer une colonne vide à droite ;
 - `Ctrl+Entrée` : insérer une ligne vide sous la ligne courante ;
-- `Ctrl+Suppr` : supprimer la ligne de données courante ;
-- `Maj+Suppr` : supprimer la colonne courante ;
+- `Ctrl+Suppr` / `Ctrl+Retour` / `Maj+Suppr` : conservent l'édition normale
+  dans la cellule (mot suivant / précédent / sélection) ;
 - `Ctrl+Maj+flèches` : déplacer la rangée ou la colonne ;
-- clic droit sur l'en-tête d'une colonne : tourner son alignement.
+- clic droit sur une cellule : menu contextuel complet et défilable
+  (alignement Gauche/Centré/Droite, ajout/suppression/duplication de lignes et
+  colonnes, tri croissant/décroissant, vidage de cellule, reformatage, sortie
+  et suppression).
 
 Dès que le curseur change de cellule ou qu'une commande réussit, le tableau
 courant est aligné automatiquement. Les colonnes prennent la largeur de leur

@@ -1,4 +1,4 @@
-# Décor explicite d'un bloc
+# Décor et style explicite d'un bloc
 
 Les mesures d'un bloc viennent normalement des [normes](../normes/couleurs-decor.md).
 Quand un bloc doit paraître autrement, une ligne de propriétés le précède :
@@ -9,52 +9,51 @@ Quand un bloc doit paraître autrement, une ligne de propriétés le précède :
 ```
 
 La ligne s'applique au bloc qui suit : citation, paragraphe, tableau, liste,
-image. Les propriétés sont des paires `clé=valeur` ; une valeur qui contient
-une espace s'écrit entre accolades :
+image. Les propriétés sont des mots-clés simples ou des paires `clé=valeur` ;
+une valeur qui contient une espace s'écrit entre accolades :
 
 ```text
-{{remplissage={gradient.linear(#blue, #red)} marge=10pt}}
-> un bloc teinté
+{{centré police="Libertinus Serif" taille=12pt couleur=navy}}
+Un passage mis en forme.
+
+{{colonnes=2 gouttiere=1.5em}}
+> Un bloc sur deux colonnes.
 ```
 
-## Les clés
+## Mots-clés rapides
+
+| Mot-clé | Effet |
+| --- | --- |
+| `centré`, `gauche`, `droite` | aligne le bloc horizontalement |
+| `justifié` | justifie les paragraphes du bloc |
+| `gras`, `italique` | applique une graisse ou une italique au texte du bloc |
+| `encadré`, `plein`, `ombre` | encadre avec les réglages du décor, remplit le fond ou ajoute une ombre légère |
+| `insécable` (`non-secable`) | empêche le bloc d'être coupé sur deux pages |
+| `collant`, `rogné` | garde le bloc solidaire du suivant (`sticky`) ou rogne ce qui déborde (`clip`) |
+
+## Propriétés `clé=valeur`
 
 | Clé | Argument Typst | Exemple |
 | --- | --- | --- |
 | `largeur` | `width` | `50%`, `12cm`, `auto` |
 | `hauteur` | `height` | `4cm`, `auto` |
 | `bordure` | `stroke` | `1pt`, `red`, `(paint: gray, thickness: 1pt)` |
-| `remplissage` | `fill` | `luma(240)`, `#ff0000`, `gradient.linear(…)` |
+| `remplissage` | `fill` | `luma(240)`, `#ff0000`, `{gradient.linear(#blue, #red)}` |
 | `rayon` | `radius` | `4pt`, `(top-left: 4pt)` |
 | `marge` | `inset` | `8pt`, `(x: 4pt, y: 8pt)` |
 | `marge_ext` | `outset` | `2pt` |
 | `espace` | `spacing` | `1em` |
+| `alignement` (`align`) | `#align(...)` | `gauche`, `centré`, `droite` |
+| `police` (`font`) | `font` | `"New Computer Modern"` |
+| `taille` (`size`) | `size` | `11pt`, `0.95em` |
+| `couleur` (`color`) | `fill` du texte | `#2c2b28`, `navy` |
+| `interligne` (`leading`) | `leading` | `0.8em` |
+| `retrait`, `espacement_par`, `justifie` | `#par(...)` | `retrait=1em justifie=true` |
+| `colonnes` (`columns`), `gouttiere` | `#columns(...)` | `colonnes=2 gouttiere=12pt` |
+| `rotation` (`angle`), `echelle` (`scale`) | `#rotate` / `#scale` | `rotation=5deg`, `echelle=90%` |
 
-Une clé inconnue passe telle quelle à Typst. Une valeur invalide ne doit pas
-empêcher le document de se composer : vérifiez le diagnostic et le PDF.
-
-## Exemples
-
-Un encadré sans arrondi :
-
-```text
-{{bordure=0.5pt rayon=0pt marge=6pt}}
-> Une citation.
-```
-
-Un bloc large et teinté :
-
-```text
-{{largeur=80% remplissage=#f7f7f8 marge=10pt}}
-Un paragraphe mis en valeur.
-```
-
-## Ce qui n'existe plus
-
-Les anciens noms de style `{{encadré}}`, `{{plein}}` ou `{{discret}}` ne sont
-plus des propriétés : ils restent du texte. Utilisez un
-[callout](../plugins/callouts.md) pour une intention de ton, ou les paires
-`clé=valeur` pour une mesure explicite.
+Une clé inconnue passe telle quelle à `#block(...)`. Une valeur invalide ne
+casse pas l'éditeur : vérifiez le diagnostic et le PDF.
 
 ## Voir aussi
 

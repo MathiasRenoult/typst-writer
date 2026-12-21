@@ -8,11 +8,19 @@
 use crate::app::Message;
 use crate::app::state::State;
 use crate::ui::theme;
-use iced::widget::{Space, button, column, container, row, text_input};
+use iced::widget::{Space, button, column, container, row};
 use iced::{Element, Length};
 
 /// La largeur de la fenêtre.
 const LARGEUR: f32 = 460.0;
+
+/// L'identifiant du champ de filtre.
+///
+/// Le registre s'ouvre pour chercher : sans le clavier dans ce champ, la
+/// frappe se perdait — ni le filtre ni l'éditeur ne la recevaient.
+pub fn id_filtre() -> iced::widget::Id {
+    iced::widget::Id::new("registre-personnes-filtre")
+}
 
 /// La couche : la fenêtre quand elle est ouverte, rien sinon.
 pub fn view(state: &State) -> Element<'_, Message> {
@@ -25,14 +33,27 @@ pub fn view(state: &State) -> Element<'_, Message> {
 
     let mut liste = column![].spacing(4);
 
+    let mut trouve = false;
     for entree in &state.plugins.personnes.entrees {
         let cherche = filtre.is_empty()
             || entree.cle.to_lowercase().contains(&filtre)
             || entree.nom.to_lowercase().contains(&filtre)
             || entree
+                .nom_simple
+                .as_deref()
+                .is_some_and(|s| s.to_lowercase().contains(&filtre))
+            || entree
+                .alias
+                .as_deref()
+                .is_some_and(|a| a.to_lowercase().contains(&filtre))
+            || entree
                 .tri
                 .as_deref()
                 .is_some_and(|tri| tri.to_lowercase().contains(&filtre))
+            || entree
+                .qualite
+                .as_deref()
+                .is_some_and(|q| q.to_lowercase().contains(&filtre))
             || entree
                 .variantes
                 .iter()
@@ -41,6 +62,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
         if !cherche {
             continue;
         }
+        trouve = true;
 
         let dates =
             entree.dates_pour(crate::mise_en_page::modele::FormeDatesPersonne::NaissanceMort);
@@ -52,89 +74,109 @@ pub fn view(state: &State) -> Element<'_, Message> {
 
         let rang = row![
             column![
-                palette.label(entree.nom_affiche()).size(13),
+                palette
+                    .label_gras(entree.nom_affiche())
+                    .size(theme::jetons::SAILLANT),
                 palette
                     .label(if details.is_empty() {
                         entree.cle.clone()
                     } else {
                         details
                     })
-                    .size(11)
+                    .size(theme::jetons::DETAIL)
                     .color(palette.text_muted),
             ]
             .spacing(2),
             Space::new().width(Length::Fill),
             button(palette.label("Insérer").size(theme::jetons::DETAIL))
                 .on_press(Message::PersonnesInserer(entree.cle.clone()))
-                .padding([5, 10]),
+                .padding([5, 10])
+                .style(move |_, s| theme::bouton_secondaire(s, palette)),
             button(theme::icon(
                 lucide_icons::iced::icon_pencil::<iced::Theme>(),
                 12.0,
                 palette.text_muted,
             ))
             .on_press(Message::PersonnesModifier(entree.cle.clone()))
-            .padding(6),
+            .padding(6)
+            .style(move |_, s| theme::bouton_discret(s, palette)),
             button(theme::icon(
                 lucide_icons::iced::icon_trash_2::<iced::Theme>(),
                 12.0,
-                palette.danger,
+                palette.text_muted,
             ))
             .on_press(Message::PersonnesSupprimer(entree.cle.clone()))
-            .padding(6),
+            .padding(6)
+            .style(move |_, s| theme::bouton_danger(s, palette)),
         ]
         .spacing(6)
         .align_y(iced::Alignment::Center)
         .width(Length::Fill);
 
-        liste = liste.push(rang);
-    }
-
-    let gestes = row![
-        button(
-            palette
-                .label("Ajouter une personne")
-                .size(theme::jetons::DETAIL)
-        )
-        .on_press(Message::PersonnesCreer)
-        .padding([5, 12]),
-        button(palette.label("Insérer l'index").size(theme::jetons::DETAIL))
-            .on_press(Message::PersonnesIndexInserer)
-            .padding([5, 12]),
-        button(palette.label("Fermer").size(theme::jetons::DETAIL))
-            .on_press(Message::PersonnesFenetreFermer)
-            .padding([5, 12]),
-    ]
-    .spacing(8);
-
-    let mut carte = column![
-        palette.label("Personnes citées").size(theme::jetons::TITRE),
-        palette
-            .label("Le registre du projet — aucune mention n'est devinée dans le texte.")
-            .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
-        text_input("chercher un nom", &state.plugins.personnes.filtre)
-            .on_input(Message::PersonnesFiltrer)
-            .padding(6),
-        iced::widget::scrollable(liste).height(Length::Fixed(300.0)),
-        gestes,
-    ]
-    .spacing(12)
-    .width(Length::Fixed(LARGEUR));
-
-    if state.plugins.personnes.entrees.is_empty() {
-        carte = carte.push(
-            palette
-                .label("Aucune personne encore : ajoutez la première, puis citez-la par {{p clé}}.")
-                .size(theme::jetons::DETAIL)
-                .color(palette.text_muted),
+        liste = liste.push(
+            container(rang)
+                .padding([6, 8])
+                .style(theme::surface_douce(palette)),
         );
     }
 
-    crate::ui::voile(
-        container(container(carte).padding(18).style(theme::panneau(palette)))
+    if !trouve {
+        let message = if state.plugins.personnes.entrees.is_empty() {
+            "Aucune personne encore : ajoutez la première, puis citez-la par {{p clé}}."
+        } else {
+            "Aucune personne ne correspond à cette recherche."
+        };
+        liste = liste.push(
+            container(
+                palette
+                    .label(message)
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
+            )
+            .padding(20)
             .width(Length::Fill)
-            .height(Length::Fill)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill),
+            .center_x(Length::Fill),
+        );
+    }
+
+    let gestes = row![
+        theme::action_principale(
+            palette,
+            "Ajouter une personne",
+            Some(Message::PersonnesCreer)
+        ),
+        theme::action_secondaire(palette, "Insérer l'index", Message::PersonnesIndexInserer),
+        Space::new().width(Length::Fill),
+        theme::action_secondaire(palette, "Fermer", Message::PersonnesFenetreFermer),
+    ]
+    .spacing(theme::jetons::PAS)
+    .align_y(iced::Alignment::Center);
+
+    let carte = column![
+        theme::entete_dialogue(
+            palette,
+            "Personnes citées",
+            Some("Le registre du projet — aucune mention n'est devinée dans le texte."),
+        ),
+        theme::champ(palette, "Chercher un nom…", &state.plugins.personnes.filtre)
+            .id(id_filtre())
+            .on_input(Message::PersonnesFiltrer),
+        iced::widget::scrollable(liste).height(Length::Fixed(300.0)),
+        theme::separateur_horizontal(palette),
+        gestes,
+    ]
+    .spacing(theme::jetons::GRAND_PAS)
+    .width(Length::Fixed(LARGEUR));
+
+    crate::ui::voile(
+        container(
+            container(carte)
+                .padding(theme::jetons::PAD_DIALOGUE)
+                .style(theme::panneau(palette)),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill),
     )
 }

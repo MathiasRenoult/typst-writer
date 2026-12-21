@@ -7,7 +7,7 @@
 use crate::app::Message;
 use crate::plugins::bible::{ReferenceEdition, Traduction, livres};
 use crate::ui::theme::{self, Palette};
-use iced::widget::{Space, button, column, container, pick_list, row, text_input};
+use iced::widget::{Space, column, container, row};
 use iced::{Alignment, Element, Length};
 
 /// Le premier champ du formulaire : le chapitre, qui reçoit le clavier.
@@ -42,7 +42,7 @@ fn fenetre<'a>(
 
     let entete = row![
         palette
-            .label("Modifier la référence")
+            .label_gras("Modifier la référence")
             .size(theme::jetons::TITRE),
         Space::new().width(Length::Fill),
         palette
@@ -54,23 +54,21 @@ fn fenetre<'a>(
     .align_y(Alignment::Center);
 
     let formulaire = column![
-        pick_list(options, courant, move |nom| {
+        theme::selecteur(palette, options, courant, move |nom| {
             let index = tous.iter().position(|livre| livre.nom == nom).unwrap_or(0);
             Message::BibleEditionLivre(index)
         })
         .width(Length::Fill)
         .placeholder("Choisir un livre"),
         row![
-            text_input("Chapitre (1-11)", &edition.chapitre)
+            theme::champ(palette, "Chapitre (1-11)", &edition.chapitre)
                 .id(id_premier_champ())
                 .on_input(Message::BibleEditionChapitre)
                 .on_submit(Message::BibleEditionEnregistrer)
-                .padding(6)
                 .width(Length::Fixed(130.0)),
-            text_input("Versets (16, 16-18)", &edition.versets)
+            theme::champ(palette, "Versets (16, 16-18)", &edition.versets)
                 .on_input(Message::BibleEditionVersets)
                 .on_submit(Message::BibleEditionEnregistrer)
-                .padding(6)
                 .width(Length::Fill),
         ]
         .spacing(8),
@@ -78,25 +76,35 @@ fn fenetre<'a>(
     .spacing(10);
 
     let pied = row![
+        theme::touche_clavier(palette, "Entrée"),
         palette
-            .label("Tab · Entrée pour enregistrer · Échap")
-            .size(theme::jetons::DETAIL)
+            .label("Enregistrer")
+            .size(theme::jetons::CHAPEAU)
             .color(palette.text_muted),
         Space::new().width(Length::Fill),
-        button(palette.label("Annuler").size(theme::jetons::CORPS))
-            .on_press(Message::BibleEditionAnnuler)
-            .padding([6, 12]),
-        button(palette.label("Enregistrer").size(theme::jetons::CORPS))
-            .on_press(Message::BibleEditionEnregistrer)
-            .padding([6, 12]),
+        theme::action_secondaire(palette, "Annuler", Message::BibleEditionAnnuler),
+        theme::action_principale(
+            palette,
+            "Enregistrer",
+            Some(Message::BibleEditionEnregistrer),
+        ),
     ]
     .spacing(theme::jetons::PAS)
     .align_y(Alignment::Center);
 
-    let fenetre = container(column![entete, formulaire, pied].spacing(16))
-        .width(Length::Fixed(460.0))
-        .padding(18)
-        .style(crate::ui::editor::bubble_style(palette));
+    let fenetre = container(
+        column![
+            entete,
+            theme::separateur_horizontal(palette),
+            formulaire,
+            theme::separateur_horizontal(palette),
+            pied,
+        ]
+        .spacing(theme::jetons::GRAND_PAS),
+    )
+    .width(Length::Fixed(460.0))
+    .padding(theme::jetons::PAD_DIALOGUE)
+    .style(theme::panneau(palette));
 
     crate::ui::voile(
         container(fenetre)

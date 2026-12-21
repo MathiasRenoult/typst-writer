@@ -1,4 +1,5 @@
 mod accueil;
+pub mod atelier;
 pub mod composeur;
 pub mod corbeille;
 pub mod epreuves;
@@ -179,9 +180,7 @@ impl State {
 
         let mut state = Self {
             espace: Default::default(),
-            police_combo: iced::widget::combo_box::State::new(
-                crate::typst::fonts::familles_pour_choisir(),
-            ),
+            police_combo: iced::widget::combo_box::State::new(Vec::new()),
             typst_genere: String::new(),
             projet_dialogue: None,
             accueil,
@@ -189,15 +188,27 @@ impl State {
             maj_tenu: false,
             tableau: None,
             projets_vue: false,
+            bibliotheque_filtre: None,
+            bibliotheque_recherche: String::new(),
+            bibliotheque_tri: crate::app::state::TriBibliotheque::default(),
+            bibliotheque_affichage: crate::app::state::AffichageBibliotheque::default(),
+            bibliotheque_creation_etagere: false,
+            bibliotheque_renommage_etagere: None,
+            bibliotheque_survol_carte: None,
             parametres_vue: false,
             parametres_panneau: crate::app::state::ParametresPanneau::default(),
             outils_mise_en_page: session.outils_mise_en_page,
             outils_insertion: session.outils_insertion,
+            comptage: session.comptage,
+            compteur_ouvert: false,
             mode: crate::app::state::ModeVue::default(),
             vignettes: Vec::new(),
             vignettes_empreintes: std::collections::HashMap::new(),
             vignettes_generation: Arc::new(AtomicU64::new(0)),
             drag_projet: None,
+            drag_projet_dir: None,
+            drag_projet_origine: iced::Point::ORIGIN,
+            drag_projet_actif: false,
             drag_etagere: None,
             editeur_theme: None,
             editeur_theme_textes: std::collections::HashMap::new(),
@@ -262,7 +273,12 @@ impl State {
             reglages: Default::default(),
             norme_document: String::new(),
             render: Default::default(),
-            layout: Default::default(),
+            atelier: session.atelier,
+            raccourcis: session.raccourcis,
+            layout: state::LayoutState {
+                sidebar_visible: session.atelier != atelier::Atelier::Redaction,
+                ..Default::default()
+            },
             system_theme: None,
             themes: Vec::new(),
             derniere_couleur: None,
@@ -312,12 +328,17 @@ impl State {
         }
         state.appliquer_les_numeros_de_ligne();
 
-        state.refresh_context();
+        state.charger_les_donnees_du_projet();
         // Les thèmes sont lus après le contexte : c'est le premier endroit où
         // l'état est complet, et la fenêtre doit s'ouvrir avec le thème retenu.
         crate::app::themes::refresh_themes(&mut state);
 
         state.initialiser_espace(session.espace);
+        // Le premier canevas créé n'est pas celui de la session restaurée.
+        // Rendre les deux focus (éditeur actif et canevas) à la vue finale.
+        if state.accueil.is_none() && state.mode == state::ModeVue::Edition {
+            let _ = palette::redonner_le_clavier(&mut state);
+        }
         state.save_session();
 
         state
@@ -350,6 +371,11 @@ impl State {
         // Le projet est relu depuis le disque : ses chapitres ont pu être
         // renommés, ajoutés ou supprimés depuis le dernier scan.
         self.project = crate::project::load(&self.project.dir);
+        self.charger_les_donnees_du_projet();
+    }
+
+    // Au lancement, la bibliothèque et le projet viennent déjà d'être lus.
+    fn charger_les_donnees_du_projet(&mut self) {
         // Les normes appartiennent au projet affiché : activer un add-on se
         // règle dans les siennes, et le panneau latéral les lit.
         self.reglages = crate::mise_en_page::charger(&self.project.dir);
@@ -384,13 +410,11 @@ impl State {
         let projet = self.project.dir.clone();
         let parametres = self.reglages.parametres_plugins.clone();
         let fonctionnalites = self.reglages.fonctionnalites.clone();
-        let deja = self.plugins_pour.as_ref().is_some_and(
-            |(ancien_projet, anciens, anciennes_fonctionnalites)| {
-                ancien_projet == &projet
-                    && anciens == &parametres
-                    && anciennes_fonctionnalites == &fonctionnalites
-            },
-        );
+        let deja = self.plugins_pour.as_ref().is_some_and(|appliquee| {
+            appliquee.projet == projet
+                && appliquee.parametres == parametres
+                && appliquee.fonctionnalites == fonctionnalites
+        });
         if deja {
             return;
         }
@@ -398,7 +422,7 @@ impl State {
         let changement_de_projet = self
             .plugins_pour
             .as_ref()
-            .is_none_or(|(ancien_projet, _, _)| ancien_projet != &projet);
+            .is_none_or(|appliquee| appliquee.projet != projet);
 
         self.plugins.bible.traduction =
             crate::plugins::bible::Traduction::depuis_code(&parametres.biblique.traduction)
@@ -445,7 +469,11 @@ impl State {
             self.plugins.personnes.panneau = None;
         }
 
-        self.plugins_pour = Some((projet, parametres, fonctionnalites));
+        self.plugins_pour = Some(crate::app::state::ConfigurationAppliquee {
+            projet,
+            parametres,
+            fonctionnalites,
+        });
     }
 
     /// Recalcule les statistiques bibliques du document ouvert.
@@ -572,11 +600,14 @@ impl State {
             last_document: self.editor.path.clone(),
             theme_mode: self.theme,
             themes: self.chosen.clone(),
+            atelier: self.atelier,
+            raccourcis: self.raccourcis.clone(),
             panneau_ordre: self.panneau_ordre.clone(),
             line_numbers: self.numeros_de_ligne,
             outils_mise_en_page: self.outils_mise_en_page,
             outils_insertion: self.outils_insertion,
             accueil_vu: self.accueil.is_none(),
+            comptage: self.comptage,
         });
     }
 
@@ -918,6 +949,36 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 /// Les routeurs passent donc après les deux gardes : un message de plugin
 /// qui écrit ne contourne jamais la lecture seule.
 fn update_interne(state: &mut State, message: Message) -> Task<Message> {
+    if state.menu_contextuel.is_some()
+        && matches!(
+            &message,
+            Message::ProjetsVue
+                | Message::SaveFile
+                | Message::ExportPdf
+                | Message::ExportDocx
+                | Message::NewFile
+                | Message::VueChoisir(_)
+                | Message::VueFermer(_)
+                | Message::ToggleSidebar
+                | Message::ToggleFocusMode
+                | Message::ParametresOuvrir
+                | Message::MiseEnPageOuvrir
+                | Message::PluginsOuvrir
+                | Message::AtelierChoisir(_)
+                | Message::PaletteOuvrir(_)
+                | Message::RechercheOuvrir
+                | Message::RechercheApercuOuvrir
+                | Message::ModeBasculer
+                | Message::ModeTypst
+                | Message::SommaireAller { .. }
+                | Message::SommaireReplier
+                | Message::SommairePlier(_)
+                | Message::CompteurBasculer
+        )
+    {
+        state.menu_contextuel = None;
+    }
+
     // La palette est un petit domaine autonome : elle reçoit ses messages
     // avant les gardes de plugin, puisqu'elle ne touche à aucun plugin.
     if let Some(tache) = crate::app::palette::traiter(state, &message) {
@@ -947,6 +1008,7 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::PersonnesIndexInserer
         | Message::PersonnePanneauEnregistrer
         | Message::PersonnePanneauInserer
+        | Message::PersonneCompletionAccepter(_)
         | Message::EditionPersonneEnregistrer
         | Message::ImageChoisie(Some(_))
         | Message::StyleCslChoisi(_)
@@ -964,6 +1026,7 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::ZoteroExport(_, _, _, Ok(_))
         | Message::Format(_)
         | Message::FormatDerniereCouleur
+        | Message::EspaceInsecable
         | Message::NoteInserer
         | Message::NoteValider
         | Message::FigureInserer
@@ -974,11 +1037,13 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::SommaireInserer
         | Message::BibleIndexInserer
         | Message::BiblePanneauInserer
+        | Message::BiblePassage(_)
         | Message::BibleEditionEnregistrer
         | Message::BibliographieSectionInserer
         | Message::GlossaireSectionInserer
         | Message::GlossaireInserer(_)
         | Message::TableauInserer
+        | Message::TableauAction { .. }
         | Message::TableauNaviguer(_)
         | Message::TableauInsererColonne
         | Message::TableauInsererLigne
@@ -986,7 +1051,6 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::TableauSupprimerColonne
         | Message::TableauDeplacer(_)
         | Message::TableauAlignerEntete
-        | Message::MenuContextuelExecuter(_)
         | Message::MenuContextuelFermer
         | Message::BeautifierTableaux
         | Message::ChartInserer
@@ -1001,6 +1065,12 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::ComposeurTerminer
         | Message::SauvegardeForcee(_)
         | Message::ImportAppliquer => true,
+        Message::MenuContextuelExecuter(action) => !matches!(
+            action,
+            crate::app::message::MenuContextuelAction::Copier
+                | crate::app::message::MenuContextuelAction::ToutSelectionner
+                | crate::app::message::MenuContextuelAction::Rechercher
+        ),
         Message::Editor(
             iced_code_editor::Message::Tab
             | iced_code_editor::Message::FocusNavigationShiftTab
@@ -1026,6 +1096,16 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
             "Projet en lecture seule : fermez l'autre instance avant de modifier ses fichiers.",
         ));
         return Task::none();
+    }
+
+    if matches!(message, Message::EspaceInsecable) {
+        if state.mode != state::ModeVue::Edition {
+            return Task::none();
+        }
+        return update(
+            state,
+            Message::Editor(iced_code_editor::Message::Paste("\u{a0}".into())),
+        );
     }
 
     if matches!(message, Message::BibleSurvolQuitter) {
@@ -1089,8 +1169,10 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
             | Message::TableauTitre(_)
             | Message::TableauRangs(_)
             | Message::TableauColonnes(_)
+            | Message::TableauTailleRapide(_, _)
             | Message::TableauAnnuler
             | Message::TableauInserer
+            | Message::TableauAction { .. }
             | Message::TableauNaviguer(_)
             | Message::TableauInsererColonne
             | Message::TableauInsererLigne
@@ -1107,10 +1189,25 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         message,
         Message::ProjetsVue
             | Message::ProjetCliquer(_)
+            | Message::BibliothequeSelectionBasculer(_)
+            | Message::BibliothequeToutSelectionner
+            | Message::SelectionEtagere(_)
+            | Message::BibliothequeFiltre(_)
+            | Message::BibliothequeRecherche(_)
+            | Message::BibliothequeTri(_)
+            | Message::BibliothequeAffichage(_)
+            | Message::BibliothequeDragAnnuler
+            | Message::BibliothequeEtagereCreationOuvrir(_)
+            | Message::SurvolCarteBibliotheque(_)
             | Message::SelectionVider
             | Message::EtagereCreer
             | Message::EtagereMonter(_)
             | Message::EtagereDescendre(_)
+            | Message::EtagereSupprimer(_)
+            | Message::EtagereRenommerDebut(_)
+            | Message::EtagereRenommerChamp(_)
+            | Message::EtagereRenommerValider
+            | Message::EtagereRenommerAnnuler
             | Message::SelectionNormes
             | Message::NormesLotChoisir(_)
             | Message::NormesLotAccrocher(_)
@@ -1127,6 +1224,7 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
             | Message::ProjetsFiltreBascule
             | Message::ProjetsRecherche(_)
             | Message::DragSurvol(_)
+            | Message::DragSortir(_)
             | Message::DragPoser(_)
             | Message::EtagereBrouillon(_)
             | Message::EtagereDefinir(_, _)
@@ -1239,6 +1337,10 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
     if matches!(
         message,
         Message::ToggleSidebar
+            | Message::FamillesDisponibles(_)
+            | Message::AtelierChoisir(_)
+            | Message::RaccourciAffecter(..)
+            | Message::RaccourcisRetablir
             | Message::WindowResized(_)
             | Message::EditeurViewport(_)
             | Message::WindowOpened(_)
@@ -1345,6 +1447,11 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         // Le survol d'un onglet ou d'un projet retient la cible.
         Message::SurvolOnglet(id) => {
             state.survol_onglet = id;
+            Task::none()
+        }
+
+        Message::NoteFermer => {
+            state.note = None;
             Task::none()
         }
 
@@ -1478,7 +1585,12 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::ParametresPanneau(_)
         | Message::ParametresBasculeOutilsMiseEnPage
         | Message::ParametresBasculeOutilsInsertion
-        | Message::ParametresModeTheme(_) => {
+        | Message::ParametresModeTheme(_)
+        | Message::CompteurBasculer
+        | Message::CompteurFermer
+        | Message::CompteurMode(_)
+        | Message::CompteurOption(_)
+        | Message::CompteurPrereglage(_) => {
             crate::app::routeur::parametres::traiter(state, message)
         }
 
@@ -1500,6 +1612,8 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::MiseEnPageBascule(_)
         | Message::MiseEnPagePanneau(_)
         | Message::MiseEnPagePanneauPlugins(_)
+        | Message::MiseEnPageRecherche(_)
+        | Message::MiseEnPageAller { .. }
         | Message::MiseEnPageTypographieDefaut(_)
         | Message::MiseEnPageAccrocher(_)
         | Message::MiseEnPageAppliquer
@@ -1581,7 +1695,8 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::NoteTexte(..)
         | Message::NoteValider
         | Message::NoteAnnuler
-        | Message::ExportDocxChoisi(_) => crate::app::fichiers::update(state, message),
+        | Message::ExportDocxChoisi(_)
+        | Message::ExportDocxTermine(_, _) => crate::app::fichiers::update(state, message),
 
         Message::ZoteroLierOuvrir
         | Message::ZoteroCollections(_)
@@ -1631,9 +1746,14 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         }
 
         Message::RechercheOuvrir
+        | Message::RechercheOuvrirRemplacer
         | Message::RechercheFermer
         | Message::RechercheMotif(_)
         | Message::RechercheBasculerMode
+        | Message::RechercheBasculerCasse
+        | Message::RechercheBasculerMotEntier
+        | Message::RechercheBasculerRemplacer
+        | Message::RechercheBasculerListe
         | Message::RechercheBasculerPortee
         | Message::RechercheProjetOuvrir(..)
         | Message::RechercheProjetResultats(..)
@@ -1658,6 +1778,7 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::ListeDescendre
         | Message::ComposeurSaisie(..)
         | Message::ComposeurAvancer
+        | Message::ComposeurRevenir
         | Message::ComposeurTerminer
         | Message::ComposeurFermer
         | Message::ComposeurDeplacer(..)
@@ -1733,12 +1854,48 @@ fn recherche(state: &mut State, message: Message) -> Task<Message> {
                 state.render.recherche_apercu.ouvrir();
                 return iced::widget::operation::focus(crate::ui::preview::id_recherche_apercu());
             }
-            state.recherche = Some(crate::app::recherche::Recherche::default());
+            let mut initial = crate::app::recherche::Recherche::default();
+            if let Some(selection) = state.editor.editor.selected_text() {
+                let s = selection.trim();
+                if !s.is_empty() && !s.contains('\n') && s.len() <= 120 {
+                    initial.motif = s.to_string();
+                }
+            }
+            state.recherche = Some(initial);
             // La boîte de dialogue propre à l'éditeur ne doit pas s'ajouter
             // à la nôtre : on la referme avant d'installer le surlignage.
             let _ = state.editor.editor.close_search_dialog();
 
-            return iced::widget::operation::focus(crate::ui::recherche::id_du_motif());
+            return Task::batch([
+                rafraichir_la_recherche(state),
+                iced::widget::operation::focus(crate::ui::recherche::id_du_motif()),
+            ]);
+        }
+
+        Message::RechercheOuvrirRemplacer => {
+            if state.mode == crate::app::state::ModeVue::Rendu {
+                return crate::app::update(state, Message::RechercheOuvrir);
+            }
+            if let Some(etat) = state.recherche.as_mut() {
+                etat.remplacer_ouvert = true;
+            } else {
+                let mut initial = crate::app::recherche::Recherche {
+                    remplacer_ouvert: true,
+                    ..Default::default()
+                };
+                if let Some(selection) = state.editor.editor.selected_text() {
+                    let s = selection.trim();
+                    if !s.is_empty() && !s.contains('\n') && s.len() <= 120 {
+                        initial.motif = s.to_string();
+                    }
+                }
+                state.recherche = Some(initial);
+            }
+            let _ = state.editor.editor.close_search_dialog();
+            return Task::batch([
+                rafraichir_la_recherche(state),
+                iced::widget::operation::focus(crate::ui::recherche::id_du_motif()),
+            ]);
         }
 
         Message::RechercheFermer => {
@@ -1748,6 +1905,7 @@ fn recherche(state: &mut State, message: Message) -> Task<Message> {
             }
             state.recherche = None;
             state.editor.editor.effacer_recherche_silencieuse();
+            return crate::app::palette::redonner_le_clavier(state);
         }
 
         Message::RechercheMotif(motif) => {
@@ -1764,6 +1922,36 @@ fn recherche(state: &mut State, message: Message) -> Task<Message> {
             }
 
             return rafraichir_la_recherche(state);
+        }
+
+        Message::RechercheBasculerCasse => {
+            if let Some(etat) = state.recherche.as_mut() {
+                etat.respecter_casse = !etat.respecter_casse;
+            }
+
+            return rafraichir_la_recherche(state);
+        }
+
+        Message::RechercheBasculerMotEntier => {
+            if let Some(etat) = state.recherche.as_mut() {
+                etat.mot_entier = !etat.mot_entier;
+            }
+
+            return rafraichir_la_recherche(state);
+        }
+
+        Message::RechercheBasculerRemplacer => {
+            if let Some(etat) = state.recherche.as_mut() {
+                etat.remplacer_ouvert = !etat.remplacer_ouvert;
+            }
+            return Task::none();
+        }
+
+        Message::RechercheBasculerListe => {
+            if let Some(etat) = state.recherche.as_mut() {
+                etat.liste_ouverte = !etat.liste_ouverte;
+            }
+            return Task::none();
         }
 
         Message::RechercheBasculerPortee => {
@@ -1797,6 +1985,18 @@ fn recherche(state: &mut State, message: Message) -> Task<Message> {
 
         Message::RechercheProjetOuvrir(chemin, debut, fin) => {
             let chemin = state.project.dir.join(chemin);
+            if state
+                .editor
+                .path
+                .as_ref()
+                .is_some_and(|p| crate::project::same_file(p, &chemin))
+            {
+                state.editor.editor.request_focus();
+                return state
+                    .editor
+                    .selectionner_plage(debut, fin)
+                    .map(Message::Editor);
+            }
             let Ok(contenu) = std::fs::read_to_string(&chemin) else {
                 state.note = Some(crate::app::state::Note::erreur(format!(
                     "{} ne se lit pas : le résultat n'est plus là.",
@@ -1804,7 +2004,6 @@ fn recherche(state: &mut State, message: Message) -> Task<Message> {
                 )));
                 return Task::none();
             };
-            state.recherche = None;
             state.open_document(chemin, contenu, false);
             state.editor.editor.request_focus();
             return state
@@ -1857,19 +2056,34 @@ fn recherche(state: &mut State, message: Message) -> Task<Message> {
 /// Recompte les occurrences du motif dans le texte, ou lance la recherche
 /// projet hors du fil d'affichage. Seule la réponse de la dernière
 /// génération est appliquée.
-fn rafraichir_la_recherche(state: &mut State) -> Task<Message> {
-    let Some((portee, mode, motif, remplacement)) = state.recherche.as_ref().map(|etat| {
-        (
-            etat.portee_projet,
-            etat.mode_regex,
-            etat.motif.clone(),
-            etat.remplacement.clone(),
-        )
-    }) else {
+pub(crate) fn rafraichir_la_recherche(state: &mut State) -> Task<Message> {
+    let Some((portee, mode, respecter_casse, mot_entier, motif, remplacement)) =
+        state.recherche.as_ref().map(|etat| {
+            (
+                etat.portee_projet,
+                etat.mode_regex,
+                etat.respecter_casse,
+                etat.mot_entier,
+                etat.motif.clone(),
+                etat.remplacement.clone(),
+            )
+        })
+    else {
         return Task::none();
     };
 
     if portee {
+        let mut tampons = std::collections::HashMap::new();
+        if let Some(ref chemin) = state.editor.path {
+            tampons.insert(chemin.clone(), state.editor.content());
+        }
+        for vue in state.espace.vues.values() {
+            if let Some(ref chemin) = vue.editor.path {
+                tampons
+                    .entry(chemin.clone())
+                    .or_insert_with(|| vue.editor.content());
+            }
+        }
         let (generation, jeton) = {
             let etat = state.recherche.as_mut().expect("recherche ouverte");
             etat.generation = etat.generation.wrapping_add(1);
@@ -1884,15 +2098,21 @@ fn rafraichir_la_recherche(state: &mut State) -> Task<Message> {
         let _ = state.editor.editor.close_search_dialog();
         return Task::perform(
             async move {
-                // L'anti-rebond : une frappe coupée par la suivante n'ouvre
-                // pas un scan. Si une autre frappe arrive pendant l'attente,
-                // le jeton a changé et cette tâche s'arrête sans lire.
                 smol::Timer::after(std::time::Duration::from_millis(180)).await;
                 if jeton.load(Ordering::Relaxed) != generation {
                     return Ok(Vec::new());
                 }
-                crate::app::recherche::chercher_dans_projet_annulable(
-                    &dossier, mode, &motif, &jeton, generation,
+                crate::app::recherche::chercher_dans_projet_annulable_avec_tampons(
+                    &dossier,
+                    crate::app::recherche::Criteres {
+                        mode_regex: mode,
+                        respecter_casse,
+                        mot_entier,
+                    },
+                    &motif,
+                    &jeton,
+                    generation,
+                    &tampons,
                 )
             },
             move |resultats| {
@@ -1902,36 +2122,71 @@ fn rafraichir_la_recherche(state: &mut State) -> Task<Message> {
     }
 
     let texte = state.editor.content();
-    let trouve = crate::app::recherche::occurrences(mode, &motif, &texte);
-    let apercu = crate::app::recherche::apercu(mode, &motif, &remplacement, &texte);
+    let curseur = state.editor.cursor_offset();
+    let trouve = crate::app::recherche::occurrences_options(
+        mode,
+        respecter_casse,
+        mot_entier,
+        &motif,
+        &texte,
+    );
+    let apercu = crate::app::recherche::apercu_options(
+        mode,
+        respecter_casse,
+        mot_entier,
+        &motif,
+        &remplacement,
+        &texte,
+    );
 
     let etat = state.recherche.as_mut().expect("recherche ouverte");
-    etat.courante = 0;
     etat.resultats_projet.clear();
 
     match trouve {
         Ok(occurrences) => {
+            etat.courante = occurrences
+                .iter()
+                .position(|&(debut, _)| debut >= curseur)
+                .unwrap_or(0);
             etat.occurrences = occurrences;
             etat.erreur = None;
         }
         Err(erreur) => {
+            etat.courante = 0;
             etat.occurrences = Vec::new();
             etat.erreur = Some(erreur);
         }
     }
 
-    // L'aperçu des changements : ce que chaque occurrence devient — voir
-    // avant de remplacer (R6). Un motif cassé n'a pas d'aperçu qui mente.
     etat.apercu = apercu.unwrap_or_default();
     etat.liste_document = crate::app::recherche::liste_document(&texte, &etat.occurrences);
 
-    // FIND-02 : surligner les occurrences dans l'éditeur — le motif
-    // effectif : la regex du motif, ou le littéral échappé.
-    if etat.motif.is_empty() {
+    if etat.motif.is_empty() || etat.occurrences.is_empty() {
         state.editor.editor.effacer_recherche_silencieuse();
     } else {
-        let motif = crate::app::recherche::motif_effectif(etat.mode_regex, &etat.motif);
-        state.editor.editor.set_search_query_silencieux(motif);
+        let mut debuts_lignes = vec![0usize];
+        for (idx, b) in texte.bytes().enumerate() {
+            if b == b'\n' {
+                debuts_lignes.push(idx + 1);
+            }
+        }
+        let occs_visuelles: Vec<(usize, usize, usize)> = etat
+            .occurrences
+            .iter()
+            .filter_map(|&(debut, fin)| {
+                let ligne_1 = debuts_lignes.partition_point(|&d| d <= debut);
+                let ligne = ligne_1.checked_sub(1)?;
+                let deb_ligne = debuts_lignes[ligne];
+                let col = texte[deb_ligne..debut].chars().count();
+                let len = texte[debut..fin].chars().count().max(1);
+                Some((ligne, col, len))
+            })
+            .collect();
+        state.editor.editor.set_search_occurrences(
+            etat.motif.clone(),
+            occs_visuelles,
+            Some(etat.courante),
+        );
     }
 
     sauter_dans_la_recherche(state, 0)
@@ -1955,6 +2210,9 @@ fn sauter_dans_la_recherche(state: &mut State, direction: i8) -> Task<Message> {
     }
 
     let (debut, fin) = etat.occurrences[etat.courante];
+    let courante = etat.courante;
+
+    state.editor.editor.set_search_current_match(Some(courante));
 
     state
         .editor
@@ -1975,13 +2233,16 @@ fn remplacer_courant(state: &mut State) -> Task<Message> {
     let (motif, remplacement) = (etat.motif.clone(), etat.remplacement.clone());
     let texte = state.editor.content();
 
-    let neuf = crate::app::recherche::remplacement(
-        etat.mode_regex,
+    let neuf = crate::app::recherche::remplacement_options(
+        crate::app::recherche::Criteres {
+            mode_regex: etat.mode_regex,
+            respecter_casse: etat.respecter_casse,
+            mot_entier: etat.mot_entier,
+        },
         &motif,
         &remplacement,
         &texte,
-        debut,
-        fin,
+        (debut, fin),
     );
 
     match neuf {
@@ -2008,9 +2269,20 @@ fn demander_le_remplacement_total(state: &mut State) -> Task<Message> {
 
     // Le compte est recalculé sur le texte d'aujourd'hui : la barre peut
     // dater d'avant une frappe, et la question doit dire le vrai nombre.
-    let (mode_regex, motif) = (etat.mode_regex, etat.motif.clone());
+    let (mode_regex, respecter_casse, mot_entier, motif) = (
+        etat.mode_regex,
+        etat.respecter_casse,
+        etat.mot_entier,
+        etat.motif.clone(),
+    );
     let texte = state.editor.content();
-    let Ok(occurrences) = crate::app::recherche::occurrences(mode_regex, &motif, &texte) else {
+    let Ok(occurrences) = crate::app::recherche::occurrences_options(
+        mode_regex,
+        respecter_casse,
+        mot_entier,
+        &motif,
+        &texte,
+    ) else {
         return Task::none();
     };
 
@@ -2046,15 +2318,35 @@ fn remplacer_tout(state: &mut State) -> Task<Message> {
     let (motif, remplacement) = (etat.motif.clone(), etat.remplacement.clone());
     let texte = state.editor.content();
 
-    let neuf =
-        crate::app::recherche::remplacer_tout(etat.mode_regex, &motif, &remplacement, &texte);
+    let neuf = crate::app::recherche::remplacer_tout_options(
+        etat.mode_regex,
+        etat.respecter_casse,
+        etat.mot_entier,
+        &motif,
+        &remplacement,
+        &texte,
+    );
 
     match neuf {
         Ok((neuf, compte)) => {
-            let tache = state
-                .editor
-                .replace_span(0, texte.len(), &neuf)
-                .map(Message::Editor);
+            let occs = crate::app::recherche::occurrences_options(
+                etat.mode_regex,
+                etat.respecter_casse,
+                etat.mot_entier,
+                &motif,
+                &texte,
+            )
+            .unwrap_or_default();
+            let tache = if let (Some(&(d, _)), Some(&(_, f))) = (occs.first(), occs.last()) {
+                let diff = neuf.len() as isize - texte.len() as isize;
+                let nouvelle_fin = (f as isize + diff).max(d as isize) as usize;
+                state
+                    .editor
+                    .replace_span(d, f, &neuf[d..nouvelle_fin])
+                    .map(Message::Editor)
+            } else {
+                Task::none()
+            };
 
             // Le compte est celui du remplacement, pas celui de l'aperçu :
             // si le texte a bougé depuis la dernière recherche, la note dit
@@ -2339,6 +2631,8 @@ pub(crate) fn liaison_zotero(state: &mut State, message: Message) -> Task<Messag
 struct Situation {
     /// L'accueil de première ouverture — `Échap` le passe.
     accueil: bool,
+    /// Le sélecteur de couleur flotte au-dessus des dialogues — `Échap` le ferme.
+    picker_couleur: bool,
     /// L'outil de tableau est ouvert — `Échap` annule.
     tableau: bool,
     /// La vue des projets est ouverte — `Échap` la ferme.
@@ -2404,12 +2698,17 @@ struct Situation {
     completion: bool,
     survol: bool,
     focus: bool,
+    /// Le panneau rapide du compteur de mots est ouvert.
+    compteur: bool,
+    /// Le menu contextuel du clic droit est ouvert.
+    menu_contextuel: bool,
 }
 
 impl Situation {
     fn de(state: &State) -> Self {
         Situation {
             accueil: state.accueil.is_some(),
+            picker_couleur: state.picker_couleur.is_some(),
             tableau: state.tableau.is_some(),
             projets: state.projets_vue,
             parametres: state.parametres_vue,
@@ -2444,6 +2743,8 @@ impl Situation {
             completion: false,
             survol: false,
             focus: state.layout.focus_mode,
+            compteur: state.compteur_ouvert,
+            menu_contextuel: state.menu_contextuel.is_some(),
         }
     }
 }
@@ -2651,20 +2952,40 @@ fn plan_touche(
     // du dessus. Un seul contrat pour toutes — c'est ce qui fait qu'on
     // n'a jamais à chercher comment sortir.
     if etat.fenetre {
-        match key {
-            Key::Named(Named::Tab) if modifiers.shift() => return Action::FocusPrecedent,
-            Key::Named(Named::Tab) => return Action::FocusSuivant,
-            Key::Named(Named::Escape) => return Action::Message(fermeture_du_dessus(etat)),
+        return match key {
+            Key::Named(Named::Tab) if modifiers.shift() => Action::FocusPrecedent,
+            Key::Named(Named::Tab) => Action::FocusSuivant,
+            Key::Named(Named::Escape) => Action::Message(fermeture_du_dessus(etat)),
+            Key::Named(Named::F1) => Action::Message(Message::AideBasculer),
 
             // La fiche de référence est un formulaire : `Entrée` y
             // enregistre. Ailleurs, la touche est aux champs, qui ont la
             // leur par `on_submit`.
             Key::Named(Named::Enter) if etat.fiche => {
-                return Action::Message(Message::EditionReferenceEnregistrer);
+                Action::Message(Message::EditionReferenceEnregistrer)
             }
 
-            _ => {}
-        }
+            // En recherche, F3 / Ctrl+F / Ctrl+H gardent leur navigation.
+            Key::Named(Named::F3) if etat.recherche => Action::Message(if modifiers.shift() {
+                Message::RecherchePrecedent
+            } else {
+                Message::RechercheSuivant
+            }),
+            Key::Character(c)
+                if etat.recherche
+                    && (modifiers.control() || modifiers.logo())
+                    && !modifiers.alt()
+                    && matches!(c.to_lowercase().as_str(), "f" | "h") =>
+            {
+                Action::Message(if c.eq_ignore_ascii_case("h") {
+                    Message::RechercheOuvrirRemplacer
+                } else {
+                    Message::RechercheOuvrir
+                })
+            }
+
+            _ => Action::Rien,
+        };
     }
 
     // Les touches nommées, d'une seule main quand elles le peuvent.
@@ -2691,9 +3012,12 @@ fn plan_touche(
         Key::Named(Named::F11) => return Action::Message(Message::ToggleFocusMode),
         Key::Named(Named::F12) => return Action::Message(Message::GoToDefinition),
         Key::Named(Named::Escape) => {
-            // Ce qui s'est ouvert en dernier se ferme en premier : la
-            // liste, puis le survol, puis le mode focus — il y a toujours
-            // une sortie.
+            // Ce qui s'est ouvert en dernier se ferme en premier : menu
+            // contextuel, puis liste, survol, recherche, mode focus — il y a
+            // toujours une sortie.
+            if etat.menu_contextuel {
+                return Action::Message(Message::MenuContextuelFermer);
+            }
             if etat.completion || etat.survol {
                 return Action::Message(Message::CompletionDismiss);
             }
@@ -2743,11 +3067,11 @@ fn plan_touche(
         });
     }
 
-    if !modifiers.control() || modifiers.alt() || modifiers.logo() {
+    if !(modifiers.control() || modifiers.logo()) || modifiers.alt() {
         return Action::Rien;
     }
 
-    if modifiers.control() && matches!(key, Key::Named(Named::Tab)) {
+    if matches!(key, Key::Named(Named::Tab)) {
         return if modifiers.shift() {
             Action::Message(Message::PanneauSuivant)
         } else {
@@ -2763,16 +3087,20 @@ fn plan_touche(
         "k" => Action::Message(Message::PaletteOuvrir(
             crate::app::palette::ModePalette::Systeme,
         )),
-        // Le raccourci des préférences, là où on le cherche dans toute
-        // application de bureau.
         // Les raccourcis d'écriture : la sélection, ou le mot sous le
         // curseur, reçoit la marque correspondante.
-        "b" => Action::Message(Message::Format(crate::app::message::FormatAction::Gras)),
-        "i" => Action::Message(Message::Format(crate::app::message::FormatAction::Italique)),
-        "u" => Action::Message(Message::Format(crate::app::message::FormatAction::Souligne)),
+        "b" if !modifiers.shift() => {
+            Action::Message(Message::Format(crate::app::message::FormatAction::Gras))
+        }
+        "i" if !modifiers.shift() => {
+            Action::Message(Message::Format(crate::app::message::FormatAction::Italique))
+        }
+        "u" if !modifiers.shift() => {
+            Action::Message(Message::Format(crate::app::message::FormatAction::Souligne))
+        }
         "," => Action::Message(Message::ParametresOuvrir),
         "s" => Action::Enregistrer,
-        "n" => Action::Message(Message::NewFile),
+        "n" if !modifiers.shift() => Action::Message(Message::NewFile),
         "o" => Action::Message(Message::OpenFile),
         "c" if etat.apercu => Action::Message(Message::SelectionApercuCopier),
         "f" => Action::Message(if etat.apercu {
@@ -2780,6 +3108,7 @@ fn plan_touche(
         } else {
             Message::RechercheOuvrir
         }),
+        "h" if !modifiers.shift() => Action::Message(Message::RechercheOuvrirRemplacer),
         "t" => Action::Message(if modifiers.shift() {
             Message::TitrePrecedent
         } else {
@@ -2790,9 +3119,6 @@ fn plan_touche(
         // Les normes du document : `Ctrl+P`, la page. Il n'y a pas
         // d'impression ici — l'export a la sienne.
         "p" => Action::Message(Message::MiseEnPageOuvrir),
-        // Le zoom : les touches de tout lecteur de document.
-        "e" if modifiers.shift() => Action::Message(Message::ModeTypst),
-        "e" => Action::Message(Message::ModeBasculer),
         // Scinder la vue : `\` divise, Maj inverse la direction.
         "\\" if modifiers.shift() => {
             Action::Message(Message::Scinder(iced::widget::pane_grid::Edge::Bottom))
@@ -2816,8 +3142,16 @@ fn plan_touche(
 
 /// Le message de fermeture de la fenêtre du dessus de la pile.
 fn fermeture_du_dessus(etat: Situation) -> Message {
+    if etat.compteur {
+        return Message::CompteurFermer;
+    }
+
     if etat.accueil {
         return Message::AccueilPasser;
+    }
+
+    if etat.picker_couleur {
+        return Message::PickerCouleurFermer;
     }
 
     if etat.tableau {
@@ -2840,12 +3174,68 @@ fn fermeture_du_dessus(etat: Situation) -> Message {
         return Message::ExtensionAnnuler;
     }
 
+    if etat.confirmation {
+        return Message::ConfirmationAnnuler;
+    }
+
+    if etat.theme {
+        return Message::ThemeEditeurFermer;
+    }
+
+    if etat.projet {
+        return Message::ProjetAnnuler;
+    }
+
+    if etat.aide {
+        return Message::AideBasculer;
+    }
+
+    if etat.personne_panneau {
+        return Message::PersonnePanneauFermer;
+    }
+
+    if etat.personnes_fiche {
+        return Message::EditionPersonneFermer;
+    }
+
+    if etat.personnes {
+        return Message::PersonnesFenetreFermer;
+    }
+
+    if etat.corbeille {
+        return Message::CorbeilleFermer;
+    }
+
+    if etat.restauration {
+        return Message::RestaurationFermer;
+    }
+
+    if etat.recherche {
+        return Message::RechercheFermer;
+    }
+
+    if etat.liaison {
+        return Message::ZoteroLiaisonFermer;
+    }
+
+    if etat.glossaire_fiche {
+        return Message::EditionGlossaireFermer;
+    }
+
+    if etat.glossaire {
+        return Message::GlossaireFenetreFermer;
+    }
+
     if etat.bible_edition {
         return Message::BibleEditionAnnuler;
     }
 
     if etat.bible_panneau {
         return Message::BiblePanneauFermer;
+    }
+
+    if etat.fiche {
+        return Message::EditionReferenceFermer;
     }
 
     if etat.normes_lot {
@@ -2860,57 +3250,14 @@ fn fermeture_du_dessus(etat: Situation) -> Message {
         return Message::ProjetsVue;
     }
 
-    if etat.theme {
-        return Message::ThemeEditeurFermer;
-    }
-
-    if etat.projet {
-        return Message::ProjetAnnuler;
-    }
-
-    if etat.confirmation {
-        return Message::ConfirmationAnnuler;
-    }
-
-    if etat.aide {
-        return Message::AideBasculer;
-    }
-    if etat.restauration {
-        return Message::RestaurationFermer;
-    }
-    if etat.corbeille {
-        return Message::CorbeilleFermer;
-    }
-    if etat.recherche {
-        return Message::RechercheFermer;
-    }
-    if etat.liaison {
-        return Message::ZoteroLiaisonFermer;
-    }
-    if etat.fiche {
-        return Message::EditionReferenceFermer;
-    }
-    if etat.glossaire_fiche {
-        return Message::EditionGlossaireFermer;
-    }
-    if etat.glossaire {
-        return Message::GlossaireFenetreFermer;
-    }
-    if etat.personnes_fiche {
-        return Message::EditionPersonneFermer;
-    }
-    if etat.personne_panneau {
-        return Message::PersonnePanneauFermer;
-    }
-    if etat.personnes {
-        return Message::PersonnesFenetreFermer;
-    }
     Message::MiseEnPageFermer
 }
 
 /// Quelque fenêtre est-elle ouverte ?
 pub(crate) fn fenetre_ouverte(state: &State) -> bool {
-    state.accueil.is_some()
+    state.compteur_ouvert
+        || state.accueil.is_some()
+        || state.picker_couleur.is_some()
         || state.tableau.is_some()
         || state.note_dialogue.is_some()
         || state.chart.is_some()
@@ -2938,14 +3285,40 @@ pub(crate) fn fenetre_ouverte(state: &State) -> bool {
         || state.mise_en_page.is_some()
 }
 
-/// Le pointeur de l'éditeur doit-il être neutralisé ?
-///
-/// C'est plus large qu'une fenêtre au clavier : le sélecteur de couleur
-/// flotte lui aussi au-dessus du texte, même s'il ne prend pas toute la
-/// fenêtre. Le composeur de citation, lui, est **non invasif** : il ne
-/// bloque pas le pointeur, et un clic dans le texte le referme.
+/// La recherche reste non modale pour permettre de cliquer dans le texte.
 pub(crate) fn pointeur_bloque(state: &State) -> bool {
-    fenetre_ouverte(state) || state.picker_couleur.is_some()
+    (fenetre_ouverte(state) && !seule_recherche_ouverte(state)) || state.picker_couleur.is_some()
+}
+
+fn seule_recherche_ouverte(state: &State) -> bool {
+    state.recherche.is_some()
+        && !state.compteur_ouvert
+        && state.accueil.is_none()
+        && state.picker_couleur.is_none()
+        && state.tableau.is_none()
+        && state.note_dialogue.is_none()
+        && state.chart.is_none()
+        && state.callout.is_none()
+        && state.extension.is_none()
+        && !state.projets_vue
+        && !state.parametres_vue
+        && state.normes_lot.is_none()
+        && state.editeur_theme.is_none()
+        && state.projet_dialogue.is_none()
+        && state.confirmation.is_none()
+        && !state.aide
+        && state.restauration.is_none()
+        && state.corbeille.is_none()
+        && state.liaison.is_none()
+        && state.plugins.bibliographie.edition.is_none()
+        && !state.plugins.glossaire.fenetre
+        && state.plugins.glossaire.edition.is_none()
+        && !state.plugins.personnes.fenetre
+        && state.plugins.personnes.edition.is_none()
+        && state.plugins.personnes.panneau.is_none()
+        && state.plugins.bible.panneau.is_none()
+        && state.plugins.bible.edition.is_none()
+        && state.mise_en_page.is_none()
 }
 
 /// Les commandes de tableau qui passent par la table générale du clavier.
@@ -3003,6 +3376,20 @@ fn handle_shortcut(
     // Le composeur garde la sienne, relaïée même capturée.
     if let Some(task) = crate::app::composeur::composeur_touche(state, &key, modifiers) {
         return task;
+    }
+
+    // Échap ferme la bulle d'autocomplétion `{{p …` sans toucher au texte.
+    if state.plugins.personnes.completion.is_some()
+        && matches!(
+            key,
+            iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape)
+        )
+    {
+        return update(state, Message::PersonneCompletionFermer);
+    }
+
+    if let Some(message) = atelier::raccourci(state, &key, modifiers) {
+        return update(state, message);
     }
 
     // La liste de complétion prend les siennes, quand elle est ouverte.
@@ -3102,7 +3489,11 @@ fn sauter_titre(state: &mut State, direction: i8) -> Task<Message> {
 /// réclame. Replié, il ne coûte rien — et une écriture sans panneau ne
 /// compile pas davantage qu'avant.
 pub(crate) fn le_sommaire_demande_les_pages(state: &State) -> bool {
-    state.layout.sidebar_visible && !state.sommaire_replie && state.editor.is_intermediate()
+    state.layout.sidebar_visible
+        && !state.layout.focus_mode
+        && state.atelier.montre("sommaire")
+        && !state.sommaire_replie
+        && state.editor.is_intermediate()
 }
 
 pub(crate) fn a_une_vue_de_rendu(state: &State) -> bool {
@@ -3563,21 +3954,36 @@ fn map_outline_to_source(
 
     let mut next_heading = 0;
 
-    outline
-        .into_iter()
-        .filter_map(|mut entry| {
-            // Un titre venu d'un autre fichier — la page des sources, par
-            // exemple — porte déjà sa ligne : on ne le remappe pas.
-            let du_document = entry.file.as_ref().is_some_and(|fichier| {
+    // Pré-normalisation pour éviter qu'un titre généré supplémentaire (comme
+    // « Table des matières » ou « Bibliographie ») ne vole le prochain titre
+    // réel de même niveau par repli et ne saute toute sa sous-arborescence.
+    let textes_source: Vec<String> = source_headings
+        .iter()
+        .map(|h| normalise_espace(&h.text))
+        .collect();
+    let textes_outline: Vec<(bool, usize, String)> = outline
+        .iter()
+        .map(|entry| {
+            let du_doc = entry.file.as_ref().is_some_and(|fichier| {
                 fichier
                     .file_name()
                     .is_some_and(|nom| nom == crate::langage::pipeline::GENERATED_FILE)
             });
-            if !du_document {
+            (du_doc, entry.level, normalise_espace(&entry.text))
+        })
+        .collect();
+
+    outline
+        .into_iter()
+        .enumerate()
+        .filter_map(|(pos, mut entry)| {
+            // Un titre venu d'un autre fichier — la page des sources, par
+            // exemple — porte déjà sa ligne : on ne le remappe pas.
+            if !textes_outline[pos].0 {
                 return Some(entry);
             }
 
-            let texte = normalise_espace(&entry.text);
+            let texte = &textes_outline[pos].2;
 
             // Le texte d'abord : c'est la correspondance exacte.
             let exact =
@@ -3585,21 +3991,24 @@ fn map_outline_to_source(
                     .iter()
                     .enumerate()
                     .skip(next_heading)
-                    .find(|(_, heading)| {
-                        heading.level as usize == entry.level
-                            && normalise_espace(&heading.text) == texte
+                    .find(|(idx, heading)| {
+                        heading.level as usize == entry.level && textes_source[*idx] == *texte
                     });
 
-            // À défaut, le prochain titre de même niveau : une balise, une
-            // citation, une emphase ne se lisent pas comme elles s'écrivent,
-            // si bien que le texte composé n'est plus celui de la source.
-            // L'ordre des titres, lui, reste celui du document.
+            // À défaut, le prochain titre de même niveau — **sauf** si ce titre
+            // source correspond exactement à une entrée ultérieure du sommaire
+            // composé (cas d'un titre généré comme « Table des matières » qui ne
+            // doit jamais dévorer les titres réels ni leurs sous-titres).
             let found = exact.or_else(|| {
-                source_headings
+                let (idx, heading) = source_headings
                     .iter()
                     .enumerate()
                     .skip(next_heading)
-                    .find(|(_, heading)| heading.level as usize == entry.level)
+                    .find(|(_, heading)| heading.level as usize == entry.level)?;
+                let reserve_plus_loin = textes_outline[pos + 1..].iter().any(|(du_doc, lvl, t)| {
+                    *du_doc && *lvl == heading.level as usize && *t == textes_source[idx]
+                });
+                (!reserve_plus_loin).then_some((idx, heading))
             });
 
             let (index, heading) = found?;
@@ -3636,10 +4045,15 @@ fn sommaire_de_la_source(
         .collect()
 }
 
-/// Le texte d'un titre, ramené à des espaces simples — la comparaison ne doit
-/// pas dépendre des espaces insécables que la typographie a pu poser.
+/// Le texte d'un titre, ramené à des espaces simples et apostrophes droites —
+/// la comparaison ne doit pas dépendre des espaces insécables ni des
+/// apostrophes typographiques que la composition a pu poser.
 fn normalise_espace(texte: &str) -> String {
-    texte.split_whitespace().collect::<Vec<_>>().join(" ")
+    texte
+        .replace(['\u{2019}', '\u{2018}'], "'")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Sélectionne dans la source le lien interne qui ne trouve plus sa cible.
@@ -3826,16 +4240,46 @@ fn message_evenement(event: Event, status: Status) -> Option<Message> {
         Event::Window(iced::window::Event::FileDropped(chemin)) => {
             Some(Message::OuvrirLeFichier(chemin))
         }
-        Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => match status {
-            Status::Ignored => Some(Message::RawKey(key, modifiers)),
-            // F11 est un raccourci de **fenêtre**, pas de l'éditeur : même
-            // quand le canevas de texte capture la touche, le mode focus doit
-            // pouvoir s'ouvrir depuis l'édition, pas seulement depuis l'aperçu.
-            Status::Captured if matches!(key, keyboard::Key::Named(keyboard::key::Named::F11)) => {
-                Some(Message::RawKey(key, modifiers))
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key,
+            modified_key,
+            modifiers,
+            ..
+        }) => {
+            let mut touche = key;
+            if (modifiers.control() || modifiers.logo()) && !modifiers.alt() {
+                if let keyboard::Key::Character(ref m) = modified_key
+                    && matches!(m.as_str(), "1" | "2" | "3" | "4" | "5" | "6" | "0")
+                {
+                    touche = keyboard::Key::Character(m.clone());
+                } else if let keyboard::Key::Character(ref c) = touche {
+                    let normalise = match c.as_str() {
+                        "&" => Some("1"),
+                        "é" => Some("2"),
+                        "\"" => Some("3"),
+                        "'" => Some("4"),
+                        "(" => Some("5"),
+                        "§" => Some("6"),
+                        "à" => Some("0"),
+                        _ => None,
+                    };
+                    if let Some(d) = normalise {
+                        touche = keyboard::Key::Character(d.into());
+                    }
+                }
             }
-            Status::Captured => None,
-        },
+            match status {
+                Status::Ignored => Some(Message::RawKey(touche, modifiers)),
+                // F11 est un raccourci de **fenêtre**, pas de l'éditeur : même
+                // quand le canevas le consomme, il doit basculer.
+                Status::Captured
+                    if matches!(touche, keyboard::Key::Named(keyboard::key::Named::F11)) =>
+                {
+                    Some(Message::RawKey(touche, modifiers))
+                }
+                Status::Captured => None,
+            }
+        }
 
         Event::Keyboard(keyboard::Event::KeyReleased { modifiers, .. }) if !modifiers.control() => {
             Some(Message::ModificateursTenus {
@@ -3987,6 +4431,30 @@ fn est_touche_composeur(key: &iced::keyboard::Key) -> bool {
     )
 }
 
+/// Les champs de saisie capturent Échap. Le relayer pour fermer la fenêtre
+/// active au lieu de laisser la frappe bloquée.
+fn subscription_echap_dialogue(state: &State) -> Subscription<Message> {
+    let dialogue_actif = (fenetre_ouverte(state) || state.projets_vue || state.parametres_vue)
+        && state.palette.is_none()
+        && state.composeur.is_none()
+        && state.balise_dialogue.is_none();
+    if !dialogue_actif {
+        return Subscription::none();
+    }
+
+    iced::event::listen_with(|event, status, _window| match status {
+        Status::Captured => match event {
+            Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
+                if matches!(key, keyboard::Key::Named(keyboard::key::Named::Escape)) =>
+            {
+                Some(Message::RawKey(key, modifiers))
+            }
+            _ => None,
+        },
+        Status::Ignored => None,
+    })
+}
+
 /// Les touches de la palette que son champ de recherche capture.
 ///
 /// Le champ prend la frappe entière — c'est sa fonction — mais les flèches,
@@ -4045,6 +4513,22 @@ fn subscription_balise(state: &State) -> Subscription<Message> {
     })
 }
 
+fn subscription_menu_contextuel(state: &State) -> Subscription<Message> {
+    if state.menu_contextuel.is_none() {
+        return Subscription::none();
+    }
+
+    iced::event::listen_with(|event, status, _window| match status {
+        Status::Ignored => match event {
+            Event::Mouse(iced::mouse::Event::ButtonPressed(_)) => {
+                Some(Message::MenuContextuelFermer)
+            }
+            _ => None,
+        },
+        Status::Captured => None,
+    })
+}
+
 pub fn subscription(state: &State) -> Subscription<Message> {
     Subscription::batch(vec![
         subscription_timer(state),
@@ -4053,7 +4537,9 @@ pub fn subscription(state: &State) -> Subscription<Message> {
         subscription_window(),
         subscription_drag(),
         subscription_keys(),
+        subscription_menu_contextuel(state),
         subscription_palette(state),
+        subscription_echap_dialogue(state),
         subscription_balise(state),
         subscription_composeur(state),
         subscription_memory(),
@@ -4091,6 +4577,11 @@ fn paper_colour(image: &crate::typst::render::PageImage) -> Option<iced::Color> 
 /// clair (ou l'inverse).
 pub fn startup(a_ouvrir: Option<std::path::PathBuf>) -> Task<Message> {
     let mut taches = vec![
+        // L'inventaire des polices du système ne conditionne pas l'écriture.
+        Task::perform(
+            smol::unblock(crate::typst::fonts::familles_pour_choisir),
+            Message::FamillesDisponibles,
+        ),
         iced::system::theme().map(|mode| Message::SystemTheme(Some(mode))),
         // La densité du rendu vient de l'écran : elle doit être connue avant la
         // première rasterisation, sinon la première page se paie à la densité de
@@ -4396,6 +4887,63 @@ mod tests {
             mapped.iter().map(|entree| entree.page).collect::<Vec<_>>(),
             pages_composees,
             "les pages composées traversent le rattachement"
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Une page de garde (`{{garde}}`) et un sommaire inséré (`{{s}}`) ne
+    /// doivent jamais faire disparaître les sous-titres (H2, H3…) du panneau.
+    #[test]
+    fn la_garde_et_le_sommaire_n_effacent_pas_les_sous_titres() {
+        let root = std::env::temp_dir().join(format!(
+            "typst-writer-sommaire-garde-s-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("racine");
+
+        let source = "\
+{{garde}}
+# Couverture
+{{/garde}}
+{{s}}
+
+# Le Temple
+
+## Délimitations
+
+### Étendue
+
+### Étape
+
+# L'Alliance
+";
+        let (entry, overrides) =
+            crate::langage::pipeline::compilation_unit(&root, "#set page(margin: 2cm)\n", source);
+
+        let outcome = crate::typst::render::compile(&root, &entry, &overrides);
+        assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+
+        let mapped = map_outline_to_source(
+            std::path::PathBuf::from("document.tw"),
+            source,
+            outcome.outline,
+        );
+        let niveaux: Vec<(usize, String)> = mapped
+            .iter()
+            .map(|e| (e.level, normalise_espace(&e.text)))
+            .collect();
+        assert_eq!(
+            niveaux,
+            vec![
+                (1, "Le Temple".to_string()),
+                (2, "Délimitations".to_string()),
+                (3, "Étendue".to_string()),
+                (3, "Étape".to_string()),
+                (1, "L'Alliance".to_string()),
+            ],
+            "tous les niveaux H1/H2/H3 sont conservés"
         );
 
         let _ = std::fs::remove_dir_all(&root);

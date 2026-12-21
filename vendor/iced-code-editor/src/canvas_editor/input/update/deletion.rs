@@ -3,9 +3,7 @@
 use iced::Task;
 
 use super::{EditType, adjust_other_cursors};
-use crate::canvas_editor::editing::command::{
-    Command, DeleteCharCommand, DeleteForwardCommand,
-};
+use crate::canvas_editor::editing::command::{Command, DeleteCharCommand, DeleteForwardCommand};
 use crate::canvas_editor::{CodeEditor, Message};
 
 impl CodeEditor {
@@ -90,9 +88,15 @@ impl CodeEditor {
         }
 
         for curseur in self.cursors.as_mut_slice() {
-            let Some(anchor) = curseur.anchor else { continue };
+            let Some(anchor) = curseur.anchor else {
+                continue;
+            };
             let pos = curseur.position;
-            let (sel_debut, sel_fin) = if anchor <= pos { (anchor, pos) } else { (pos, anchor) };
+            let (sel_debut, sel_fin) = if anchor <= pos {
+                (anchor, pos)
+            } else {
+                (pos, anchor)
+            };
 
             let mut nouveau_debut = sel_debut;
             let mut nouveau_fin = sel_fin;
@@ -101,7 +105,9 @@ impl CodeEditor {
             // l'extension s'arrête aux bords de groupe, jamais à l'intérieur.
             for &(g_debut, g_fin) in &groupes {
                 let touche = nouveau_debut < g_fin && g_debut < nouveau_fin;
-                if !touche { continue; }
+                if !touche {
+                    continue;
+                }
                 nouveau_debut = nouveau_debut.min(g_debut);
                 nouveau_fin = nouveau_fin.max(g_fin);
             }
@@ -163,18 +169,11 @@ impl CodeEditor {
                 // At very start of document: nothing to delete
                 continue;
             };
-            let mut cmd =
-                DeleteCharCommand::new(&self.buffer, pos.0, pos.1, pos);
+            let mut cmd = DeleteCharCommand::new(&self.buffer, pos.0, pos.1, pos);
             let mut cursor_pos = pos;
             cmd.execute(&mut self.buffer, &mut cursor_pos);
             self.cursors.as_mut_slice()[idx].position = cursor_pos;
-            adjust_other_cursors(
-                self.cursors.as_mut_slice(),
-                idx,
-                pos.0,
-                pos.1,
-                edit_kind,
-            );
+            adjust_other_cursors(self.cursors.as_mut_slice(), idx, pos.0, pos.1, edit_kind);
             self.history.push(Box::new(cmd));
         }
 
@@ -218,23 +217,18 @@ impl CodeEditor {
             let edit_kind = if pos.1 < line_len {
                 EditType::DeleteCharForward
             } else if pos.0 + 1 < self.buffer.line_count() {
-                EditType::MergeNext { edit_line_len: line_len }
+                EditType::MergeNext {
+                    edit_line_len: line_len,
+                }
             } else {
                 // At very end of document: nothing to delete
                 continue;
             };
-            let mut cmd =
-                DeleteForwardCommand::new(&self.buffer, pos.0, pos.1, pos);
+            let mut cmd = DeleteForwardCommand::new(&self.buffer, pos.0, pos.1, pos);
             let mut cursor_pos = pos;
             cmd.execute(&mut self.buffer, &mut cursor_pos);
             self.cursors.as_mut_slice()[idx].position = cursor_pos;
-            adjust_other_cursors(
-                self.cursors.as_mut_slice(),
-                idx,
-                pos.0,
-                pos.1,
-                edit_kind,
-            );
+            adjust_other_cursors(self.cursors.as_mut_slice(), idx, pos.0, pos.1, edit_kind);
             self.history.push(Box::new(cmd));
         }
 
@@ -271,7 +265,9 @@ impl CodeEditor {
             if delete_len == 0 && pos.0 + 1 < self.buffer.line_count() {
                 // At end of word on this line: merge with next line
                 let line_len = self.buffer.line_len(pos.0);
-                let edit_kind = EditType::MergeNext { edit_line_len: line_len };
+                let edit_kind = EditType::MergeNext {
+                    edit_line_len: line_len,
+                };
                 let mut cmd = DeleteForwardCommand::new(&self.buffer, pos.0, pos.1, pos);
                 let mut cursor_pos = pos;
                 cmd.execute(&mut self.buffer, &mut cursor_pos);
@@ -285,13 +281,7 @@ impl CodeEditor {
                     let mut cursor_pos = self.cursors.as_slice()[idx].position;
                     cmd.execute(&mut self.buffer, &mut cursor_pos);
                     self.cursors.as_mut_slice()[idx].position = cursor_pos;
-                    adjust_other_cursors(
-                        self.cursors.as_mut_slice(),
-                        idx,
-                        pos.0,
-                        pos.1,
-                        edit_kind,
-                    );
+                    adjust_other_cursors(self.cursors.as_mut_slice(), idx, pos.0, pos.1, edit_kind);
                     self.history.push(Box::new(cmd));
                 }
             }
@@ -436,7 +426,9 @@ mod tests {
     fn une_selection_partielle_emporte_la_note_entiere() {
         let mut editor = CodeEditor::new("avant @dupont[p.45] apres", "py");
         // `@dupont[p.45]` occupe les colonnes 6 à 19.
-        editor.set_marques(vec![crate::canvas_editor::marques::Marque::new(0, 0, 6, 19, "1")]);
+        editor.set_marques(vec![crate::canvas_editor::marques::Marque::new(
+            0, 0, 6, 19, "1",
+        )]);
 
         // Sélection qui coupe la note : de la colonne 4 à la colonne 10.
         editor.cursors.primary_mut().anchor = Some((0, 4));

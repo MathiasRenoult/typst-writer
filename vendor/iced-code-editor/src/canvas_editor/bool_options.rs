@@ -148,6 +148,12 @@ bool_options! {
         default: "Off by default: the widget owns its menu.", "!"
         builder: "Sets host-owned context menus using the builder pattern.",
         "Whether the host owns right-click menus";
+    ide_shortcuts_enabled, set_ide_shortcuts_enabled, with_ide_shortcuts_enabled,
+        "Returns whether IDE/developer shortcuts (`Ctrl+Alt+V`, `Ctrl+L`, `Ctrl+Shift+L`, `Ctrl+G`, `Ctrl+/`, `Ctrl+D`, `Alt+Up/Down`) are active.",
+        "`true` if IDE shortcuts are active, `false` otherwise",
+        default: "Enabled by default.", ""
+        builder: "Enables or disables IDE/developer shortcuts using the builder pattern.",
+        "Whether IDE shortcuts are active";
     folding_enabled, set_folding_enabled, with_folding_enabled,
         "Returns whether code folding is enabled.",
         "`true` if code folding is enabled, `false` otherwise",

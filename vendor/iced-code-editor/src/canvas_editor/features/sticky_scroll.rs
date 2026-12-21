@@ -72,9 +72,7 @@ pub(crate) fn sticky_headers(
     // preserves the outermost-first order the caller expects.
     regions
         .iter()
-        .filter(|region| {
-            region.start_line < top_line && top_line <= region.end_line
-        })
+        .filter(|region| region.start_line < top_line && top_line <= region.end_line)
         .map(|region| region.start_line)
         .take(max_lines)
         .collect()
@@ -109,8 +107,7 @@ impl CodeEditor {
             return 0;
         }
 
-        sticky_headers(&self.block_regions(), line, DEFAULT_MAX_STICKY_LINES)
-            .len()
+        sticky_headers(&self.block_regions(), line, DEFAULT_MAX_STICKY_LINES).len()
     }
 }
 
@@ -124,8 +121,7 @@ mod tests {
     }
 
     /// `fn` at line 0, `if` at line 1, three statements, both blocks closing.
-    const NESTED_SOURCE: &str =
-        "fn main() {\n    if a {\n        b();\n        c();\n    }\n}";
+    const NESTED_SOURCE: &str = "fn main() {\n    if a {\n        b();\n        c();\n    }\n}";
 
     #[test]
     fn test_no_headers_without_regions() {
@@ -151,17 +147,13 @@ mod tests {
             vec![0]
         );
         // Line 0 is the outermost header: nothing encloses it.
-        assert!(
-            sticky_headers(&regions, 0, DEFAULT_MAX_STICKY_LINES).is_empty()
-        );
+        assert!(sticky_headers(&regions, 0, DEFAULT_MAX_STICKY_LINES).is_empty());
     }
 
     #[test]
     fn test_line_past_region_end_is_not_enclosed() {
         let regions = nested_regions();
-        assert!(
-            sticky_headers(&regions, 5, DEFAULT_MAX_STICKY_LINES).is_empty()
-        );
+        assert!(sticky_headers(&regions, 5, DEFAULT_MAX_STICKY_LINES).is_empty());
     }
 
     #[test]

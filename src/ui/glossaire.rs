@@ -12,7 +12,7 @@
 use crate::app::Message;
 use crate::plugins::glossaire::EditionGlossaire;
 use crate::ui::theme::{self, Palette};
-use iced::widget::{Space, button, column, container, row, text_input};
+use iced::widget::{Space, column, container, row};
 use iced::{Alignment, Element, Length};
 
 /// La largeur de la fenêtre.
@@ -23,10 +23,6 @@ const LARGEUR: f32 = 380.0;
 pub fn id_premier_champ() -> iced::widget::Id {
     iced::widget::Id::new("glossaire-premier-champ")
 }
-
-/// Largeur des boutons du pied : le libellé reste entier, même quand la
-/// fenêtre est étroite.
-const LARGEUR_BOUTON: f32 = 104.0;
 
 /// La couche d'édition : la fenêtre quand elle est ouverte, rien sinon.
 pub fn view(state: &crate::app::State) -> Element<'_, Message> {
@@ -46,7 +42,7 @@ fn fenetre<'a>(edition: &'a EditionGlossaire, palette: Palette) -> Element<'a, M
     };
 
     let entete = row![
-        palette.label(titre).size(theme::jetons::TITRE),
+        palette.label_gras(titre).size(theme::jetons::TITRE),
         Space::new().width(Length::Fill),
         palette
             .label(if edition.creation {
@@ -70,16 +66,14 @@ fn fenetre<'a>(edition: &'a EditionGlossaire, palette: Palette) -> Element<'a, M
         // Un champ **capture** `Entrée` sans `on_submit` : la touche
         // n'arrivait au contrat qu'après un Tab.
         if premier {
-            text_input(invite, valeur)
-                .padding(6)
+            theme::champ(palette, invite, valeur)
                 .width(Length::Fill)
                 .id(id_premier_champ())
                 .on_input(sur_saisie)
                 .on_submit(Message::EditionGlossaireEnregistrer)
                 .into()
         } else {
-            text_input(invite, valeur)
-                .padding(6)
+            theme::champ(palette, invite, valeur)
                 .width(Length::Fill)
                 .on_input(sur_saisie)
                 .on_submit(Message::EditionGlossaireEnregistrer)
@@ -128,42 +122,43 @@ fn fenetre<'a>(edition: &'a EditionGlossaire, palette: Palette) -> Element<'a, M
     ));
     formulaire = formulaire.push(champ("Groupe", &edition.groupe, "groupe", false));
 
-    let mut pied = row![
-        palette
-            .label("Tab · Entrée · Échap")
-            .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
-        Space::new().width(Length::Fill),
-    ]
-    .spacing(theme::jetons::PAS)
-    .align_y(Alignment::Center);
+    let mut pied = row![]
+        .spacing(theme::jetons::PAS)
+        .align_y(Alignment::Center);
 
     if !edition.creation {
-        pied = pied.push(
-            button(palette.label("Supprimer").size(theme::jetons::CORPS))
-                .on_press(Message::GlossaireSupprimer(edition.cle.clone()))
-                .width(Length::Fixed(LARGEUR_BOUTON))
-                .padding([6, 12]),
-        );
+        pied = pied.push(theme::action_danger(
+            palette,
+            "Supprimer",
+            Message::GlossaireSupprimer(edition.cle.clone()),
+        ));
     }
 
-    pied = pied.push(
-        button(palette.label("Fermer").size(theme::jetons::CORPS))
-            .on_press(Message::EditionGlossaireFermer)
-            .width(Length::Fixed(LARGEUR_BOUTON))
-            .padding([6, 12]),
-    );
-    pied = pied.push(
-        button(palette.label("Enregistrer").size(theme::jetons::CORPS))
-            .on_press(Message::EditionGlossaireEnregistrer)
-            .width(Length::Fixed(LARGEUR_BOUTON))
-            .padding([6, 12]),
-    );
+    pied = pied.push(Space::new().width(Length::Fill));
+    pied = pied.push(theme::action_secondaire(
+        palette,
+        "Annuler",
+        Message::EditionGlossaireFermer,
+    ));
+    pied = pied.push(theme::action_principale(
+        palette,
+        "Enregistrer",
+        Some(Message::EditionGlossaireEnregistrer),
+    ));
 
-    let fenetre = container(column![entete, formulaire, pied].spacing(theme::jetons::GRAND_PAS))
-        .width(Length::Fixed(LARGEUR))
-        .padding(16)
-        .style(theme::panneau(palette));
+    let fenetre = container(
+        column![
+            entete,
+            theme::separateur_horizontal(palette),
+            formulaire,
+            theme::separateur_horizontal(palette),
+            pied,
+        ]
+        .spacing(theme::jetons::GRAND_PAS),
+    )
+    .width(Length::Fixed(LARGEUR))
+    .padding(theme::jetons::PAD_DIALOGUE)
+    .style(theme::panneau(palette));
 
     crate::ui::voile(
         container(fenetre)

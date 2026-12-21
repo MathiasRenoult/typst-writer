@@ -12,6 +12,7 @@
 use iced::Task;
 use iced_code_editor::Message as EditorMessage;
 
+use super::atelier::{Atelier, Geste};
 use crate::app::message::FormatAction;
 use crate::app::{Message, State};
 use crate::base::texte::{normaliser_recherche as normaliser, offset_sur_caractere};
@@ -25,6 +26,8 @@ pub enum ModePalette {
     Systeme,
     /// Les éléments linkables du document (`[[`).
     Liens,
+    /// Choisir une commande, puis la touche à lui attribuer.
+    Clavier(Option<Geste>),
 }
 
 /// L'icône d'une commande. Le rendu la traduit en icône Lucide.
@@ -102,6 +105,7 @@ pub enum CommandeId {
     Recherche,
     Aide,
     Citation,
+    Insecable,
     GlossaireFenetre,
     PersonnesFenetre,
     BasculerPanneau,
@@ -255,6 +259,7 @@ pub enum SnippetId {
 /// L'effet d'une commande.
 #[derive(Clone, Copy)]
 pub enum Action {
+    Geste(Geste),
     Message(fn() -> Message),
 }
 
@@ -332,13 +337,13 @@ pub const COMMANDES: &[Commande] = &[
     },
     Commande {
         id: CommandeId::BasculerRendu,
-        titre: "Basculer édition / rendu",
+        titre: Geste::Rendu.nom(),
         description: "Voir le document composé ou revenir au texte",
-        alias: &["rendu", "apercu", "preview"],
+        alias: &["rendu", "apercu", "preview", "basculer"],
         categorie: Categorie::Affichage,
         icone: Icone::Mode,
-        raccourci: Some("Ctrl+E"),
-        action: Action::Message(|| Message::ModeBasculer),
+        raccourci: None,
+        action: Action::Geste(Geste::Rendu),
     },
     Commande {
         id: CommandeId::NumerosDeLigne,
@@ -421,14 +426,24 @@ pub const COMMANDES: &[Commande] = &[
         action: Action::Message(|| Message::AideBasculer),
     },
     Commande {
+        id: CommandeId::Insecable,
+        titre: Geste::Insecable.nom(),
+        description: "Garder les deux mots sur la même ligne",
+        alias: &["insécable", "espace", "nbsp"],
+        categorie: Categorie::Insertion,
+        icone: Icone::Texte,
+        raccourci: None,
+        action: Action::Geste(Geste::Insecable),
+    },
+    Commande {
         id: CommandeId::Citation,
-        titre: "Insérer une citation",
+        titre: Geste::Citer.nom(),
         description: "Composer une référence bibliographique",
-        alias: &["citation", "référence", "zotero"],
+        alias: &["citation", "référence", "zotero", "insérer une citation"],
         categorie: Categorie::Insertion,
         icone: Icone::Citation,
         raccourci: None,
-        action: Action::Message(|| Message::CitationOuvrir),
+        action: Action::Geste(Geste::Citer),
     },
     Commande {
         id: CommandeId::GlossaireFenetre,
@@ -482,13 +497,13 @@ pub const COMMANDES: &[Commande] = &[
     },
     Commande {
         id: CommandeId::ModeTypst,
-        titre: "Voir le Typst généré",
+        titre: Geste::Typst.nom(),
         description: "Le code que l'application écrit vraiment",
         alias: &["typst", "source", "code"],
         categorie: Categorie::Affichage,
         icone: Icone::Fichier,
-        raccourci: Some("Ctrl+Maj+E"),
-        action: Action::Message(|| Message::ModeTypst),
+        raccourci: None,
+        action: Action::Geste(Geste::Typst),
     },
     Commande {
         id: CommandeId::ExporterMarkdown,
@@ -567,7 +582,7 @@ pub const COMMANDES: &[Commande] = &[
         alias: &["gras", "bold", "b"],
         categorie: Categorie::Texte,
         icone: Icone::Gras,
-        raccourci: None,
+        raccourci: Some("Ctrl+B"),
         action: Action::Message(|| Message::Format(FormatAction::Gras)),
     },
     Commande {
@@ -577,7 +592,7 @@ pub const COMMANDES: &[Commande] = &[
         alias: &["italique", "italic", "i"],
         categorie: Categorie::Texte,
         icone: Icone::Italique,
-        raccourci: None,
+        raccourci: Some("Ctrl+I"),
         action: Action::Message(|| Message::Format(FormatAction::Italique)),
     },
     Commande {
@@ -587,7 +602,7 @@ pub const COMMANDES: &[Commande] = &[
         alias: &["souligné", "souligne", "underline"],
         categorie: Categorie::Texte,
         icone: Icone::Souligne,
-        raccourci: None,
+        raccourci: Some("Ctrl+U"),
         action: Action::Message(|| Message::Format(FormatAction::Souligne)),
     },
     Commande {
@@ -637,7 +652,7 @@ pub const COMMANDES: &[Commande] = &[
         alias: &["titre 1", "h1", "partie"],
         categorie: Categorie::Texte,
         icone: Icone::Titre,
-        raccourci: None,
+        raccourci: Some("Ctrl+1"),
         action: Action::Message(|| Message::Format(FormatAction::Titre(1))),
     },
     Commande {
@@ -647,7 +662,7 @@ pub const COMMANDES: &[Commande] = &[
         alias: &["titre 2", "h2", "section"],
         categorie: Categorie::Texte,
         icone: Icone::Titre,
-        raccourci: None,
+        raccourci: Some("Ctrl+2"),
         action: Action::Message(|| Message::Format(FormatAction::Titre(2))),
     },
     Commande {
@@ -657,7 +672,7 @@ pub const COMMANDES: &[Commande] = &[
         alias: &["titre 3", "h3"],
         categorie: Categorie::Texte,
         icone: Icone::Titre,
-        raccourci: None,
+        raccourci: Some("Ctrl+3"),
         action: Action::Message(|| Message::Format(FormatAction::Titre(3))),
     },
     Commande {
@@ -667,7 +682,7 @@ pub const COMMANDES: &[Commande] = &[
         alias: &["titre 4", "h4"],
         categorie: Categorie::Texte,
         icone: Icone::Titre,
-        raccourci: None,
+        raccourci: Some("Ctrl+4"),
         action: Action::Message(|| Message::Format(FormatAction::Titre(4))),
     },
     Commande {
@@ -677,7 +692,7 @@ pub const COMMANDES: &[Commande] = &[
         alias: &["titre 5", "h5"],
         categorie: Categorie::Texte,
         icone: Icone::Titre,
-        raccourci: None,
+        raccourci: Some("Ctrl+5"),
         action: Action::Message(|| Message::Format(FormatAction::Titre(5))),
     },
     Commande {
@@ -687,7 +702,7 @@ pub const COMMANDES: &[Commande] = &[
         alias: &["titre 6", "h6"],
         categorie: Categorie::Texte,
         icone: Icone::Titre,
-        raccourci: None,
+        raccourci: Some("Ctrl+6"),
         action: Action::Message(|| Message::Format(FormatAction::Titre(6))),
     },
     Commande {
@@ -722,9 +737,9 @@ pub const COMMANDES: &[Commande] = &[
     },
     Commande {
         id: CommandeId::Note,
-        titre: "Note de bas de page",
-        description: "Mettre la sélection en note",
-        alias: &["note", "footnote"],
+        titre: "Transformer la sélection en note",
+        description: "Mettre le texte sélectionné en note de bas de page",
+        alias: &["sélection en note"],
         categorie: Categorie::Texte,
         icone: Icone::Note,
         raccourci: None,
@@ -857,7 +872,7 @@ pub const COMMANDES: &[Commande] = &[
         alias: &["titre suivant", "heading next"],
         categorie: Categorie::Texte,
         icone: Icone::Titre,
-        raccourci: None,
+        raccourci: Some("Ctrl+T"),
         action: Action::Message(|| Message::TitreSuivant),
     },
     Commande {
@@ -867,7 +882,7 @@ pub const COMMANDES: &[Commande] = &[
         alias: &["titre précédent", "heading previous"],
         categorie: Categorie::Texte,
         icone: Icone::Titre,
-        raccourci: None,
+        raccourci: Some("Ctrl+Maj+T"),
         action: Action::Message(|| Message::TitrePrecedent),
     },
     Commande {
@@ -877,7 +892,7 @@ pub const COMMANDES: &[Commande] = &[
         alias: &["indenter", "liste", "tab"],
         categorie: Categorie::Texte,
         icone: Icone::Texte,
-        raccourci: None,
+        raccourci: Some("Tab"),
         action: Action::Message(|| Message::ListeIndenter),
     },
     Commande {
@@ -887,7 +902,7 @@ pub const COMMANDES: &[Commande] = &[
         alias: &["désindenter", "desindenter", "liste", "shift tab"],
         categorie: Categorie::Texte,
         icone: Icone::Texte,
-        raccourci: None,
+        raccourci: Some("Maj+Tab"),
         action: Action::Message(|| Message::ListeDesindenter),
     },
     Commande {
@@ -1078,7 +1093,7 @@ pub const COMMANDES: &[Commande] = &[
         alias: &["suivi aperçu", "sync preview"],
         categorie: Categorie::Affichage,
         icone: Icone::Mode,
-        raccourci: None,
+        raccourci: Some("Ctrl+Maj+L"),
         action: Action::Message(|| Message::TogglePreviewSync),
     },
     Commande {
@@ -1170,7 +1185,7 @@ pub const BALISES: &[Balise] = &[
     },
     Balise {
         id: TagId::Bible,
-        titre: "Référence biblique",
+        titre: Geste::Bible.nom(),
         description: "Composer une référence ou un groupe",
         alias: &["b", "bible", "verset", "référence"],
         icone: Icone::Bible,
@@ -1198,7 +1213,7 @@ pub const BALISES: &[Balise] = &[
     },
     Balise {
         id: TagId::Note,
-        titre: "Note de bas de page",
+        titre: Geste::Note.nom(),
         description: "Écrire une note au curseur",
         alias: &["note", "footnote"],
         icone: Icone::Note,
@@ -1240,7 +1255,7 @@ pub const BALISES: &[Balise] = &[
     },
     Balise {
         id: TagId::Tableau,
-        titre: "Tableau",
+        titre: Geste::Tableau.nom(),
         description: "Choisir la taille et insérer la grille",
         alias: &["t", "tableau", "table"],
         icone: Icone::Tableau,
@@ -1471,7 +1486,7 @@ pub const SNIPPETS: &[Snippet] = &[
     },
     Snippet {
         id: SnippetId::BibleSimple,
-        titre: "Référence biblique",
+        titre: "Référence biblique · exemple",
         description: "Une référence courte, à compléter",
         alias: &["référence biblique", "verset", "bible", "b"],
         icone: Icone::Bible,
@@ -1591,6 +1606,12 @@ pub struct Item {
 
 #[derive(Debug, Clone)]
 pub enum ItemAction {
+    Clavier(Option<Geste>),
+    Affecter(Geste, &'static str),
+    Atelier(Atelier),
+    Extrait(Box<Message>),
+    /// Le formulaire du plugin reprend la consultation sans rendre le focus au texte.
+    Formulaire(Box<Message>),
     Commande(CommandeId),
     Tag(TagId),
     Snippet(SnippetId),
@@ -1614,12 +1635,17 @@ pub struct Palette {
     pub selection: usize,
     /// La plage du déclencheur (`,,` ou `/`) à retirer à l'insertion.
     pub remplacement: Option<(usize, usize)>,
+    /// Déclencheur retiré temporairement à l'ouverture (`/`) pour pouvoir le
+    /// restituer si l'utilisateur appuie sur Échap.
+    pub declencheur_origine: Option<(usize, &'static str)>,
     /// Les métadonnées visibles au moment de l'ouverture : la palette ne
     /// relit pas `metadonnees.toml` à chaque image.
     pub metadonnees: Vec<(String, String)>,
     /// Les normes de la bibliothèque, lues à l'ouverture : les commandes de
     /// chargement ne fouillent pas le disque à chaque frappe.
     pub normes: Vec<String>,
+    /// L’extrait est produit à la frappe, pas à chaque dessin de la palette.
+    pub lecture: Option<crate::plugins::Lecture>,
 }
 
 /// Un champ du formulaire d'une balise simple.
@@ -1662,6 +1688,18 @@ impl BaliseDialogue {
                 champ("cle", "Clé de la personne", ""),
                 champ("forme", "Forme affichée (facultatif)", ""),
             ],
+            TagId::Place => vec![champ(
+                "position",
+                "Position (centre, haut, bas, gauche, droite…)",
+                "centre",
+            )],
+            TagId::Garde => vec![champ(
+                "contenu",
+                "Contenu de la page de garde (facultatif)",
+                "",
+            )],
+            TagId::Etiquette => vec![champ("nom", "Nom de l'étiquette (ex. : fig:schema)", "")],
+            TagId::Renvoi => vec![champ("cible", "Étiquette cible (ex. : fig:schema)", "")],
             TagId::Brut => vec![champ("source", "Source de la balise", "")],
             _ => return None,
         };
@@ -1833,6 +1871,31 @@ impl BaliseDialogue {
                     Ok(format!("{{{{t \"{}\"}}}}", titre.replace('"', "\\\"")))
                 }
             }
+            TagId::Place => {
+                let position = self.valeur("position").trim();
+                if position.is_empty() {
+                    return Err("La position ne peut pas être vide.".to_string());
+                }
+                Ok(format!("{{{{place {position}}}}}\n\n{{{{/place}}}}\n"))
+            }
+            TagId::Garde => {
+                let contenu = self.valeur("contenu");
+                Ok(format!("{{{{garde}}}}\n{contenu}\n{{{{/garde}}}}"))
+            }
+            TagId::Etiquette => {
+                let nom = self.valeur("nom").trim();
+                if nom.is_empty() {
+                    return Err("Le nom de l'étiquette ne peut pas être vide.".to_string());
+                }
+                Ok(format!(" <{nom}>"))
+            }
+            TagId::Renvoi => {
+                let cible = self.valeur("cible").trim();
+                if cible.is_empty() {
+                    return Err("La cible du renvoi ne peut pas être vide.".to_string());
+                }
+                Ok(format!("@{cible}"))
+            }
             TagId::Brut => {
                 let source = self.valeur("source").trim();
                 if source.is_empty() {
@@ -1874,23 +1937,40 @@ impl Palette {
             }
             _ => String::new(),
         };
+        Self::construire(mode, requete, remplacement)
+    }
 
+    /// Construit une palette à partir d'un contenu et d'une plage déjà
+    /// ajustée : c'est ce chemin qui sert quand le déclencheur a été
+    /// retiré du document à l'ouverture.
+    fn construire(
+        mode: ModePalette,
+        requete: String,
+        remplacement: Option<(usize, usize)>,
+    ) -> Self {
         Self {
             mode,
             requete,
             selection: 0,
             remplacement,
+            declencheur_origine: None,
             metadonnees: Vec::new(),
             normes: Vec::new(),
+            lecture: None,
         }
     }
 
     /// Les résultats visibles, filtrés par la requête et par les plugins
     /// réellement branchés dans le document.
     pub fn resultats(&self, state: &State) -> Vec<Item> {
+        if let Some(lecture) = &self.lecture {
+            return lecture.fiche(state, self.selection).into_iter().collect();
+        }
         let mut items = Vec::new();
 
-        if self.mode == ModePalette::Liens {
+        if let ModePalette::Clavier(cible) = self.mode {
+            items = choix_clavier(state, cible);
+        } else if self.mode == ModePalette::Liens {
             let document = crate::langage::parse(&state.editor.content());
             for element in crate::langage::liens::collecter(&document) {
                 items.push(Item {
@@ -1910,7 +1990,33 @@ impl Palette {
                 for commande in COMMANDES.iter().filter(|commande| {
                     commande_active(&state.reglages.fonctionnalites, commande.id)
                 }) {
-                    items.push(item_de_commande(commande));
+                    let mut item = item_de_commande(commande);
+                    if let Action::Geste(geste) = commande.action {
+                        item.raccourci = Some(state.raccourcis.touche(geste));
+                    }
+                    items.push(item);
+                }
+                if self.remplacement.is_none() {
+                    items.push(Item {
+                        titre: "Raccourcis".into(),
+                        description: "Personnaliser les touches sans quitter le clavier".into(),
+                        alias: "clavier modifier touches raccourci personnaliser".into(),
+                        categorie: Categorie::Reglage,
+                        icone: Icone::Reglages,
+                        raccourci: None,
+                        action: ItemAction::Clavier(None),
+                    });
+                }
+                for atelier in Atelier::TOUS {
+                    items.push(Item {
+                        titre: format!("Atelier · {atelier}"),
+                        alias: format!("{atelier} atelier mode espace de travail"),
+                        description: atelier.description().into(),
+                        categorie: Categorie::Affichage,
+                        icone: Icone::Panneau,
+                        raccourci: Some(state.raccourcis.touche(Geste::Bureau(atelier))),
+                        action: ItemAction::Atelier(atelier),
+                    });
                 }
 
                 // Les normes de la bibliothèque sont des commandes de
@@ -1954,9 +2060,18 @@ impl Palette {
                 .iter()
                 .filter(|balise| balise_active(&state.reglages.fonctionnalites, balise.id))
             {
-                items.push(item_de_balise(balise));
+                let mut item = item_de_balise(balise);
+                item.raccourci = balise.id.geste().map(|g| state.raccourcis.touche(g));
+                items.push(item);
             }
             for snippet in SNIPPETS {
+                if snippet
+                    .id
+                    .balise()
+                    .is_some_and(|id| !balise_active(&state.reglages.fonctionnalites, id))
+                {
+                    continue;
+                }
                 items.push(item_de_snippet(snippet));
             }
 
@@ -1975,33 +2090,48 @@ impl Palette {
             }
         }
 
-        let requete = normaliser(&self.requete);
+        let requete = normaliser(self.requete.trim());
         if !requete.is_empty() {
-            items.retain(|item| {
-                normaliser(&item.titre).contains(&requete)
-                    || normaliser(&item.alias).contains(&requete)
-                    || normaliser(&item.description).contains(&requete)
-            });
+            // Une seule normalisation par champ, plutôt qu'une par comparaison
+            // de tri. Les mots peuvent être répartis entre titre et alias.
+            let mut trouves = Vec::new();
+            for item in items {
+                let titre = normaliser(&item.titre);
+                let alias = normaliser(&item.alias);
+                let description = std::cell::OnceCell::new();
+                let dans_nom = |mot: &str| titre.contains(mot) || alias.contains(mot);
+                let rang = if titre == requete || alias == requete {
+                    0
+                } else if titre.starts_with(&requete) || alias.starts_with(&requete) {
+                    1
+                } else if requete.split_whitespace().all(dans_nom) {
+                    2
+                } else if !matches!(self.mode, ModePalette::Clavier(Some(_)))
+                    && requete.split_whitespace().all(|mot| {
+                        dans_nom(mot)
+                            || description
+                                .get_or_init(|| normaliser(&item.description))
+                                .contains(mot)
+                    })
+                {
+                    3
+                } else {
+                    continue;
+                };
+                trouves.push((rang, item));
+            }
+            trouves.sort_by_key(|(rang, _)| *rang);
+            return trouves.into_iter().map(|(_, item)| item).collect();
         }
 
-        // Un préfixe passe avant une simple présence : taper « fig » doit
-        // d'abord proposer « Figure », pas une description qui le contient.
-        items.sort_by_key(|item| {
-            let titre = normaliser(&item.titre);
-            let alias = normaliser(&item.alias);
-            if titre.starts_with(&requete) || alias.starts_with(&requete) {
-                0
-            } else {
-                1
-            }
-        });
-
-        items.truncate(10);
         items
     }
 
     /// L'élément sélectionné, s'il existe encore après un filtre.
     pub fn selectionne(&self, state: &State) -> Option<Item> {
+        if let Some(lecture) = &self.lecture {
+            return lecture.fiche(state, self.selection);
+        }
         let items = self.resultats(state);
         items
             .get(self.selection.min(items.len().saturating_sub(1)))
@@ -2009,18 +2139,18 @@ impl Palette {
     }
 }
 
-/// Ouvre la palette depuis un message (`Ctrl+K`, `/`).
+/// Une commande explicite ne possède aucun caractère du document, même
+/// lorsque le mot précédent commence par une barre oblique.
 pub fn ouvrir(state: &mut State, mode: ModePalette) -> Task<Message> {
-    poser(state, mode)
+    poser(state, Palette::depuis(mode, "", 0))
 }
 
 /// Installe une palette ouverte et lui donne le focus.
-fn poser(state: &mut State, mode: ModePalette) -> Task<Message> {
-    let contenu = state.editor.content();
-    let curseur = state.editor.cursor_offset();
-    let mut palette = Palette::depuis(mode, &contenu, curseur);
-    palette.metadonnees = metadonnees_visibles(state);
-    if mode == ModePalette::Systeme {
+fn poser(state: &mut State, mut palette: Palette) -> Task<Message> {
+    if !matches!(palette.mode, ModePalette::Clavier(_)) {
+        palette.metadonnees = metadonnees_visibles(state);
+    }
+    if palette.mode == ModePalette::Systeme {
         palette.normes = crate::project::noms_de_normes();
     }
     state.palette = Some(palette);
@@ -2030,8 +2160,11 @@ fn poser(state: &mut State, mode: ModePalette) -> Task<Message> {
 
 /// Ouvre la palette si la frappe vient de poser un déclencheur.
 ///
-/// Appelé après chaque frappe qui peut changer le contenu. Le déclencheur
-/// reste dans le texte tant qu'aucun choix n'est fait : Échap ne perd rien.
+/// Le déclencheur est retiré du document dès l'ouverture : le champ de
+/// recherche ne doit pas laisser de caractère de geste derrière lui, et
+/// la plage de remplacement est ajustée pour que le résultat choisi
+/// remplace le texte de commande restant (ou s'insère au curseur pour une
+/// balise ou un lien). Une annulation ne rend pas le déclencheur.
 pub fn ouvrir_si_declencheur(state: &mut State) -> Task<Message> {
     if state.palette.is_some() {
         return Task::none();
@@ -2049,8 +2182,34 @@ pub fn ouvrir_si_declencheur(state: &mut State) -> Task<Message> {
     } else {
         return Task::none();
     };
+    let (debut, fin) =
+        declencheur(&contenu, curseur, mode).expect("le déclencheur vient d'être reconnu");
 
-    poser(state, mode)
+    // Le déclencheur disparaît du document à l'ouverture ; la requête, elle,
+    // reste pour `/commande`, et `/` est mémorisé pour être restitué si
+    // l'utilisateur annule avec Échap.
+    let (requete, remplacement, declencheur_origine) = match mode {
+        ModePalette::Systeme => {
+            let requete = contenu[debut + 1..fin].to_string();
+            (requete, Some((debut, fin - 1)), Some((debut, "/")))
+        }
+        _ => (String::new(), Some((fin - 2, fin - 2)), None),
+    };
+    let mut palette = Palette::construire(mode, requete, remplacement);
+    palette.declencheur_origine = declencheur_origine;
+    // Ne retirer que le déclencheur : pour `/commande`, le texte de
+    // commande reste dans le document et dans la requête, et la plage de
+    // remplacement devient ce texte.
+    let fin_retrait = match mode {
+        ModePalette::Systeme => debut + 1,
+        _ => fin,
+    };
+    let retrait = state
+        .editor
+        .replace_span(debut, fin_retrait, "")
+        .map(Message::Editor);
+    let focus = poser(state, palette);
+    Task::batch([retrait, focus])
 }
 
 /// Le déclencheur reconnu à la fin du texte, avec sa plage.
@@ -2058,6 +2217,7 @@ pub fn declencheur(contenu: &str, curseur: usize, mode: ModePalette) -> Option<(
     let curseur = offset_sur_caractere(contenu, curseur.min(contenu.len()));
 
     match mode {
+        ModePalette::Clavier(_) => None,
         ModePalette::Liens => {
             let debut = offset_sur_caractere(contenu, curseur.saturating_sub(2));
             if &contenu[debut..curseur] != "[[" {
@@ -2174,6 +2334,71 @@ fn balise_active(
     plugin.is_none_or(|cle| fonctionnalites.actif(cle))
 }
 
+/// Les deux étapes du réglage ont leur propre liste, sans le plafond des
+/// suggestions courantes. Aucun changement tant que la touche n'est pas validée.
+fn choix_clavier(state: &State, cible: Option<Geste>) -> Vec<Item> {
+    let clavier = &state.raccourcis;
+    if let Some(geste) = cible {
+        let actuelle = clavier.touche(geste);
+        let mut touches = super::atelier::touches();
+        touches.sort_by_key(|t| *t != actuelle);
+        return touches
+            .into_iter()
+            .map(|touche| {
+                let titulaire = clavier.titulaire(touche);
+                let description = if titulaire == geste {
+                    "Touche actuelle · conserver".to_owned()
+                } else {
+                    format!("{} recevra {actuelle}", titulaire.nom())
+                };
+                Item {
+                    titre: touche.into(),
+                    description,
+                    alias: touche.replace('+', " "),
+                    categorie: Categorie::Reglage,
+                    icone: Icone::Reglages,
+                    raccourci: None,
+                    action: ItemAction::Affecter(geste, touche),
+                }
+            })
+            .collect();
+    }
+    super::atelier::gestes()
+        .map(|geste| {
+            let touche = clavier.touche(geste);
+            let description = if !geste.actif(state) {
+                "Plugin inactif dans ce projet"
+            } else {
+                match geste {
+                    Geste::Bureau(_) => "Atelier",
+                    Geste::Rendu | Geste::Typst => "Vue du document",
+                    _ => "Insertion",
+                }
+            };
+            Item {
+                titre: geste.nom().into(),
+                description: description.into(),
+                alias: format!("{touche} {}", touche.replace('+', " ")),
+                categorie: Categorie::Reglage,
+                icone: Icone::Reglages,
+                raccourci: Some(touche),
+                action: ItemAction::Clavier(Some(geste)),
+            }
+        })
+        .collect()
+}
+
+impl TagId {
+    fn geste(self) -> Option<Geste> {
+        match self {
+            Self::Note => Some(Geste::Note),
+            Self::Bible => Some(Geste::Bible),
+            Self::Tableau => Some(Geste::Tableau),
+            _ => None,
+        }
+    }
+}
+
 fn item_de_commande(commande: &Commande) -> Item {
     Item {
         titre: commande.titre.to_string(),
@@ -2198,6 +2423,28 @@ fn item_de_balise(balise: &Balise) -> Item {
     }
 }
 
+impl SnippetId {
+    /// Les exemples obéissent aux mêmes activations que leurs balises et
+    /// ouvrent l'utilitaire correspondant sur Tab.
+    fn balise(self) -> Option<TagId> {
+        use SnippetId::*;
+        Some(match self {
+            BibleSimple | BibleLongue | BibleCourte => TagId::Bible,
+            PersonneSimple | PersonneComplete | PersonneAuto | PersonneAlias => TagId::Personne,
+            GlossairePluriel | GlossaireMajuscule | GlossaireMajusculePluriel => TagId::Glossaire,
+            ChartBar | ChartPie | ChartLine | ChartScatter | ChartBox => TagId::Graphique,
+            CalloutNote | CalloutImportant | CalloutAttention | CalloutAstuce | CalloutCitation => {
+                TagId::Encadre
+            }
+            Tableau => TagId::Tableau,
+            PlaceHaut | PlaceCentre | PlaceBas | PlaceGauche | PlaceDroite | PlaceHautGauche
+            | PlaceHautDroite | PlaceBasGauche | PlaceBasDroite => TagId::Place,
+            DateAujourdhui => TagId::Date,
+            _ => return None,
+        })
+    }
+}
+
 fn item_de_snippet(snippet: &Snippet) -> Item {
     Item {
         titre: snippet.titre.to_string(),
@@ -2215,34 +2462,73 @@ pub fn traiter(state: &mut State, message: &Message) -> Option<Task<Message>> {
     match message {
         Message::PaletteOuvrir(mode) => Some(ouvrir(state, *mode)),
         Message::PaletteFermer => {
-            state.palette = None;
-            Some(redonner_le_clavier(state))
+            let restauration = state.palette.take().and_then(|palette| {
+                palette.declencheur_origine.map(|(debut, marque)| {
+                    let fin_apres = palette
+                        .remplacement
+                        .map(|(_, fin)| fin + marque.len())
+                        .unwrap_or(debut + marque.len());
+                    (debut, marque, fin_apres)
+                })
+            });
+            let tache = if let Some((debut, marque, fin_apres)) = restauration {
+                let inserer = state
+                    .editor
+                    .replace_span(debut, debut, marque)
+                    .map(Message::Editor);
+                let curseur = state
+                    .editor
+                    .selectionner_plage(fin_apres, fin_apres)
+                    .map(Message::Editor);
+                Task::batch([inserer, curseur])
+            } else {
+                Task::none()
+            };
+            Some(Task::batch([tache, redonner_le_clavier(state)]))
         }
         Message::PaletteRecherche(requete) => {
-            if let Some(palette) = state.palette.as_mut() {
+            if let Some(mut palette) = state.palette.take() {
+                if palette.mode == ModePalette::Systeme {
+                    palette.lecture = crate::plugins::proposer(
+                        state,
+                        requete.trim(),
+                        palette.remplacement.is_none(),
+                        palette.lecture.take(),
+                    );
+                }
                 palette.requete = requete.clone();
                 palette.selection = 0;
+                state.palette = Some(palette);
             }
-            Some(Task::none())
+            Some(iced::widget::operation::snap_to(
+                iced::widget::Id::new("palette-liste"),
+                iced::widget::scrollable::RelativeOffset::START,
+            ))
         }
         Message::PaletteDeplacer(delta) => {
-            let delta = *delta;
-            if state.palette.is_some() {
-                let total = state
-                    .palette
-                    .as_ref()
-                    .map(|palette| palette.resultats(state).len())
-                    .unwrap_or(0);
-
+            let mut defil = Task::none();
+            if let Some(mut palette) = state.palette.take() {
+                let total = palette.lecture.as_ref().map_or_else(
+                    || palette.resultats(state).len(),
+                    crate::plugins::Lecture::total,
+                );
                 if total > 0 {
-                    let total = total as i32;
-                    if let Some(palette) = state.palette.as_mut() {
-                        palette.selection =
-                            ((palette.selection as i32 + delta).rem_euclid(total)) as usize;
+                    palette.selection = (palette.selection as i64 + i64::from(*delta))
+                        .rem_euclid(total as i64) as usize;
+                    if palette.lecture.is_none() && total > 1 {
+                        let ratio = palette.selection as f32 / (total - 1) as f32;
+                        defil = iced::widget::operation::snap_to(
+                            iced::widget::Id::new("palette-liste"),
+                            iced::widget::scrollable::RelativeOffset {
+                                x: 0.0,
+                                y: ratio.clamp(0.0, 1.0),
+                            },
+                        );
                     }
                 }
+                state.palette = Some(palette);
             }
-            Some(Task::none())
+            Some(defil)
         }
         Message::PaletteChoisir(rang) => Some(choisir_rang(state, Some(*rang), false)),
         Message::PaletteExecuter => Some(choisir(state, false)),
@@ -2261,10 +2547,24 @@ pub fn traiter(state: &mut State, message: &Message) -> Option<Task<Message>> {
             };
             match dialogue.texte() {
                 Ok(texte) => {
+                    let recul = if dialogue.remplacement.is_none() && dialogue.tag == TagId::Place {
+                        "\n{{/place}}\n".len()
+                    } else if dialogue.remplacement.is_none()
+                        && dialogue.tag == TagId::Garde
+                        && dialogue.valeur("contenu").is_empty()
+                    {
+                        "\n{{/garde}}".len()
+                    } else {
+                        0
+                    };
                     let tache = match dialogue.remplacement.clone() {
                         Some(plage) => state
                             .editor
                             .replace_span(plage.start, plage.end, &texte)
+                            .map(Message::Editor),
+                        None if recul > 0 => state
+                            .editor
+                            .insert_avec_curseur(&texte, recul)
                             .map(Message::Editor),
                         None => state.editor.insert_at_cursor(&texte).map(Message::Editor),
                     };
@@ -2293,7 +2593,7 @@ fn choisir(state: &mut State, configurer: bool) -> Task<Message> {
 /// Choisit un rang précis — le clic sur une ligne — ou la sélection
 /// courante quand aucun rang n'est donné.
 fn choisir_rang(state: &mut State, rang: Option<usize>, configurer: bool) -> Task<Message> {
-    let Some(palette) = state.palette.clone() else {
+    let Some(palette) = state.palette.as_ref() else {
         return Task::none();
     };
 
@@ -2302,14 +2602,34 @@ fn choisir_rang(state: &mut State, rang: Option<usize>, configurer: bool) -> Tas
         None => palette.selectionne(state),
     };
     let Some(item) = item else {
+        if configurer
+            && let Some((_, message)) = palette.lecture.as_ref().and_then(|l| l.remede(state))
+        {
+            state.palette = None;
+            return Task::batch([redonner_le_clavier(state), super::update(state, message)]);
+        }
         return Task::none();
     };
 
+    // Tab sert à parcourir ou configurer, jamais à confirmer un réglage.
+    if configurer && matches!(item.action, ItemAction::Affecter(..)) {
+        return iced::widget::operation::focus(Palette::id_champ());
+    }
+    if palette.lecture.is_some() && !extrait_inserable(state) {
+        // Consultation seule : Échap ferme, Entrée ne déplace pas le clavier.
+        return Task::none();
+    }
+    if matches!(
+        item.action,
+        ItemAction::Formulaire(_) | ItemAction::Clavier(_)
+    ) {
+        return executer_item(state, &item, configurer);
+    }
+    let remplacement = palette.remplacement;
     state.palette = None;
-    let refocus = redonner_le_clavier(state);
+    let ouvre_utilitaire = configurer && item_a_utilitaire(&item.action);
 
-    let retrait = palette
-        .remplacement
+    let retrait = remplacement
         .map(|(debut, fin)| {
             state
                 .editor
@@ -2319,16 +2639,70 @@ fn choisir_rang(state: &mut State, rang: Option<usize>, configurer: bool) -> Tas
         .unwrap_or_else(Task::none);
 
     let action = executer_item(state, &item, configurer);
-    Task::batch([retrait, refocus, action])
+    let refocus = if ouvre_utilitaire {
+        Task::none()
+    } else {
+        redonner_le_clavier(state)
+    };
+    Task::batch([retrait, action, refocus])
+}
+
+/// Indique si cette entrée de palette dispose d'un utilitaire de création
+/// ouvrable avec `Tab`.
+pub(crate) fn item_a_utilitaire(action: &ItemAction) -> bool {
+    match action {
+        ItemAction::Tag(tag) => tag_a_utilitaire(*tag),
+        ItemAction::Snippet(snippet) => snippet.balise().is_some_and(tag_a_utilitaire),
+        _ => false,
+    }
+}
+
+fn tag_a_utilitaire(tag: TagId) -> bool {
+    matches!(
+        tag,
+        TagId::Couleur
+            | TagId::Date
+            | TagId::Glossaire
+            | TagId::Bible
+            | TagId::Personne
+            | TagId::Meta
+            | TagId::Note
+            | TagId::Figure
+            | TagId::Image
+            | TagId::Lien
+            | TagId::Renvoi
+            | TagId::Etiquette
+            | TagId::Tableau
+            | TagId::Graphique
+            | TagId::Encadre
+            | TagId::Extension
+            | TagId::Place
+            | TagId::Garde
+    )
+}
+
+pub fn extrait_inserable(state: &State) -> bool {
+    state.mode == super::state::ModeVue::Edition
+        && state.editor.is_intermediate()
+        && state.projet_verrouille(&state.project.dir)
 }
 
 /// Exécute une entrée du catalogue.
 fn executer_item(state: &mut State, item: &Item, configurer: bool) -> Task<Message> {
     match &item.action {
+        ItemAction::Clavier(cible) => ouvrir(state, ModePalette::Clavier(*cible)),
+        ItemAction::Affecter(geste, touche) => {
+            super::update(state, Message::RaccourciAffecter(*geste, touche))
+        }
+        ItemAction::Atelier(atelier) => Task::done(Geste::Bureau(*atelier).message()),
+        ItemAction::Extrait(message) | ItemAction::Formulaire(message) => {
+            super::update(state, *message.clone())
+        }
         ItemAction::Commande(id) => COMMANDES
             .iter()
             .find(|commande| commande.id == *id)
             .map(|commande| match commande.action {
+                Action::Geste(geste) => Task::done(geste.message()),
                 Action::Message(message) => Task::done(message()),
             })
             .unwrap_or_else(Task::none),
@@ -2339,7 +2713,13 @@ fn executer_item(state: &mut State, item: &Item, configurer: bool) -> Task<Messa
                 inserer_tag(state, *tag)
             }
         }
-        ItemAction::Snippet(snippet) => inserer_snippet(state, *snippet),
+        ItemAction::Snippet(snippet) => {
+            if configurer && let Some(tag) = snippet.balise() {
+                configurer_tag(state, tag)
+            } else {
+                inserer_snippet(state, *snippet)
+            }
+        }
         ItemAction::Meta(cle) => inserer_texte(state, &format!("{{{{m {cle}}}}}"), 0),
         ItemAction::LienInterne { reference, .. } => {
             inserer_texte(state, &format!("[[{reference}|]]"), 2)
@@ -2350,30 +2730,77 @@ fn executer_item(state: &mut State, item: &Item, configurer: bool) -> Task<Messa
     }
 }
 
-/// L'insertion par défaut d'une balise : le gabarit minimal, curseur dedans.
+/// L'insertion directe d'une balise (`Entrée`) : le gabarit minimal est
+/// posé immédiatement dans le document, curseur à l'intérieur.
 fn inserer_tag(state: &mut State, tag: TagId) -> Task<Message> {
+    let intermediaire = state.editor.is_intermediate();
     match tag {
         TagId::Couleur => inserer_texte(state, "{{c red|}}", 2),
         TagId::Date => inserer_texte(state, "{{d }}", 2),
         TagId::Glossaire => inserer_texte(state, "{{g }}", 2),
-        TagId::Personne => Task::done(Message::PersonnePanneauOuvrir),
+        TagId::Personne => inserer_texte(state, "{{p }}", 2),
         TagId::Bible => inserer_texte(state, "{{b }}", 2),
         TagId::Lien => inserer_texte(state, "[]()", 3),
         TagId::Meta => inserer_texte(state, "{{m }}", 2),
-        TagId::Note => Task::done(Message::NoteInserer),
-        TagId::Figure => Task::done(Message::FigureInserer),
-        TagId::Image => Task::done(Message::ImageInserer),
-        TagId::Renvoi => Task::done(Message::RenvoiInserer),
-        TagId::Etiquette => Task::done(Message::EtiquetteInserer),
-        TagId::Tableau => Task::done(Message::TableauOuvrir),
-        TagId::Graphique => Task::done(Message::ChartOuvrir),
+        TagId::Note => {
+            if intermediaire {
+                inserer_texte(state, "^[]", 1)
+            } else {
+                inserer_texte(state, "#footnote[]", 1)
+            }
+        }
+        TagId::Figure => {
+            if intermediaire {
+                inserer_texte(state, "![]()", 3)
+            } else {
+                let suffixe = "],\n) <fig:>\n";
+                inserer_texte(
+                    state,
+                    "#figure(\n  rect(width: 100%),\n  caption: [],\n) <fig:>\n",
+                    suffixe.len(),
+                )
+            }
+        }
+        TagId::Image => {
+            if intermediaire {
+                inserer_texte(state, "![]()", 1)
+            } else {
+                inserer_texte(state, "#image(\"\")", 2)
+            }
+        }
+        TagId::Renvoi => super::update(state, Message::RenvoiInserer),
+        TagId::Etiquette => super::update(state, Message::EtiquetteInserer),
+        TagId::Tableau => {
+            if intermediaire {
+                let grille = "{{t}}\n|  |  |\n| --- | --- |\n|  |  |\n";
+                let recul = grille.len() - "{{t}}\n| ".len();
+                inserer_texte(state, grille, recul)
+            } else {
+                let grille = "#table(\n  columns: 2,\n  [], [],\n  [], [],\n)\n";
+                let recul = grille.len() - "#table(\n  columns: 2,\n  [".len();
+                inserer_texte(state, grille, recul)
+            }
+        }
+        TagId::Graphique => inserer_texte(state, "{{ch bar \"Titre\"}}\nÉtiquette,Valeur\n", 0),
         TagId::Encadre => inserer_texte(state, "{{e type=note titre=\"Note\"|}}", 2),
-        TagId::Extension => Task::done(Message::ExtensionOuvrir),
-        TagId::Sommaire => Task::done(Message::SommaireInserer),
-        TagId::Bibliographie => Task::done(Message::BibliographieSectionInserer),
-        TagId::GlossaireSection => Task::done(Message::GlossaireSectionInserer),
-        TagId::IndexBiblique => Task::done(Message::BibleIndexInserer),
-        TagId::IndexPersonnes => Task::done(Message::PersonnesIndexInserer),
+        TagId::Extension => {
+            if let Some(ext) = crate::extensions::extensions().into_iter().next() {
+                let valeurs = ext
+                    .parametres()
+                    .iter()
+                    .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                    .collect();
+                let code = ext.inserer(&valeurs);
+                inserer_texte(state, &code, 0)
+            } else {
+                Task::none()
+            }
+        }
+        TagId::Sommaire => super::update(state, Message::SommaireInserer),
+        TagId::Bibliographie => super::update(state, Message::BibliographieSectionInserer),
+        TagId::GlossaireSection => super::update(state, Message::GlossaireSectionInserer),
+        TagId::IndexBiblique => super::update(state, Message::BibleIndexInserer),
+        TagId::IndexPersonnes => super::update(state, Message::PersonnesIndexInserer),
         TagId::Garde => inserer_texte(state, "{{garde}}\n\n{{/garde}}", 11),
         TagId::Place => {
             let (texte, recul) = place_snippet("centre");
@@ -2383,36 +2810,29 @@ fn inserer_tag(state: &mut State, tag: TagId) -> Task<Message> {
     }
 }
 
-/// La configuration d'une balise : son formulaire simple, ou son panneau
-/// quand elle a des champs plus riches.
+/// L'utilitaire de création d'une balise (`Tab`) : ouvre le panneau dédié
+/// lorsqu'il existe, sinon le formulaire simple `BaliseDialogue`.
 fn configurer_tag(state: &mut State, tag: TagId) -> Task<Message> {
-    // La personne a un panneau de sélection : la clé seule et les formes
-    // d'affichage se choisissent dans une liste cherchable.
-    if tag == TagId::Personne {
-        return Task::done(Message::PersonnePanneauOuvrir);
+    match tag {
+        TagId::Personne => return super::update(state, Message::PersonnePanneauOuvrir),
+        TagId::Bible => return super::update(state, Geste::Bible.message()),
+        TagId::Note => return super::update(state, Geste::Note.message()),
+        TagId::Tableau => return super::update(state, Geste::Tableau.message()),
+        TagId::Graphique => return super::update(state, Message::ChartOuvrir),
+        TagId::Encadre => return super::update(state, Message::CalloutOuvrir),
+        TagId::Extension => return super::update(state, Message::ExtensionOuvrir),
+        TagId::Figure => return super::update(state, Message::FigureInserer),
+        TagId::Image => return super::update(state, Message::ImageInserer),
+        _ => {}
     }
 
-    // Le titre d'un tableau se recharge par le clic droit sur sa balise ;
-    // la commande d'insertion garde, elle, le panneau de création de la grille.
-    if tag != TagId::Tableau
-        && let Some(dialogue) = BaliseDialogue::depuis(tag)
-    {
+    if let Some(dialogue) = BaliseDialogue::depuis(tag) {
         state.balise_dialogue = Some(dialogue);
         state.editor.editor.lose_focus();
         return iced::widget::operation::focus(BaliseDialogue::id_champ(0));
     }
 
-    match tag {
-        TagId::Note => Task::done(Message::NoteInserer),
-        TagId::Figure => Task::done(Message::FigureInserer),
-        TagId::Image => Task::done(Message::ImageInserer),
-        TagId::Tableau => Task::done(Message::TableauOuvrir),
-        TagId::Graphique => Task::done(Message::ChartOuvrir),
-        TagId::Encadre => Task::done(Message::CalloutOuvrir),
-        TagId::Extension => Task::done(Message::ExtensionOuvrir),
-        TagId::Bible => Task::done(Message::ReferenceBibliqueInserer),
-        _ => inserer_tag(state, tag),
-    }
+    inserer_tag(state, tag)
 }
 
 fn inserer_snippet(state: &mut State, snippet: SnippetId) -> Task<Message> {
@@ -2576,6 +2996,37 @@ mod tests_de_la_palette {
             Some((0, 4)),
             "le déclencheur et son texte seront retirés ensemble"
         );
+    }
+
+    #[test]
+    fn les_commandes_avec_un_raccourci_global_le_annoncent() {
+        let attendu = [
+            (CommandeId::Gras, "Ctrl+B"),
+            (CommandeId::Italique, "Ctrl+I"),
+            (CommandeId::Souligne, "Ctrl+U"),
+            (CommandeId::Titre1, "Ctrl+1"),
+            (CommandeId::Titre2, "Ctrl+2"),
+            (CommandeId::Titre3, "Ctrl+3"),
+            (CommandeId::Titre4, "Ctrl+4"),
+            (CommandeId::Titre5, "Ctrl+5"),
+            (CommandeId::Titre6, "Ctrl+6"),
+            (CommandeId::TitreSuivant, "Ctrl+T"),
+            (CommandeId::TitrePrecedent, "Ctrl+Maj+T"),
+            (CommandeId::ListeIndenter, "Tab"),
+            (CommandeId::ListeDesindenter, "Maj+Tab"),
+            (CommandeId::SuiviApercu, "Ctrl+Maj+L"),
+        ];
+        for (id, raccourci) in attendu {
+            let commande = COMMANDES
+                .iter()
+                .find(|commande| commande.id == id)
+                .unwrap_or_else(|| panic!("la commande {id:?} manque au catalogue"));
+            assert_eq!(
+                commande.raccourci,
+                Some(raccourci),
+                "{id:?} doit afficher {raccourci} dans la palette"
+            );
+        }
     }
 
     #[test]

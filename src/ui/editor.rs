@@ -124,6 +124,15 @@ fn bulle(state: &State, palette: Palette) -> Option<Bulle<'_>> {
         });
     }
 
+    // L'autocomplétion en ligne des balises personnes (`{{p …`).
+    if let Some(completion) = state.plugins.personnes.completion.as_ref() {
+        return Some(Bulle {
+            contenu: crate::ui::personne_completion::contenu(completion, palette),
+            position: state.editor.cursor_view_position(),
+            placement: Placement::AutourDuCurseur,
+        });
+    }
+
     // Le survol d'une référence biblique : son extrait (le système de
     // références bibliques).
     if let Some((point, reference)) = state.plugins.bible.survol.as_ref() {
@@ -150,9 +159,15 @@ fn bulle(state: &State, palette: Palette) -> Option<Bulle<'_>> {
     if crate::app::epreuves::menu_ouvert() {
         let essai = container(
             column![
-                palette.label("premier essai").size(13),
-                palette.label("deuxieme essai").size(13),
-                palette.label("troisieme essai").size(13),
+                palette
+                    .label("premier essai")
+                    .size(crate::ui::theme::jetons::SAILLANT),
+                palette
+                    .label("deuxieme essai")
+                    .size(crate::ui::theme::jetons::SAILLANT),
+                palette
+                    .label("troisieme essai")
+                    .size(crate::ui::theme::jetons::SAILLANT),
             ]
             .spacing(4.0),
         )
@@ -489,6 +504,23 @@ impl overlay::Overlay<Message, iced::Theme, iced::Renderer> for BulleRecouvremen
             shell,
             &Rectangle::with_size(Size::INFINITE),
         );
+
+        // Un clic ou un défilement à l'intérieur de la bulle ne doit jamais
+        // traverser jusqu'à l'éditeur derrière elle (sinon cliquer sur son
+        // fond ou son en-tête fermerait immédiatement le composeur).
+        if !shell.is_event_captured()
+            && cursor.is_over(layout.bounds())
+            && matches!(
+                event,
+                Event::Mouse(
+                    mouse::Event::ButtonPressed(_)
+                        | mouse::Event::ButtonReleased(_)
+                        | mouse::Event::WheelScrolled { .. }
+                )
+            )
+        {
+            shell.capture_event();
+        }
     }
 
     fn operate(
@@ -635,10 +667,15 @@ pub(super) fn completion_popup<'a>(
         let message = empty_completion_message(open.trigger, open.items.is_empty(), awaiting);
 
         return container(
-            container(palette.label(message).size(13).color(palette.text_muted))
-                .width(Fill)
-                .height(Length::Fixed(COMPLETION_ROW))
-                .padding([5, 8]),
+            container(
+                palette
+                    .label(message)
+                    .size(crate::ui::theme::jetons::SAILLANT)
+                    .color(palette.text_muted),
+            )
+            .width(Fill)
+            .height(Length::Fixed(COMPLETION_ROW))
+            .padding([5, 8]),
         )
         .width(Length::Fixed(width))
         .style(bubble_style(palette))
@@ -666,25 +703,22 @@ pub(super) fn completion_popup<'a>(
             .spacing(8)
             .align_y(alignment::Vertical::Center);
 
-        line = line.push(palette.label(&item.label).size(13).color(if selected {
-            palette.background
-        } else {
-            palette.text
-        }));
+        line = line.push(
+            palette
+                .label(&item.label)
+                .size(crate::ui::theme::jetons::SAILLANT)
+                .color(if selected {
+                    palette.accent
+                } else {
+                    palette.text
+                }),
+        );
 
         list = list.push(
             button(line)
                 .width(Fill)
                 .padding(0)
-                .style(move |_, _| button::Style {
-                    background: selected.then(|| palette.accent.into()),
-                    text_color: if selected {
-                        palette.background
-                    } else {
-                        palette.text
-                    },
-                    ..Default::default()
-                })
+                .style(move |_, status| crate::ui::theme::bouton_liste(status, palette, selected))
                 .on_press(Message::CompletionPick(position)),
         );
     }
@@ -705,12 +739,13 @@ pub(super) fn completion_popup<'a>(
 /// borde.
 pub(super) fn bubble_style(palette: Palette) -> impl Fn(&iced::Theme) -> container::Style {
     move |_| container::Style {
-        background: Some(palette.surface_active.into()),
+        background: Some(palette.surface.into()),
         border: iced::Border {
             color: palette.border,
             width: 1.0,
             radius: crate::ui::theme::jetons::RAYON.into(),
         },
+        shadow: crate::ui::theme::ombre_modale(),
         ..Default::default()
     }
 }

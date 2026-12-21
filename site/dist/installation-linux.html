@@ -43,27 +43,30 @@
 <a href="installation-linux.html" class="courant">Installer sous Linux</a>
 </nav>
 <main>
-<h1>Installer typst-writer sous Linux</h1>
-<p>Un geste, sans sudo, et l&#x27;annulation est là d&#x27;avance.</p>
-<h2>Installer</h2>
-<p>Téléchargez le paquet <code>typst-writer-&lt;version&gt;-linux-x86_64.tar.gz</code>, puis :</p>
-<pre><code>tar -xzf typst-writer-&lt;version&gt;-linux-x86_64.tar.gz
-cd typst-writer-&lt;version&gt;-linux-x86_64
-./install.sh
-</code></pre>
-<p>L&#x27;application va dans <code>~/.local/bin/typst-writer</code>, l&#x27;entrée de menu dans <code>~/.local/share/applications/</code>. Si <code>~/.local/bin</code> n&#x27;est pas dans votre <code>PATH</code>, le script vous le dit — c&#x27;est la seule manipulation à faire.</p>
-<h2>Vérifier le paquet</h2>
-<p>L&#x27;installeur vérifie lui-même chaque fichier par son empreinte (<code>inventaire.txt</code>) avant de copier quoi que ce soit : un paquet abîmé ou modifié s&#x27;arrête en le disant. Vous pouvez aussi vérifier le tarball :</p>
-<pre><code>sha256sum --check typst-writer-&lt;version&gt;-linux-x86_64.sha256
-</code></pre>
-<h2>Mettre à jour</h2>
-<p>Réexécutez <code>./install.sh</code> avec le nouveau paquet : il remplace proprement l&#x27;installation précédente, fichier par fichier. Il n&#x27;y a pas de téléchargement automatique — la mise à jour se fait avec le paquet que vous avez choisi.</p>
-<h2>Désinstaller</h2>
-<pre><code>./desinstaller.sh
-</code></pre>
-<p>Exactement ce qui a été posé est retiré — pas un fichier de plus. <strong>Vos documents sont intacts</strong> : ils vivent dans le dossier des données (<code>~/.typst-writer</code>), que la désinstallation ne touche pas.</p>
+<h1>Installer Typst Writer sous Linux</h1>
+<p>La version <code>0.7.0</code> dispose d&#x27;un script d&#x27;empaquetage Linux générant une archive installable sans <code>sudo</code>, avec icône officielle, entrée de menu et association des fichiers <code>*.tw</code>.</p>
+<h2>Construire le paquet utilisateur</h2>
+<p>Depuis la racine du dépôt (une chaîne Rust stable récente est requise) :</p>
+<pre><code>bash scripts/paquet-linux.sh</code></pre>
+<p>Le script produit dans <code>dist/</code> une archive <code>typst-writer-0.7.0-linux-&lt;arch&gt;.tar.gz</code> et son empreinte <code>.sha256</code>. Une fois extraite, l&#x27;installation utilisateur se fait par :</p>
+<pre><code>./install.sh</code></pre>
+<p>L&#x27;installeur place :</p>
+<ul>
+<li>le binaire dans <code>~/.local/bin/typst-writer</code> ;</li>
+<li>les icônes (<code>typst-writer.svg</code> et <code>256×256</code> <code>.png</code>) dans <code>~/.local/share/icons/hicolor/</code> ;</li>
+<li>l&#x27;entrée de menu <code>typst-writer.desktop</code> dans <code>~/.local/share/applications/</code> ;</li>
+<li>la déclaration MIME <code>application/x-typst-writer</code> pour <code>*.tw</code> (un fichier projet</li>
+</ul>
+<p>  s&#x27;ouvre d&#x27;un double-clic et se décompresse dans la bibliothèque).</p>
+<p>Le script <code>./desinstaller.sh</code> retire ces fichiers sans jamais toucher à vos documents.</p>
+<h2>Compiler et lancer directement</h2>
+<pre><code>git clone https://github.com/MathiasRenoult/typst-writer.git
+cd typst-writer
+cargo build --release
+./target/release/typst-writer</code></pre>
+<p>L&#x27;application demande Linux avec Wayland ou X11 et un pilote graphique récent. LibreOffice (<code>soffice</code>) est facultatif (utile uniquement pour l&#x27;export <code>.docx</code>).</p>
 <h2>Où vivent les données</h2>
-<p><code>~/.typst-writer/</code> — projets, bibliographies, normes, thèmes. Ce chemin est aussi visible dans l&#x27;aide de l&#x27;application (<code>F1</code>), avec un bouton pour l&#x27;ouvrir.</p>
+<p><code>~/.typst-writer/</code> — projets, bibliographies, normes, thèmes, bibles ajoutées et corbeille. Ce dossier est aussi accessible depuis l&#x27;aide (<code>F1</code>) et <strong>Paramètres → Données</strong>.</p>
 </main>
 </div>
 </body>

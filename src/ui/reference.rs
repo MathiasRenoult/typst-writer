@@ -12,7 +12,7 @@
 use crate::app::Message;
 use crate::plugins::bibliographie::EditionReference;
 use crate::ui::theme::{self, Palette};
-use iced::widget::{Space, button, column, container, pick_list, row, text_input};
+use iced::widget::{Space, column, container, row};
 use iced::{Alignment, Element, Length};
 
 /// La largeur de la fenêtre.
@@ -55,7 +55,7 @@ fn fenetre<'a>(edition: &'a EditionReference, palette: Palette) -> Element<'a, M
     };
 
     let entete = row![
-        palette.label(titre).size(theme::jetons::TITRE),
+        palette.label_gras(titre).size(theme::jetons::TITRE),
         Space::new().width(Length::Fill),
         palette
             .label(if edition.creation {
@@ -74,7 +74,7 @@ fn fenetre<'a>(edition: &'a EditionReference, palette: Palette) -> Element<'a, M
     let lecture_seule = !edition.locale;
 
     let champ = move |invite: &str, valeur: &str, nom: &'static str| -> Element<'static, Message> {
-        let saisie = text_input(invite, valeur).padding(6).width(Length::Fill);
+        let saisie = theme::champ(palette, invite, valeur).width(Length::Fill);
 
         // Un champ sans `on_input` ne prend rien : c'est iced qui le dit,
         // et la notice Zotero reste lue telle qu'elle est.
@@ -101,8 +101,7 @@ fn fenetre<'a>(edition: &'a EditionReference, palette: Palette) -> Element<'a, M
                     // L'identifiant du premier champ : la fiche s'ouvre sur
                     // lui, et lui seul — un identifiant partagé viserait deux
                     // cibles à la fois.
-                    let saisie = text_input("Clé", &edition.cle)
-                        .padding(6)
+                    let saisie = theme::champ(palette, "Clé", &edition.cle)
                         .width(Length::Fill)
                         .id(id_premier_champ());
 
@@ -119,7 +118,8 @@ fn fenetre<'a>(edition: &'a EditionReference, palette: Palette) -> Element<'a, M
 
                     champ
                 },
-                pick_list(
+                theme::selecteur(
+                    palette,
                     TYPES
                         .iter()
                         .map(|type_| type_.to_string())
@@ -132,7 +132,8 @@ fn fenetre<'a>(edition: &'a EditionReference, palette: Palette) -> Element<'a, M
             .spacing(theme::jetons::PAS),
         );
     } else {
-        formulaire = formulaire.push(pick_list(
+        formulaire = formulaire.push(theme::selecteur(
+            palette,
             TYPES
                 .iter()
                 .map(|type_| type_.to_string())
@@ -163,17 +164,18 @@ fn fenetre<'a>(edition: &'a EditionReference, palette: Palette) -> Element<'a, M
 
     let pied = if edition.locale {
         row![
-            palette
-                .label("Tab : suivant · Entrée : enregistrer · Échap : fermer")
-                .size(theme::jetons::DETAIL)
-                .color(palette.text_muted),
+            theme::action_danger(
+                palette,
+                "Supprimer",
+                Message::ReferenceSupprimer(edition.cle.clone()),
+            ),
             Space::new().width(Length::Fill),
-            button(palette.label("Supprimer").size(theme::jetons::CORPS))
-                .on_press(Message::ReferenceSupprimer(edition.cle.clone()))
-                .padding([6, 12]),
-            button(palette.label("Enregistrer").size(theme::jetons::CORPS))
-                .on_press(Message::EditionReferenceEnregistrer)
-                .padding([6, 12]),
+            theme::action_secondaire(palette, "Annuler", Message::EditionReferenceFermer),
+            theme::action_principale(
+                palette,
+                "Enregistrer",
+                Some(Message::EditionReferenceEnregistrer),
+            ),
         ]
         .spacing(theme::jetons::PAS)
         .align_y(Alignment::Center)
@@ -185,18 +187,25 @@ fn fenetre<'a>(edition: &'a EditionReference, palette: Palette) -> Element<'a, M
                 .size(theme::jetons::DETAIL)
                 .color(palette.text_muted),
             Space::new().width(Length::Fill),
-            button(palette.label("Fermer").size(theme::jetons::CORPS))
-                .on_press(Message::EditionReferenceFermer)
-                .padding([6, 12]),
+            theme::action_secondaire(palette, "Fermer", Message::EditionReferenceFermer),
         ]
         .spacing(theme::jetons::PAS)
         .align_y(Alignment::Center)
     };
 
-    let fenetre = container(column![entete, formulaire, pied].spacing(theme::jetons::GRAND_PAS))
-        .width(Length::Fixed(LARGEUR))
-        .padding(16)
-        .style(theme::panneau(palette));
+    let fenetre = container(
+        column![
+            entete,
+            theme::separateur_horizontal(palette),
+            formulaire,
+            theme::separateur_horizontal(palette),
+            pied,
+        ]
+        .spacing(theme::jetons::GRAND_PAS),
+    )
+    .width(Length::Fixed(LARGEUR))
+    .padding(theme::jetons::PAD_DIALOGUE)
+    .style(theme::panneau(palette));
 
     crate::ui::voile(
         container(fenetre)

@@ -67,6 +67,14 @@ impl CodeEditor {
     /// editor.lose_focus();
     /// ```
     pub fn lose_focus(&mut self) {
+        // La perte de focus d'un ancien onglet peut arriver après la prise
+        // de focus du suivant : seul le propriétaire peut rendre le clavier.
+        let _ = FOCUSED_EDITOR_ID.compare_exchange(
+            self.editor_id,
+            0,
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        );
         self.has_canvas_focus = false;
         self.show_cursor = false;
         self.ime_preedit = None;

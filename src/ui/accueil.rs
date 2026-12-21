@@ -6,7 +6,7 @@
 
 use crate::app::Message;
 use crate::ui::theme;
-use iced::widget::{Space, button, column, container, row, text_input};
+use iced::widget::{Space, column, container, row, scrollable};
 use iced::{Alignment, Element, Length};
 
 /// La largeur confortable de la carte : le texte respire, la fenêtre garde
@@ -22,8 +22,8 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
 
     let entete = column![
         palette
-            .label("Bienvenue dans Typst Writer")
-            .size(26)
+            .label_gras("Bienvenue dans Typst Writer")
+            .size(theme::jetons::HERO)
             .color(palette.text),
         palette
             .label("Un studio d'écriture pour les textes qui comptent.")
@@ -31,7 +31,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
             .color(palette.accent),
         palette
             .label(
-                "Vous écrivez dans un fichier texte simple, document.tw. Typst compose la page — marges, notes, citations et pagination — et l'aperçu montre le PDF réel. Tout reste sur cette machine."
+                "Votre texte reste enregistré localement dans un format ouvert, et l'aperçu affiche le véritable document PDF composé — marges, notes, citations et pagination comprises."
             )
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
@@ -40,7 +40,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
 
     let etapes = column![
         palette
-            .label("Comment ça marche")
+            .label_gras("Comment ça marche")
             .size(theme::jetons::TITRE),
         etape(
             palette,
@@ -65,7 +65,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
 
     let mut metadonnees = column![
         palette
-            .label("Vos premières métadonnées")
+            .label_gras("Vos premières métadonnées")
             .size(theme::jetons::TITRE),
         palette
             .label(
@@ -73,15 +73,13 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
             )
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
-        text_input("Titre du document", &accueil.titre)
+        theme::champ(palette, "Titre du document", &accueil.titre)
             .on_input(Message::AccueilTitre)
             .on_submit(Message::AccueilCommencer)
-            .padding(8)
             .width(Length::Fill),
-        text_input("Votre nom", &accueil.auteur)
+        theme::champ(palette, "Votre nom", &accueil.auteur)
             .on_input(Message::AccueilAuteur)
             .on_submit(Message::AccueilCommencer)
-            .padding(8)
             .width(Length::Fill),
     ]
     .spacing(6);
@@ -96,35 +94,41 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
     }
 
     let actions = row![
-        button(
-            palette
-                .label("Commencer à écrire")
-                .size(theme::jetons::DETAIL)
-                .color(palette.surface)
-        )
-        .on_press(Message::AccueilCommencer)
-        .padding([8, 14])
-        .style(move |_, statut| bouton_principal(statut, palette)),
-        button(palette.label("Plus tard").size(theme::jetons::DETAIL))
-            .on_press(Message::AccueilPasser)
-            .padding([8, 14])
-            .style(move |_, statut| bouton_secondaire(statut, palette)),
+        Space::new().width(Length::Fill),
+        theme::action_secondaire(palette, "Plus tard", Message::AccueilPasser),
+        theme::action_principale(
+            palette,
+            "Commencer à écrire",
+            Some(Message::AccueilCommencer)
+        ),
     ]
-    .spacing(theme::jetons::PAS);
+    .spacing(theme::jetons::PAS)
+    .align_y(Alignment::Center);
 
     let pied = palette
         .label("Votre projet est déjà prêt. Vous pouvez commencer maintenant, ou passer et prendre vos marques.")
         .size(theme::jetons::DETAIL)
         .color(palette.text_muted);
 
-    let corps = column![entete, etapes, metadonnees, actions, pied]
-        .spacing(theme::jetons::GRAND_PAS)
-        .width(Length::Fill);
+    let hauteur_max = (state.window_size.height - 40.0).max(240.0);
+    let largeur_max = LARGEUR.min((state.window_size.width - 40.0).max(280.0));
 
-    let fenetre = container(corps)
+    let corps = column![
+        entete,
+        etapes,
+        metadonnees,
+        pied,
+        theme::separateur_horizontal(palette),
+        actions,
+    ]
+    .spacing(theme::jetons::GRAND_PAS)
+    .width(Length::Fill);
+
+    let fenetre = container(scrollable(corps).height(Length::Shrink))
         .padding(24)
         .width(Length::Fill)
-        .max_width(LARGEUR)
+        .max_width(largeur_max)
+        .max_height(hauteur_max)
         .style(theme::panneau(palette));
 
     crate::ui::voile(
@@ -145,18 +149,23 @@ fn etape<'a>(
     detail: &'a str,
 ) -> Element<'a, Message> {
     row![
-        container(palette.label(numero).size(theme::jetons::DETAIL))
-            .padding([4, 7])
-            .style(move |_| container::Style {
-                background: Some(palette.accent.into()),
-                border: iced::Border {
-                    radius: 10.0.into(),
-                    ..Default::default()
-                },
+        container(
+            palette
+                .label_gras(numero)
+                .size(theme::jetons::DETAIL)
+                .color(theme::lisible_sur(palette.accent))
+        )
+        .padding([4, 8])
+        .style(move |_| container::Style {
+            background: Some(palette.accent.into()),
+            border: iced::Border {
+                radius: theme::jetons::RAYON_PILULE.into(),
                 ..Default::default()
-            }),
+            },
+            ..Default::default()
+        }),
         column![
-            palette.label(titre).size(theme::jetons::CORPS),
+            palette.label_gras(titre).size(theme::jetons::CORPS),
             palette
                 .label(detail)
                 .size(theme::jetons::DETAIL)
@@ -168,36 +177,4 @@ fn etape<'a>(
     .spacing(10)
     .align_y(Alignment::Start)
     .into()
-}
-
-fn bouton_principal(statut: button::Status, palette: theme::Palette) -> button::Style {
-    let fond = if matches!(statut, button::Status::Hovered) {
-        palette.accent.scale_alpha(0.85)
-    } else {
-        palette.accent
-    };
-
-    button::Style {
-        background: Some(fond.into()),
-        text_color: palette.surface,
-        border: iced::Border {
-            color: palette.accent,
-            width: 1.0,
-            radius: theme::jetons::RAYON.into(),
-        },
-        ..Default::default()
-    }
-}
-
-fn bouton_secondaire(statut: button::Status, palette: theme::Palette) -> button::Style {
-    button::Style {
-        background: matches!(statut, button::Status::Hovered).then(|| palette.surface_hover.into()),
-        text_color: palette.text,
-        border: iced::Border {
-            color: palette.border,
-            width: 1.0,
-            radius: theme::jetons::RAYON.into(),
-        },
-        ..Default::default()
-    }
 }

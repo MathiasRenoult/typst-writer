@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E2532"/>
+      <stop offset="100%" stop-color="#2D3748"/>
+    </linearGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FCFBF7"/>
+      <stop offset="100%" stop-color="#F1ECE1"/>
+    </linearGradient>
+    <linearGradient id="nib" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#C94A38"/>
+      <stop offset="100%" stop-color="#9B2C1F"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="48" fill="url(#bg)"/>
+  <path d="M64 46 C64 41.6 67.6 38 72 38 L156 38 L194 76 L194 208 C194 212.4 190.4 216 186 216 L72 216 C67.6 216 64 212.4 64 208 Z" fill="url(#page)"/>
+  <path d="M156 38 L156 68 C156 72.4 159.6 76 164 76 L194 76 Z" fill="#DED5C5"/>
+  <rect x="84" y="66" width="54" height="10" rx="5" fill="#1E2532"/>
+  <rect x="84" y="88" width="90" height="6" rx="3" fill="#CBD5E1"/>
+  <rect x="84" y="106" width="76" height="6" rx="3" fill="#CBD5E1"/>
+  <rect x="84" y="124" width="84" height="6" rx="3" fill="#CBD5E1"/>
+  <rect x="84" y="142" width="58" height="6" rx="3" fill="#CBD5E1"/>
+  <path d="M126 196 L154 134 L178 145 L150 206 L124 210 Z" fill="url(#nib)"/>
+  <path d="M154 134 L166 116 L186 126 L178 145 Z" fill="#1E2532"/>
+  <circle cx="150" cy="170" r="4" fill="#FCFBF7"/>
+</svg>

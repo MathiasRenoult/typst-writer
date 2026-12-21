@@ -7,6 +7,7 @@ pub mod bible_edition;
 pub mod callout;
 pub mod chart;
 pub mod completion;
+pub mod compteur;
 pub mod confirmation;
 pub mod corbeille;
 pub mod editor;
@@ -21,6 +22,7 @@ pub mod note;
 pub mod onglets;
 pub mod palette;
 pub mod parametres;
+pub mod personne_completion;
 pub mod personne_panneau;
 pub mod personnes;
 pub mod personnes_fenetre;
@@ -61,7 +63,12 @@ pub fn voile<'a>(arriere_plan: impl Into<Element<'a, Message>>) -> Element<'a, M
     // Un vrai écran : **tout** ce qui est pointeur s'y arrête — clics
     // gauche, droit, molette, défilement — sinon l'interface derrière
     // reste jouable à travers les fenêtres (bug-report-9, T1.1).
-    iced::widget::mouse_area(arriere_plan.into())
+    // Un léger voile assombri détache la fenêtre modale du texte sans heurter.
+    let ecran = iced::widget::container(arriere_plan.into())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(theme::voile_style());
+    iced::widget::mouse_area(ecran)
         .on_press(Message::Rien)
         .on_right_press(Message::Rien)
         .on_middle_press(Message::Rien)
@@ -70,41 +77,23 @@ pub fn voile<'a>(arriere_plan: impl Into<Element<'a, Message>>) -> Element<'a, M
 }
 
 pub fn view(state: &State) -> Element<'_, Message> {
-    // En mode focus, la barre d'outils et la barre d'état disparaissent :
-    // elles n'ont plus d'objet, les panneaux étant masqués et les commandes
-    // de fichier n'étant pas ce qu'on vient chercher en écrivant. On en sort
-    // par F11 ou Échap.
-    if state.layout.focus_mode && !state.projets_vue && !state.parametres_vue {
-        return stack![
-            iced::widget::container(layout::view(state))
-                .width(Length::Fill)
-                .height(Length::Fill),
-            palette::view(state),
-            balise::view(state),
-            completion::view(state),
-            personnes_fenetre::view(state),
-            personnes::view(state),
-            personne_panneau::view(state),
-            recherche::view(state),
-            accueil::view(state),
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into();
-    }
-
-    // Les fenêtres flottantes sont des **couches** : leur place existe même
-    // quand elles sont vides, la forme de la page ne change donc jamais quand
-    // elles s'ouvrent — la leçon du défilement perdu à l'ouverture d'une bulle
-    // se paie encore.
+    // Le focus retire les barres, pas les dialogues : une commande au
+    // clavier doit toujours présenter sa fenêtre, même en plein écran.
+    let bureau: Element<'_, Message> =
+        if state.layout.focus_mode && !state.projets_vue && !state.parametres_vue {
+            layout::view(state)
+        } else {
+            column![
+                toolbar::view(state),
+                layout::view(state),
+                status_bar::view(state)
+            ]
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+        };
     stack![
-        column![
-            toolbar::view(state),
-            layout::view(state),
-            status_bar::view(state),
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill),
+        bureau,
         palette::view(state),
         balise::view(state),
         completion::view(state),
@@ -124,8 +113,6 @@ pub fn view(state: &State) -> Element<'_, Message> {
         personnes::view(state),
         personne_panneau::view(state),
         aide::view(state),
-        picker_couleur::view(state, state.resolved.palette),
-        confirmation::view(state),
         projet::view(state),
         note::view(state),
         extension::view(state),
@@ -133,11 +120,84 @@ pub fn view(state: &State) -> Element<'_, Message> {
         chart::view(state),
         tableau::view(state),
         theme_editeur::view(state),
+        picker_couleur::view(state, state.resolved.palette),
+        confirmation::view(state),
+        compteur::view(state),
         accueil::view(state),
+        toast_notification(state),
     ]
     .width(Length::Fill)
     .height(Length::Fill)
     .into()
+}
+
+/// Bannière flottante placée tout au-dessus des modales : aucune erreur ou
+/// confirmation ne reste cachée derrière un voile ou une vue plein écran.
+fn toast_notification(state: &State) -> Element<'_, Message> {
+    let surcouche = crate::app::fenetre_ouverte(state)
+        || state.projets_vue
+        || state.parametres_vue
+        || state.layout.focus_mode;
+    if !surcouche {
+        return iced::widget::Space::new().into();
+    }
+
+    let Some(note) = state.note.as_ref() else {
+        return iced::widget::Space::new().into();
+    };
+
+    let palette = state.resolved.palette;
+    let accent = if note.erreur {
+        palette.danger
+    } else {
+        palette.success
+    };
+    let icone = if note.erreur {
+        lucide_icons::iced::icon_circle_alert::<iced::Theme>()
+    } else {
+        lucide_icons::iced::icon_circle_check::<iced::Theme>()
+    };
+
+    let carte = iced::widget::container(
+        iced::widget::row![
+            theme::icon(icone, 15.0, accent),
+            palette
+                .label(note.texte.clone())
+                .size(theme::jetons::CORPS)
+                .wrapping(iced::widget::text::Wrapping::Word)
+                .width(Length::Shrink),
+            iced::widget::button(theme::icon(
+                lucide_icons::iced::icon_x::<iced::Theme>(),
+                13.0,
+                palette.text_muted,
+            ))
+            .on_press(Message::NoteFermer)
+            .padding([3, 5])
+            .style(move |_, s| theme::bouton_discret(s, palette)),
+        ]
+        .spacing(8)
+        .align_y(iced::Alignment::Center),
+    )
+    .max_width(560.0)
+    .padding([9, 14])
+    .style(move |_| iced::widget::container::Style {
+        background: Some(palette.surface.into()),
+        border: iced::Border {
+            color: accent,
+            width: 1.5,
+            radius: theme::jetons::RAYON.into(),
+        },
+        shadow: theme::ombre_modale(),
+        ..Default::default()
+    });
+
+    iced::widget::container(carte)
+        .padding(16)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(iced::alignment::Horizontal::Center)
+        .align_y(iced::alignment::Vertical::Top)
+        .into()
 }
 
 pub mod rename;

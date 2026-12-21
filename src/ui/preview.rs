@@ -1,11 +1,9 @@
 use crate::app::{Message, State};
 use crate::typst::render::Diagnostic;
 use crate::ui::apercu::CoucheApercu;
-use crate::ui::theme::Palette;
+use crate::ui::theme::{self, Palette};
 use iced::widget::text::Wrapping;
-use iced::widget::{
-    button, canvas, column, container, image, row, scrollable, space, stack, text_input,
-};
+use iced::widget::{button, canvas, column, container, image, row, scrollable, space, stack};
 use iced::{ContentFit, Element, Fill, Length};
 use std::path::Path;
 
@@ -450,7 +448,7 @@ pub fn vue<'a>(
         entete = entete.push(
             palette
                 .label(format!("Thème illisible — {problem}"))
-                .size(12)
+                .size(theme::jetons::CORPS)
                 .color(palette.danger),
         );
     }
@@ -636,7 +634,7 @@ fn indicateur_page<'a>(
     container(
         palette
             .label(format!("Page {page} / {total}"))
-            .size(11)
+            .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
     )
     .padding([4, 10])
@@ -660,32 +658,30 @@ fn barre_recherche<'a>(
 ) -> Element<'a, Message> {
     let recherche = &render.recherche_apercu;
 
-    let champ = text_input("Rechercher dans le rendu…", &recherche.motif)
+    let champ = theme::champ(palette, "Rechercher dans le rendu…", &recherche.motif)
         .id(id_recherche_apercu())
         .on_input(Message::RechercheApercuMotif)
-        .on_submit(Message::RechercheApercuSuivant)
-        .padding([6, 8])
-        .size(13);
+        .on_submit(Message::RechercheApercuSuivant);
 
     let compteur = palette
         .label(recherche.compteur())
-        .size(12)
+        .size(theme::jetons::CORPS)
         .color(palette.text_muted);
 
-    let precedent = button(palette.label("↑").size(13))
+    let precedent = button(palette.label("↑").size(theme::jetons::CORPS))
         .on_press(Message::RechercheApercuPrecedent)
-        .padding([5, 8])
-        .style(button::secondary);
+        .padding(theme::jetons::PAD_BOUTON_COMPACT)
+        .style(move |_, s| theme::bouton_secondaire(s, palette));
 
-    let suivant = button(palette.label("↓").size(13))
+    let suivant = button(palette.label("↓").size(theme::jetons::CORPS))
         .on_press(Message::RechercheApercuSuivant)
-        .padding([5, 8])
-        .style(button::secondary);
+        .padding(theme::jetons::PAD_BOUTON_COMPACT)
+        .style(move |_, s| theme::bouton_secondaire(s, palette));
 
-    let fermer = button(palette.label("×").size(14))
+    let fermer = button(palette.label("×").size(theme::jetons::SOUS_TITRE))
         .on_press(Message::RechercheApercuFermer)
-        .padding([5, 8])
-        .style(button::text);
+        .padding(theme::jetons::PAD_BOUTON_COMPACT)
+        .style(move |_, s| theme::bouton_discret(s, palette));
 
     container(
         row![champ, compteur, precedent, suivant, fermer]
@@ -973,7 +969,13 @@ fn diagnostics_panel<'a>(
         palette.warning
     };
 
-    let mut list = column![palette.label(title).size(13).color(accent)].spacing(4);
+    let mut list = column![
+        palette
+            .label_gras(title)
+            .size(theme::jetons::SAILLANT)
+            .color(accent)
+    ]
+    .spacing(4);
 
     for diagnostic in diagnostics {
         let here = diagnostic.concerne(open);
@@ -1019,14 +1021,14 @@ fn diagnostics_panel<'a>(
             button(
                 palette
                     .label(label)
-                    .size(13)
+                    .size(theme::jetons::CORPS)
                     .wrapping(Wrapping::Word)
                     .width(Fill),
             )
             .on_press_maybe(jump)
             .padding([6, 10])
             .width(Fill)
-            .style(button::text),
+            .style(move |_, s| theme::bouton_discret(s, palette)),
         );
     }
 
@@ -1060,7 +1062,7 @@ fn panel_style(is_error: bool, palette: Palette) -> container::Style {
         border: iced::Border {
             color: accent,
             width: 1.0,
-            radius: 6.0.into(),
+            radius: theme::jetons::RAYON_CONTROLE.into(),
         },
         ..Default::default()
     }

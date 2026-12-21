@@ -1,33 +1,50 @@
-# Installer typst-writer sous Linux
+# Installer Typst Writer sous Linux
 
-La version 0.6.5 est publiée **sans paquet binaire ni artefact de test**.
-Le code source est la référence.
+La version `0.7.0` dispose d'un script d'empaquetage Linux générant une
+archive installable sans `sudo`, avec icône officielle, entrée de menu et
+association des fichiers `*.tw`.
 
-## Compiler depuis les sources
+## Construire le paquet utilisateur
 
-Une chaîne Rust à jour suffit :
+Depuis la racine du dépôt (une chaîne Rust stable récente est requise) :
 
-    git clone https://github.com/MathiasRenoult/typst-writer.git
-    cd typst-writer
-    cargo build --release
-    ./target/release/typst-writer
+```sh
+bash scripts/paquet-linux.sh
+```
 
-L'application demande Linux avec Wayland ou X11 et un pilote graphique
-récent. L'assistance à la frappe est facultative.
+Le script produit dans `dist/` une archive `typst-writer-0.7.0-linux-<arch>.tar.gz`
+et son empreinte `.sha256`. Une fois extraite, l'installation utilisateur se
+fait par :
 
-## Paquets des versions précédentes
+```sh
+./install.sh
+```
 
-Les versions antérieures fournissaient un paquet Linux installable sans
-`sudo`, avec son empreinte et son désinstallateur. Ces paquets restent
-disponibles dans leurs versions GitHub. Une fois installés, ils placent
-l'application dans `~/.local/bin/typst-writer` et l'entrée de menu dans
-`~/.local/share/applications/`. Le paquet déclare aussi le type `*.tw` et
-`Exec=typst-writer %f` : un projet s'ouvre d'un double-clic, se décompresse
-et s'installe dans la bibliothèque. La désinstallation ne touche jamais aux
+L'installeur place :
+
+- le binaire dans `~/.local/bin/typst-writer` ;
+- les icônes (`typst-writer.svg` et `256×256` `.png`) dans `~/.local/share/icons/hicolor/` ;
+- l'entrée de menu `typst-writer.desktop` dans `~/.local/share/applications/` ;
+- la déclaration MIME `application/x-typst-writer` pour `*.tw` (un fichier projet
+  s'ouvre d'un double-clic et se décompresse dans la bibliothèque).
+
+Le script `./desinstaller.sh` retire ces fichiers sans jamais toucher à vos
 documents.
+
+## Compiler et lancer directement
+
+```sh
+git clone https://github.com/MathiasRenoult/typst-writer.git
+cd typst-writer
+cargo build --release
+./target/release/typst-writer
+```
+
+L'application demande Linux avec Wayland ou X11 et un pilote graphique récent.
+LibreOffice (`soffice`) est facultatif (utile uniquement pour l'export `.docx`).
 
 ## Où vivent les données
 
-`~/.typst-writer/` — projets, bibliographies, normes, thèmes. Ce chemin
-est aussi visible dans l'aide de l'application (`F1`), avec un bouton pour
-l'ouvrir.
+`~/.typst-writer/` — projets, bibliographies, normes, thèmes, bibles ajoutées
+et corbeille. Ce dossier est aussi accessible depuis l'aide (`F1`) et
+**Paramètres → Données**.

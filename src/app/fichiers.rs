@@ -53,16 +53,48 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         ),
 
         // Un fichier venu du dehors : le même chemin que « Ouvrir… ».
-        Message::OuvrirLeFichier(chemin) => match std::fs::read_to_string(&chemin) {
-            Ok(contenu) => crate::app::update(state, Message::FileOpened(Some((chemin, contenu)))),
-            Err(erreur) => {
-                state.note = Some(crate::app::state::Note::erreur(format!(
-                    "{} ne se lit pas : {erreur}.",
-                    chemin.display()
-                )));
-                Task::none()
+        // Les images s'insèrent dans le projet et le texte, les `.zip`
+        // importent une sauvegarde, et les formats binaires non gérés
+        // expliquent ce qu'il faut déposer.
+        Message::OuvrirLeFichier(chemin) => {
+            let ext = chemin
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase())
+                .unwrap_or_default();
+
+            if matches!(
+                ext.as_str(),
+                "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp"
+            ) {
+                return crate::app::update(state, Message::ImageChoisie(Some(chemin)));
             }
-        },
+
+            if ext == "zip" {
+                return crate::app::update(state, Message::ProjetImportChoisi(Some(chemin)));
+            }
+
+            match std::fs::read_to_string(&chemin) {
+                Ok(contenu) => {
+                    crate::app::update(state, Message::FileOpened(Some((chemin, contenu))))
+                }
+                Err(erreur) => {
+                    let message = if erreur.kind() == std::io::ErrorKind::InvalidData
+                        || matches!(
+                            ext.as_str(),
+                            "pdf" | "docx" | "doc" | "odt" | "rtf" | "epub"
+                        ) {
+                        format!(
+                            "Format « .{ext} » non pris en charge à l'ouverture directe. Déposez une image, un document .tw/.typ ou une archive .zip."
+                        )
+                    } else {
+                        format!("{} ne se lit pas : {erreur}.", chemin.display())
+                    };
+                    state.note = Some(crate::app::state::Note::erreur(message));
+                    Task::none()
+                }
+            }
+        }
 
         Message::FileOpened(result) => {
             let Some((path, content)) = result else {
@@ -554,15 +586,17 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 .unwrap_or_default()
                 .replace(['_', '-'], " ");
 
-            let image = format!("![{legende}]({})", relatif.display());
+            let chemin_norm = relatif.to_string_lossy().replace('\\', "/");
+            let image = format!("![{legende}]({chemin_norm})");
 
             state.editor.insert_at_cursor(&image).map(Message::Editor)
         }
 
-        Message::InsertCitation(key) => state
-            .editor
-            .insert_at_cursor(&format!("@{key}"))
-            .map(Message::Editor),
+        Message::InsertCitation(key) => {
+            let position = state.editor.cursor_offset();
+            let texte = super::composeur::separer(state, position, position, format!("@{key}"));
+            state.editor.insert_at_cursor(&texte).map(Message::Editor)
+        }
 
         // La référence au terme du glossaire : le dialecte du tampon
         // décide de la forme — `{{g clé}}` en `.tw`, `#gls("clé")` en
@@ -671,6 +705,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 }
             }
             state.extension = Some(crate::app::state::ExtensionDialogue { choix: 0, valeurs });
+            state.editor.editor.lose_focus();
             Task::none()
         }
 
@@ -706,15 +741,16 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 return Task::none();
             };
             let code = ext.inserer(&dialogue.valeurs);
-            state
+            let insertion = state
                 .editor
                 .insert_avec_curseur(&code, 0)
-                .map(Message::Editor)
+                .map(Message::Editor);
+            Task::batch([insertion, crate::app::palette::redonner_le_clavier(state)])
         }
 
         Message::ExtensionAnnuler => {
             state.extension = None;
-            Task::none()
+            crate::app::palette::redonner_le_clavier(state)
         }
 
         // La note s'écrit dans son panneau, et la seule marque vient dans
@@ -746,15 +782,16 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 crate::langage::serialiser::texte_note(&note)
             };
 
-            state
+            let insertion = state
                 .editor
                 .insert_avec_curseur(&source, 0)
-                .map(Message::Editor)
+                .map(Message::Editor);
+            Task::batch([insertion, crate::app::palette::redonner_le_clavier(state)])
         }
 
         Message::NoteAnnuler => {
             state.note_dialogue = None;
-            Task::none()
+            crate::app::palette::redonner_le_clavier(state)
         }
 
         Message::FigureInserer => {
@@ -969,6 +1006,9 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         Message::ProjetTwExporte(resultat) => {
             match resultat {
                 Ok(message) => state.note = Some(crate::app::state::Note::info(message)),
+                Err(e) if e == "Export annulé" => {
+                    state.note = Some(crate::app::state::Note::info(e));
+                }
                 Err(e) => {
                     state.note = Some(crate::app::state::Note::erreur(format!("Export .tw : {e}")))
                 }
@@ -1012,6 +1052,9 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                     state.note = Some(crate::app::state::Note::info(
                         "Projet reconstruit depuis le .tw unique.".to_string(),
                     ));
+                }
+                Err(e) if e == "Import annulé" => {
+                    state.note = Some(crate::app::state::Note::info(e));
                 }
                 Err(e) => {
                     state.note = Some(crate::app::state::Note::erreur(format!("Import .tw : {e}")))
@@ -1099,6 +1142,9 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         Message::ProjetPortableExporte(resultat) => {
             match resultat {
                 Ok(message) => state.note = Some(crate::app::state::Note::info(message)),
+                Err(e) if e == "Export annulé" => {
+                    state.note = Some(crate::app::state::Note::info(e));
+                }
                 Err(e) => {
                     state.note = Some(crate::app::state::Note::erreur(format!(
                         "Export portable : {e}"
@@ -1346,10 +1392,28 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
 
         Message::ExportDocxChoisi(cible) => {
             let Some(cible) = cible else {
+                state.note = Some(crate::app::state::Note::info("Export annulé".to_string()));
                 return Task::none();
             };
             let source = state.editor.content();
-            match crate::langage::export::vers_docx(&source, &cible) {
+            let dossier_projet = state.project.dir.clone();
+            state.export_status = Some("Export DOCX en cours…".to_string());
+            Task::perform(
+                smol::unblock(move || {
+                    let resultat = crate::langage::export::vers_docx_projet(
+                        &source,
+                        Some(&dossier_projet),
+                        &cible,
+                    );
+                    (cible, resultat)
+                }),
+                |(cible, resultat)| Message::ExportDocxTermine(cible, resultat),
+            )
+        }
+
+        Message::ExportDocxTermine(cible, resultat) => {
+            state.export_status = None;
+            match resultat {
                 Ok(()) => {
                     state.note = Some(crate::app::state::Note::info(format!(
                         "DOCX exporté : {}. Les notes y sont de vraies notes de bas de page.",

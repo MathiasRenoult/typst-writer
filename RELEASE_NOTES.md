@@ -1,74 +1,78 @@
-# Typst Writer 0.6.5
+# Typst Writer 0.7.0
 
-**Le sommaire qui mène quelque part.**
+**Un studio d'écriture plus fluide, lisible et fiable au quotidien.**
 
-Cette version rassemble le travail des dernières semaines : un sommaire qui se
-lit, se replie et mène au bon endroit — dans le texte comme dans le PDF —, un
-panneau de travail qui se range comme on veut, un accueil de première
-ouverture, et une bonne série de corrections de défilement et de performance.
+La version `0.7.0` parachève l'ergonomie générale de l'application : une
+interface harmonisée avec des ateliers ciblés, un panneau **Normes & Plugins**
+cherchable, une bibliothèque par couvertures, un compteur de mots
+personnalisable, 2 000 fiches de personnes citées avec autocomplétion en direct,
+et une longue série de correctifs de confort d'écriture.
 
-## Le sommaire
+## Ce qui change en 0.7.0
 
-- Les titres trop longs sont abrégés avec des points de suspension, selon la
-  **largeur réelle du panneau** : élargissez le panneau, la coupe recule.
-- Le **numéro de page** s'affiche à droite dès qu'une composition l'a donné. Il
-  est compté comme le lecteur le compte (la première page est la page 1).
-- Un clic mène à la ligne du titre dans l'éditeur. En vue rendu, il amène le
-  **PDF** à la page du titre — le sommaire ne vous arrache plus à votre
-  lecture en changeant de mode.
-- Une **flèche** à gauche des titres qui ont des sous-titres replie ou déplie
-  toute la branche : les sous-chapitres d'un chapitre se ferment d'un geste.
-- Les rangées sont des boutons de leur hauteur : plus de zone de clic à côté de
-  la ligne, plus de survol qui saute d'une entrée à l'autre.
+### Interface et premier lancement
 
-## Lire et écrire
+- **Ateliers et barre d'outils :** six ateliers (`Rédaction`, `Recherche`,
+  `Relecture`, `Organisation`, `Publication`, `Classique`, `F4`–`F9`), boutons
+  directs *Enregistrer*, *Annuler*, *Rétablir*, *Rechercher*, menu *Mise en
+  forme* toujours accessible avec ses raccourcis, et menu de débordement sur
+  fenêtre étroite.
+- **Raccourcis clavier personnalisables :** modifiables dans **Paramètres →
+  Éditeur** ou directement depuis `Ctrl+K`.
+- **Accueil et identité :** icône d'application officielle (fenêtre et paquet
+  Linux), page de titre et premier titre amorcés dès l'accueil, champ *Titre
+  du document* éditable en tête de *Normes → Métadonnées*, et barre d'état
+  cliquable sans jargon technique.
+- **Modales et onglets :** toasts flottants visibles au-dessus des modales,
+  sélecteur de couleur correctement empilé, fermeture au clic hors des menus,
+  et fermeture du dernier onglet qui ramène proprement à la Bibliothèque.
 
-- Le **retour en édition** reprend le défilement exact, au pixel.
-- Un saut vers un titre fait vraiment défiler la vue : un défaut de mesure
-  faisait croire au widget que sa fenêtre montrait tout le document, si bien
-  que tout défilement programmé se bornait à zéro.
-- L'aperçu a de l'**élan** : le geste du pavé tactile continue sur sa lancée et
-  s'arrête en douceur.
-- La **coloration du langage** distingue les notes, les citations et les
-  balises, avec des rôles de couleur réglables par thème.
-- L'**accueil de première ouverture** pose les premiers mots, le titre et
-  l'auteur une fois pour toutes.
+### Écriture, recherche et palette
 
-## Citations, notes et bibliographie
+- **Confort de prose :** `Ctrl+S` sauvegarde explicitement avec confirmation,
+  `Ctrl+H` ouvre le remplacement, `Ctrl+B / I / U` posent et retirent les
+  marqueurs en gardant la sélection, les touches AZERTY et `Cmd` (macOS) sont
+  prises en charge, et les raccourcis IDE/Vim surprenants (`Ctrl+Alt+V`,
+  `Ctrl+Shift+P`…) sont désactivés en rédaction.
+- **Césure et sélection françaises :** les espaces insécables ne sont plus
+  coupées avant la ponctuation, le double-clic sélectionne élisions et traits
+  d'union, et `Début` / `Fin` suivent la ligne visuelle.
+- **Recherche non-bloquante :** les clics dans le texte restent libres pendant la
+  recherche, `Aa` (casse) et `Mot` (mot entier) s'ajoutent au mode regex, le
+  surlignage suit exactement 1:1 les résultats, et la recherche projet lit aussi
+  les tampons non enregistrés.
+- **Palette `/` et balises :** liste défilable sans plafond à 10 résultats, `/`
+  restitué sur `Échap` pour ne jamais tronquer la prose, `Entrée` insère
+  directement et `Tab` ouvre le formulaire de balise.
 
-- Une citation placée dans une note est composée par une **copie du style CSL**
-  dont la bibliographie prend la forme de la citation : le localisateur est
-  étiqueté par le style (« p. 45 »), jamais ajouté par l'application.
-- Les **notes de bas de page** se règlent : numérotation, relance par page,
-  taille, interligne, séparateur, espace avant, retrait.
-- La bibliographie peut ne lister que les notices citées.
+### Normes, plugins, tableaux et exports
 
-## Fichiers et sauvegardes
-
-- Un projet tient dans **un seul fichier `.tw`**, réécrit à la sauvegarde.
-- Les sauvegardes sont gardées par paliers : vingt récentes, une par heure sur
-  vingt-quatre heures, une par jour sur trente jours.
-- La **restauration** montre la comparaison avec le texte en cours avant de
-  remplacer quoi que ce soit.
-
-## Exports et recherche
-
-- **Markdown standard** : notes en `[^1]`, appels `[@clé, p. 45]`.
-- **DOCX** : de vraies notes de bas de page, plus un simple renvoi entre
-  crochets.
-- La recherche liste les occurrences du document et le remplacement total est
-  compté puis annulable d'un seul geste.
-
-## Performance
-
-- La bibliothèque de projets ne rame plus : l'empreinte d'une couverture se
-  calcule une fois, à son arrivée, au lieu d'être recalculée à chaque message.
-- Plus aucune analyse de document dans les chemins du tic de rendu.
+- **Normes & Plugins :** fenêtre unifiée avec champ de recherche de réglages,
+  sélection rapide de modèle et conservation permanente d'une norme chargée.
+- **Bibliothèque et compteur de mots :** étagères, tris, sélection multiple
+  pour export/normage en lot, glisser-déposer sans confondre clic et
+  déplacement, et compteur de mots personnalisable (catégories, découpage,
+  sélection en direct).
+- **Tableaux et mise en page :** menu contextuel complet au clic droit sur un
+  tableau, `Ctrl+Suppr` / `Maj+Suppr` rendus à l'édition cellulaire, saut de
+  page explicite par `===`, et propriétés de décor étendues (`police`,
+  `taille`, `colonnes`, `centré`, `ombre`, `rotation`, `echelle`…).
+- **Personnes, images et DOCX :** registre enrichi à **2 000 personnes**,
+  autocomplétion `{{p …`, insertion d'images par glisser-déposer sur la
+  fenêtre, et export DOCX asynchrone avec prise en charge des images relatives.
 
 ## Installation
 
-Cette version est publiée **sans paquet binaire** : elle se construit depuis
-les sources.
+### Sous Linux (paquet autonome ou sources)
+
+Le script de construction génère un paquet autonome (`.tar.gz`) avec
+installateur utilisateur (`./install.sh`), icône et entrée de menu :
+
+```sh
+bash scripts/paquet-linux.sh
+```
+
+Ou depuis les sources (Rust stable récent requis) :
 
 ```sh
 git clone https://github.com/MathiasRenoult/typst-writer.git
@@ -77,15 +81,10 @@ cargo build --release
 ./target/release/typst-writer
 ```
 
-Rust stable récent et les dépendances système de Typst sont nécessaires ; voir
-`docs/guide/installation-linux.md`.
-
 ## Limites connues
 
-- Le repli des branches du sommaire n'est pas conservé d'une session à
-  l'autre.
-- La coupe des titres s'appuie sur une largeur moyenne de caractère : un titre
-  aux glyphes très larges peut encore déborder.
-- Dans un DOCX exporté, une citation placée **dans une note** reste brute
-  (`@dupont2023[p. 45]`) : les notes sont réelles, leur contenu citation n'est
-  pas encore composé.
+- L'export DOCX repose sur LibreOffice (`soffice`) et n'interprète pas encore
+  les balises `{{…}}` avancées ni les citations à l'intérieur des notes.
+- Aucun correcteur orthographique ni impression directe (`Ctrl+P`) intégrés.
+- Linux est la plateforme principale ; Windows et macOS compilent en CI, sans
+  installateurs dédiés à ce stade.

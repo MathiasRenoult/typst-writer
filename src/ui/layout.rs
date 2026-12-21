@@ -71,7 +71,9 @@ pub fn view(state: &State) -> Element<'_, Message> {
     if state.layout.sidebar_visible {
         ligne = ligne.push(
             container(super::sidebar::view(state))
-                .width(state.layout.sidebar_width)
+                .width(crate::app::state::LayoutState::clamp_sidebar_width(
+                    state.layout.sidebar_width,
+                ))
                 .height(Length::Fill),
         );
         ligne = ligne.push(
@@ -180,61 +182,154 @@ fn contenu_vue_panneau<'a>(
 /// La page d'accueil d'un panneau vide : les gestes de base, à portée de clic.
 fn accueil<'a>(state: &'a State) -> Element<'a, Message> {
     let palette = state.resolved.palette;
-    let bouton =
-        |libelle: &'static str, icone: iced::widget::Text<'a, iced::Theme>, msg: Message| {
-            iced::widget::button(
-                iced::widget::row![
-                    crate::ui::theme::icon(icone, 18.0, palette.accent),
-                    palette.label(libelle).size(crate::ui::theme::jetons::CORPS),
-                ]
-                .spacing(10)
-                .align_y(iced::Alignment::Center),
-            )
-            .on_press(msg)
-            .padding([12, 20])
-            .style(move |_, _| iced::widget::button::Style {
-                background: Some(palette.surface.into()),
-                text_color: palette.text,
-                border: iced::Border {
-                    color: palette.border,
-                    width: 1.0,
-                    radius: crate::ui::theme::jetons::RAYON.into(),
-                },
-                ..Default::default()
-            })
-        };
-    container(
-        iced::widget::column![
-            palette
-                .label("Bienvenue")
-                .size(crate::ui::theme::jetons::TITRE),
-            palette
-                .label("Que souhaitez-vous faire ?")
-                .size(crate::ui::theme::jetons::CORPS)
-                .color(palette.text_muted),
-            iced::widget::Space::new().height(16.0),
-            bouton(
-                "Créer un projet",
-                lucide_icons::iced::icon_file_plus::<iced::Theme>(),
-                Message::ProjetCreer
-            ),
-            bouton(
-                "Ouvrir un projet",
-                lucide_icons::iced::icon_folder_open::<iced::Theme>(),
-                Message::ProjetsVue
-            ),
-            bouton(
-                "Consulter la bibliothèque",
-                lucide_icons::iced::icon_library::<iced::Theme>(),
-                Message::ProjetsVue
-            ),
-        ]
-        .spacing(10)
-        .align_x(iced::Alignment::Center),
-    )
+
+    let embleme = container(crate::ui::theme::icon(
+        lucide_icons::iced::icon_book_open::<iced::Theme>(),
+        26.0,
+        palette.accent,
+    ))
+    .width(Length::Fixed(54.0))
+    .height(Length::Fixed(54.0))
     .center_x(Length::Fill)
     .center_y(Length::Fill)
-    .into()
+    .style(move |_| container::Style {
+        background: Some(crate::ui::theme::teinte(palette.surface, palette.accent, 0.16).into()),
+        border: iced::Border {
+            color: iced::Color {
+                a: 0.35,
+                ..palette.accent
+            },
+            width: 1.0,
+            radius: crate::ui::theme::jetons::RAYON.into(),
+        },
+        ..Default::default()
+    });
+
+    let carte_action = |titre: &'static str,
+                        detail: &'static str,
+                        icone: iced::widget::Text<'a, iced::Theme>,
+                        raccourci: Option<&'static str>,
+                        principal: bool,
+                        msg: Message| {
+        let couleur_texte = if principal {
+            crate::ui::theme::lisible_sur(palette.accent)
+        } else {
+            palette.text
+        };
+        let couleur_detail = if principal {
+            iced::Color {
+                a: 0.85,
+                ..couleur_texte
+            }
+        } else {
+            palette.text_muted
+        };
+        let couleur_icone = if principal {
+            couleur_texte
+        } else {
+            palette.accent
+        };
+
+        let mut contenu = iced::widget::row![
+            crate::ui::theme::icon(icone, 18.0, couleur_icone),
+            iced::widget::column![
+                palette
+                    .label_gras(titre)
+                    .size(crate::ui::theme::jetons::CORPS)
+                    .color(couleur_texte),
+                palette
+                    .label(detail)
+                    .size(crate::ui::theme::jetons::DETAIL)
+                    .color(couleur_detail),
+            ]
+            .spacing(2)
+            .width(Length::Fill),
+        ]
+        .spacing(12)
+        .align_y(iced::Alignment::Center);
+
+        if let Some(touche) = raccourci {
+            contenu = contenu.push(crate::ui::theme::touche_clavier(palette, touche));
+        }
+
+        iced::widget::button(contenu)
+            .on_press(msg)
+            .padding([12, 16])
+            .width(Length::Fill)
+            .style(move |_, statut| {
+                if principal {
+                    crate::ui::theme::bouton_principal(statut, palette)
+                } else {
+                    crate::ui::theme::bouton_secondaire(statut, palette)
+                }
+            })
+    };
+
+    let corps = iced::widget::column![
+        embleme,
+        iced::widget::Space::new().height(4.0),
+        palette
+            .label_gras("Prêt à écrire")
+            .size(crate::ui::theme::jetons::HERO),
+        palette
+            .label("Choisissez un point de départ pour ouvrir un document dans ce panneau.")
+            .size(crate::ui::theme::jetons::DETAIL)
+            .color(palette.text_muted),
+        iced::widget::Space::new().height(10.0),
+        carte_action(
+            "Créer un projet",
+            "Démarrer un nouveau document ou partir d'un modèle",
+            lucide_icons::iced::icon_file_plus::<iced::Theme>(),
+            None,
+            true,
+            Message::ProjetCreer,
+        ),
+        carte_action(
+            "Parcourir la bibliothèque",
+            "Retrouver vos projets et leurs étagères",
+            lucide_icons::iced::icon_library::<iced::Theme>(),
+            None,
+            false,
+            Message::ProjetsVue,
+        ),
+        carte_action(
+            "Ouvrir la palette de commandes",
+            "Accéder à toutes les commandes, sources et ateliers",
+            lucide_icons::iced::icon_command::<iced::Theme>(),
+            Some("Ctrl+K"),
+            false,
+            Message::PaletteOuvrir(crate::app::palette::ModePalette::Systeme),
+        ),
+        iced::widget::Space::new().height(8.0),
+        iced::widget::row![
+            crate::ui::theme::touche_clavier(palette, "F1"),
+            palette
+                .label("Raccourcis")
+                .size(crate::ui::theme::jetons::CHAPEAU)
+                .color(palette.text_muted),
+            iced::widget::Space::new().width(8.0),
+            crate::ui::theme::touche_clavier(palette, "Ctrl+,"),
+            palette
+                .label("Paramètres")
+                .size(crate::ui::theme::jetons::CHAPEAU)
+                .color(palette.text_muted),
+        ]
+        .spacing(6)
+        .align_y(iced::Alignment::Center),
+    ]
+    .spacing(10)
+    .align_x(iced::Alignment::Center)
+    .max_width(400.0);
+
+    container(corps)
+        .padding(24)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill)
+        .style(move |_| container::Style {
+            background: Some(palette.background.into()),
+            ..Default::default()
+        })
+        .into()
 }
 
 pub(crate) fn bord_du_panneau(

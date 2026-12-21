@@ -10,19 +10,22 @@ la palette de commandes (`Ctrl+K`, puis « paramètres »).
 
 ## La barre supérieure
 
-La barre se lit en trois domaines, de gauche à droite :
+L’[atelier](espace-travail.md) et la largeur de la fenêtre déterminent les
+boutons visibles. En **Classique**, la barre se lit en trois domaines :
 
 - **Projet et document** : la bibliothèque des projets, le menu `Projet`
-  (création, archives, imports et exports), l'ouverture du document, l'export
-  PDF et la fermeture de l'onglet actif ;
-- **Écriture** : les boutons de mise en page et le menu `Insérer` ;
+  (création, archives, imports et exports), les boutons rapides *Enregistrer*,
+  *Annuler*, *Rétablir* et *Rechercher*, l'ouverture du document, l'export PDF
+  et la fermeture de l'onglet actif ;
+- **Écriture** : le menu `Mise en forme` (toujours accessible en édition `.tw`
+  avec ses raccourcis) et le menu `Insérer` ;
 - **Document et application** : les commandes, les normes, les paramètres des
   plugins, le panneau de travail, le mode focus et cette page.
 
 Deux réglages retirent les gestes d'écriture de la barre :
 
-- **Boutons de mise en page** : gras, italique, titres, listes, citation de
-  bloc et couleurs. Les masquer convient à qui écrit déjà le markdown ;
+- **Mise en forme** : gras, italique, titres, listes, citation de
+  bloc et couleurs. Le masquer convient à qui écrit déjà tout au clavier ;
 - **Menu Insérer** : sommaire, notes, citations, images, tableaux, graphiques,
   sections et extensions.
 
@@ -36,6 +39,24 @@ sans emporter l'insertion.
 L'affichage des **numéros de ligne** est une préférence de lecture, pas une
 propriété du document : elle vaut pour tous les projets et survit au
 redémarrage. Elle est masquée par défaut en prose.
+
+Dans **Raccourcis clavier**, choisissez une touche sur la ligne d’une commande.
+Les treize commandes des ateliers, des insertions et des vues s’échangent
+leurs touches. Les combinaisons sont prédéfinies pour laisser libres la
+frappe, `AltGr`, la sélection et le presse-papiers. Une commande de plugin
+inactif garde son affectation mais ne se déclenche pas.
+
+Pour changer une touche sans souris, ouvrez `Ctrl+K`, tapez `raccourcis`, puis
+`Entrée`. Cherchez la commande par son nom ou sa touche actuelle. `Entrée`
+affiche les choix. Parcourez-les avec les flèches ou **écrivez le nom** de la
+touche, par exemple `F4` ou `Ctrl E`. Lisez l’échange annoncé avant de le
+confirmer avec `Entrée`. `Échap` ferme sans appliquer. Par exemple, attribuer
+`F4` à la note de bas de page donne `Ctrl+Maj+N` à la rédaction si les
+réglages étaient ceux d’origine.
+
+`F1`, le menu Insérer et la palette reprennent les choix enregistrés.
+**Rétablir les raccourcis d’origine** annule ces échanges sans modifier les
+autres préférences.
 
 ## L'apparence
 

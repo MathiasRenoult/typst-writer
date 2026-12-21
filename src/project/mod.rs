@@ -860,6 +860,10 @@ fn heure_actuelle() -> u64 {
 /// Session de travail : ce qu'il faut rouvrir au démarrage.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
+    #[serde(default)]
+    pub atelier: crate::app::atelier::Atelier,
+    #[serde(default)]
+    pub raccourcis: crate::app::atelier::Raccourcis,
     /// Disposition complète ; absente dans les anciennes sessions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub espace: Option<crate::app::espace::Disposition>,
@@ -925,6 +929,10 @@ pub struct Session {
     /// faux ; c'est ce qui distingue le premier démarrage.
     #[serde(default = "accueil_vu_par_defaut")]
     pub accueil_vu: bool,
+
+    /// Préférences personnalisées du compteur de mots.
+    #[serde(default)]
+    pub comptage: crate::langage::volume::OptionsComptage,
 }
 
 /// Le défaut des préférences de barre : présentes.
@@ -941,6 +949,8 @@ fn accueil_vu_par_defaut() -> bool {
 impl Default for Session {
     fn default() -> Self {
         Self {
+            atelier: Default::default(),
+            raccourcis: Default::default(),
             panneau_ordre: Vec::new(),
             espace: None,
             project: None,
@@ -951,6 +961,7 @@ impl Default for Session {
             outils_mise_en_page: true,
             outils_insertion: true,
             accueil_vu: false,
+            comptage: crate::langage::volume::OptionsComptage::default(),
         }
     }
 }
@@ -1042,6 +1053,14 @@ pub struct BibliographyEntry {
 }
 
 impl BibliographyEntry {
+    pub fn noms_auteurs(&self) -> String {
+        self.auteurs
+            .iter()
+            .map(|(nom, prenom)| format!("{prenom} {nom}").trim().to_owned())
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
     /// La ligne de liste : « Dupont, Jean — Le titre… ».
     ///
     /// L'affichage la compose lui-même en deux registres ; cette ligne
@@ -3247,6 +3266,8 @@ mod tests {
     #[test]
     fn a_session_keeps_the_chosen_theme() {
         let session = Session {
+            atelier: Default::default(),
+            raccourcis: Default::default(),
             panneau_ordre: Vec::new(),
             espace: None,
             project: Some(PathBuf::from("/tmp/projet")),
@@ -3260,6 +3281,7 @@ mod tests {
             outils_mise_en_page: true,
             outils_insertion: true,
             accueil_vu: true,
+            comptage: Default::default(),
         };
 
         let text = serde_json::to_string_pretty(&session).unwrap();
@@ -3293,6 +3315,8 @@ mod tests {
         save_session_to(
             &path,
             &Session {
+                atelier: Default::default(),
+                raccourcis: Default::default(),
                 panneau_ordre: Vec::new(),
                 espace: None,
                 project: None,
@@ -3306,6 +3330,7 @@ mod tests {
                 outils_mise_en_page: true,
                 outils_insertion: true,
                 accueil_vu: true,
+                comptage: Default::default(),
             },
         );
 
@@ -3736,6 +3761,69 @@ pub fn deplacer_etagere(nom: &str, vers_le_haut: bool) -> Result<(), String> {
     ecrire_ordre_etageres(&ordre)
 }
 
+/// Renomme une étagère dans une table et un ordre donnés (logique pure).
+fn renommer_dans_tables(
+    ordre: &mut [String],
+    table: &mut BTreeMap<String, String>,
+    ancien: &str,
+    nouveau: &str,
+) -> Result<(), String> {
+    let nouveau = nouveau.trim();
+    if nouveau.is_empty() {
+        return Err("Le nouveau nom de l'étagère est vide.".to_string());
+    }
+    if ancien == nouveau {
+        return Ok(());
+    }
+    if ordre.iter().any(|e| e == nouveau) {
+        return Err(format!("L'étagère « {nouveau} » existe déjà."));
+    }
+    for entree in ordre.iter_mut() {
+        if entree == ancien {
+            *entree = nouveau.to_string();
+        }
+    }
+    for etagere in table.values_mut() {
+        if etagere == ancien {
+            *etagere = nouveau.to_string();
+        }
+    }
+    Ok(())
+}
+
+/// Renomme une étagère et conserve tous ses projets à leur place.
+pub fn renommer_etagere(ancien: &str, nouveau: &str) -> Result<(), String> {
+    let mut ordre = etageres_ordonnees();
+    if !ordre.iter().any(|etagere| etagere == ancien) {
+        return Err(format!("L'étagère « {ancien} » n'existe pas."));
+    }
+    let mut table = etageres();
+    renommer_dans_tables(&mut ordre, &mut table, ancien, nouveau)?;
+    ecrire_ordre_etageres(&ordre)?;
+    let brut = serde_json::to_string_pretty(&table)
+        .map_err(|erreur| format!("Les étagères ne s'écrivent pas : {erreur}."))?;
+    ecrire_atomique(&work_dir().join("etageres.json"), &brut)
+        .map_err(|erreur| format!("Le fichier des étagères ne s'écrit pas : {erreur}."))
+}
+
+/// Retire une étagère sans toucher aux projets : ils rejoignent « Sans étagère ».
+fn supprimer_dans_tables(ordre: &mut Vec<String>, table: &mut BTreeMap<String, String>, nom: &str) {
+    ordre.retain(|etagere| etagere != nom);
+    table.retain(|_, etagere| etagere != nom);
+}
+
+/// Supprime une étagère ; ses projets restent intacts dans « Sans étagère ».
+pub fn supprimer_etagere(nom: &str) -> Result<(), String> {
+    let mut ordre = etageres_ordonnees();
+    let mut table = etageres();
+    supprimer_dans_tables(&mut ordre, &mut table, nom);
+    ecrire_ordre_etageres(&ordre)?;
+    let brut = serde_json::to_string_pretty(&table)
+        .map_err(|erreur| format!("Les étagères ne s'écrivent pas : {erreur}."))?;
+    ecrire_atomique(&work_dir().join("etageres.json"), &brut)
+        .map_err(|erreur| format!("Le fichier des étagères ne s'écrit pas : {erreur}."))
+}
+
 #[cfg(test)]
 mod tests_des_etageres_ordonnees {
     use super::{deplacer_dans_un_ordre, ordre_sans_doublons};
@@ -3771,6 +3859,26 @@ mod tests_des_etageres_ordonnees {
             "thèse".to_string(),
         ]);
         assert_eq!(ordre, ["thèse", "articles"]);
+    }
+
+    #[test]
+    fn renommer_et_supprimer_etagere_conservent_les_projets() {
+        let mut ordre = vec!["thèse".to_string(), "cours".to_string()];
+        let mut table = std::collections::BTreeMap::from([
+            ("chap1".to_string(), "thèse".to_string()),
+            ("note".to_string(), "cours".to_string()),
+        ]);
+
+        super::renommer_dans_tables(&mut ordre, &mut table, "thèse", "Doctorat").expect("renomme");
+        assert_eq!(ordre, vec!["Doctorat", "cours"]);
+        assert_eq!(table.get("chap1").map(String::as_str), Some("Doctorat"));
+
+        assert!(super::renommer_dans_tables(&mut ordre, &mut table, "Doctorat", "cours").is_err());
+
+        super::supprimer_dans_tables(&mut ordre, &mut table, "Doctorat");
+        assert_eq!(ordre, vec!["cours"]);
+        assert!(!table.contains_key("chap1"));
+        assert_eq!(table.get("note").map(String::as_str), Some("cours"));
     }
 }
 
@@ -4045,27 +4153,58 @@ fn normaliser_page(page: &crate::typst::render::PageImage) -> Option<CouvertureP
 
 /// Rend la première page d'un projet, au format A4.
 fn generer_miniature(dir: &Path) -> Option<CouverturePreparee> {
-    // Le secours : `main.typ` d'abord, puis le document d'écriture — un
-    // projet dont l'assemblage ne compile pas (une ancienne norme, un
-    // fichier manquant) montre malgré tout sa page de texte (bug-report-7,
-    // point 12). Un échec silencieux laissait toutes les couvertures à
-    // « Aperçu indisponible ».
-    //
-    // L'entrée d'un compilateur est le **contenu** de l'assemblage, pas son
-    // nom : la vignette montrait le texte « main.typ » lui-même, contre la
-    // promesse de cette fonction (bug-report-9, en passant).
     let principal = std::fs::read_to_string(dir.join("main.typ")).unwrap_or_default();
-    let pdf = crate::typst::render::render_pdf(dir, &principal, &[]).or_else(|| {
-        let document = dir.join("document.tw");
-        let source = std::fs::read_to_string(&document).ok()?;
-        let genere = crate::langage::generer::generer(&crate::langage::parse(&source));
-        crate::typst::render::render_pdf(dir, &genere, &[])
-    });
+    let entrees = crate::project::metadonnees::Metadonnees::charger(dir).entrees();
+    let document_tw = dir.join("document.tw");
+
+    let pdf = if document_tw.is_file() {
+        let source = std::fs::read_to_string(&document_tw).unwrap_or_default();
+        let projet = load(dir);
+        let assemblage = assembly_without_chapters(&projet, &principal);
+        let (entree, overrides, _) =
+            crate::langage::pipeline::compilation_unit_avec_diagnostics_explicite(
+                dir,
+                &assemblage,
+                &source,
+            );
+
+        crate::typst::render::render_pdf_avec_entrees(dir, &entree, &overrides, &entrees)
+            .or_else(|| {
+                let genere = crate::langage::generer::generer(&crate::langage::parse(&source));
+                crate::typst::render::render_pdf_avec_entrees(dir, &genere, &[], &entrees)
+            })
+            .or_else(|| {
+                crate::typst::render::render_pdf_avec_entrees(dir, &principal, &[], &entrees)
+            })
+    } else {
+        crate::typst::render::render_pdf_avec_entrees(dir, &principal, &[], &entrees)
+    };
 
     let pdf = crate::typst::render::ouvrir_pdf(pdf?)?;
     let page = crate::typst::render::render_page(&pdf, 0, 1.0)?;
 
     normaliser_page(&page)
+}
+
+/// Produit et met en cache la miniature d'un projet à partir d'un PDF déjà
+/// compilé en mémoire (évite toute recompilation du projet ouvert).
+pub fn vignette_depuis_pdf(
+    dir: &Path,
+    pdf: &crate::typst::render::DocumentPdf,
+) -> Option<(String, Vec<u8>, u32, u32)> {
+    if charger_couverture_dir(dir).is_some() {
+        return None;
+    }
+    let page = crate::typst::render::render_page(pdf, 0, 1.0)?;
+    let couverture = normaliser_page(&page)?;
+    let empreinte = empreinte_projet(dir);
+    let _ = ecrire_cache(dir, &couverture, empreinte);
+    Some((
+        nom_du_projet(dir),
+        couverture.pixels,
+        couverture.largeur,
+        couverture.hauteur,
+    ))
 }
 
 fn charger_couverture_dir(dir: &Path) -> Option<CouverturePreparee> {
@@ -4144,6 +4283,7 @@ fn empreinte_projet(dir: &Path) -> u64 {
     }
 
     let mut empreinte = 0xcbf29ce484222325;
+    melanger(&mut empreinte, b"miniature-v2");
     parcourir(dir, dir, &mut empreinte, 0);
     empreinte
 }
@@ -4481,6 +4621,39 @@ mod tests_des_vignettes {
         assert_eq!(
             vignette.pixels, attendue.pixels,
             "la vignette est la première page réelle"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Un projet moderne `.tw` dont `main.typ` ne contient que le préambule
+    /// (sans `#include`) doit composer `document.tw` via le pipeline complet
+    /// plutôt que de produire une page blanche.
+    #[test]
+    fn la_vignette_d_un_projet_tw_rend_le_contenu_du_document() {
+        let dir =
+            std::env::temp_dir().join(format!("tw-vignette-projet-tw-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("projet de test");
+        std::fs::write(
+            dir.join("main.typ"),
+            "#set page(margin: 2cm)\n#set text(size: 11pt)\n",
+        )
+        .expect("assemblage");
+        std::fs::write(
+            dir.join("document.tw"),
+            "# Introduction générale\n\nVoici un paragraphe substantiel de théologie biblique qui doit apparaître sur la miniature.\n",
+        )
+        .expect("document.tw");
+
+        let vignette = super::generer_miniature(&dir).expect("une vignette pour document.tw");
+        let a_des_pixels_non_blancs = vignette
+            .pixels
+            .chunks_exact(4)
+            .any(|px| px[0] < 240 || px[1] < 240 || px[2] < 240);
+        assert!(
+            a_des_pixels_non_blancs,
+            "la miniature d'un projet .tw ne doit pas être une page blanche"
         );
 
         let _ = std::fs::remove_dir_all(&dir);

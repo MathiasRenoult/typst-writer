@@ -12,9 +12,7 @@ use iced::Color;
 use std::rc::Rc;
 use std::sync::OnceLock;
 use syntect::easy::HighlightLines;
-use syntect::highlighting::{
-    HighlightIterator, HighlightState, Highlighter, Style, ThemeSet,
-};
+use syntect::highlighting::{HighlightIterator, HighlightState, Highlighter, Style, ThemeSet};
 use syntect::parsing::{ParseState, ScopeStack, SyntaxReference, SyntaxSet};
 
 use crate::canvas_editor::{CodeEditor, HighlightCache, ResolvedSyntax};
@@ -159,9 +157,24 @@ pub fn highlight_line_spans(
 /// a color. Matches the well-known VS Code Dark+ rainbow-bracket palette (gold,
 /// orchid, light sky blue) for a look users are likely already familiar with.
 const BRACKET_PAIR_COLORS_DARK: [Color; 3] = [
-    Color { r: 1.0, g: 0.843, b: 0.0, a: 1.0 }, // gold
-    Color { r: 0.855, g: 0.439, b: 0.839, a: 1.0 }, // orchid
-    Color { r: 0.529, g: 0.808, b: 0.980, a: 1.0 }, // light sky blue
+    Color {
+        r: 1.0,
+        g: 0.843,
+        b: 0.0,
+        a: 1.0,
+    }, // gold
+    Color {
+        r: 0.855,
+        g: 0.439,
+        b: 0.839,
+        a: 1.0,
+    }, // orchid
+    Color {
+        r: 0.529,
+        g: 0.808,
+        b: 0.980,
+        a: 1.0,
+    }, // light sky blue
 ];
 
 /// The same cycle for a **light** editor background, following VS Code Light+.
@@ -170,9 +183,24 @@ const BRACKET_PAIR_COLORS_DARK: [Color; 3] = [
 /// it on a light background leaves brackets barely visible, so the light theme
 /// gets its own saturated, dark-toned triple.
 const BRACKET_PAIR_COLORS_LIGHT: [Color; 3] = [
-    Color { r: 0.016, g: 0.192, b: 0.980, a: 1.0 }, // blue
-    Color { r: 0.192, g: 0.576, b: 0.192, a: 1.0 }, // green
-    Color { r: 0.482, g: 0.220, b: 0.078, a: 1.0 }, // brown
+    Color {
+        r: 0.016,
+        g: 0.192,
+        b: 0.980,
+        a: 1.0,
+    }, // blue
+    Color {
+        r: 0.192,
+        g: 0.576,
+        b: 0.192,
+        a: 1.0,
+    }, // green
+    Color {
+        r: 0.482,
+        g: 0.220,
+        b: 0.078,
+        a: 1.0,
+    }, // brown
 ];
 
 impl CodeEditor {
@@ -206,8 +234,7 @@ impl CodeEditor {
     ///   syntect.
     pub fn set_syntax_palette(&mut self, palette: Option<SyntaxPalette>) {
         self.syntax_theme = palette.map(|palette| {
-            let theme: &'static syntect::highlighting::Theme =
-                Box::leak(Box::new(palette.build()));
+            let theme: &'static syntect::highlighting::Theme = Box::leak(Box::new(palette.build()));
 
             theme
         });
@@ -272,8 +299,7 @@ impl CodeEditor {
 
         // Pair the token palette with the editor's own theme: a dark-tuned
         // palette on a light background leaves comments and strings unreadable.
-        let dark_background =
-            crate::theme::is_dark_background(self.style.background);
+        let dark_background = crate::theme::is_dark_background(self.style.background);
 
         let mut memo = self.resolved_syntax.borrow_mut();
         if let Some((syntax, theme)) = memo
@@ -358,8 +384,9 @@ impl CodeEditor {
         let mut guard = self.highlight_cache.borrow_mut();
 
         // Reset the whole cache only when the active syntax changes.
-        let needs_reset =
-            guard.as_ref().is_none_or(|cache| cache.syntax() != self.syntax);
+        let needs_reset = guard
+            .as_ref()
+            .is_none_or(|cache| cache.syntax() != self.syntax);
         if needs_reset {
             *guard = Some(HighlightCache::new(self.syntax.clone()));
         }
@@ -382,20 +409,17 @@ impl CodeEditor {
         // Extend the valid prefix sequentially up to `logical_line`, carrying
         // the parser/highlight state forward across lines.
         let highlighter = Highlighter::new(theme);
-        let (mut parse_state, mut highlight_state) =
-            cache.resume_state().unwrap_or_else(|| {
-                (
-                    ParseState::new(syntax),
-                    HighlightState::new(&highlighter, ScopeStack::new()),
-                )
-            });
+        let (mut parse_state, mut highlight_state) = cache.resume_state().unwrap_or_else(|| {
+            (
+                ParseState::new(syntax),
+                HighlightState::new(&highlighter, ScopeStack::new()),
+            )
+        });
 
         let line_count = self.buffer.line_count();
         let target = logical_line.min(line_count.saturating_sub(1));
-        let missing_lines =
-            target.saturating_add(1).saturating_sub(cache.valid_len());
-        let lines_to_parse =
-            missing_lines.min(self.highlight_lines_remaining.get());
+        let missing_lines = target.saturating_add(1).saturating_sub(cache.valid_len());
+        let lines_to_parse = missing_lines.min(self.highlight_lines_remaining.get());
         let parse_end = cache
             .valid_len()
             .saturating_add(lines_to_parse)
@@ -412,21 +436,17 @@ impl CodeEditor {
                 let ops = parse_state
                     .parse_line(&line, syntax_set)
                     .unwrap_or_default();
-                let spans: Vec<(Color, String)> = HighlightIterator::new(
-                    &mut highlight_state,
-                    &ops,
-                    &line,
-                    &highlighter,
-                )
-                .filter_map(|(style, text)| {
-                    let text = text.strip_suffix('\n').unwrap_or(text);
-                    if text.is_empty() {
-                        None
-                    } else {
-                        Some((color_from_style(style), text.to_string()))
-                    }
-                })
-                .collect();
+                let spans: Vec<(Color, String)> =
+                    HighlightIterator::new(&mut highlight_state, &ops, &line, &highlighter)
+                        .filter_map(|(style, text)| {
+                            let text = text.strip_suffix('\n').unwrap_or(text);
+                            if text.is_empty() {
+                                None
+                            } else {
+                                Some((color_from_style(style), text.to_string()))
+                            }
+                        })
+                        .collect();
 
                 let spans = Rc::new(spans);
                 cache.push_line(
@@ -440,29 +460,36 @@ impl CodeEditor {
             }
         }
         self.highlight_lines_remaining.set(
-            self.highlight_lines_remaining.get().saturating_sub(lines_to_parse),
+            self.highlight_lines_remaining
+                .get()
+                .saturating_sub(lines_to_parse),
         );
 
-        result.or_else(|| cache.spans(logical_line)).unwrap_or_else(|| {
-            let fallback_color = theme
-                .settings
-                .foreground
-                .map(|foreground| {
-                    color_from_style(Style {
-                        foreground,
-                        ..Style::default()
+        result
+            .or_else(|| cache.spans(logical_line))
+            .unwrap_or_else(|| {
+                let fallback_color = theme
+                    .settings
+                    .foreground
+                    .map(|foreground| {
+                        color_from_style(Style {
+                            foreground,
+                            ..Style::default()
+                        })
                     })
-                })
-                .unwrap_or_else(|| {
-                    Color::from_rgb(
-                        self.style.text_color.r,
-                        self.style.text_color.g,
-                        self.style.text_color.b,
-                    )
-                });
+                    .unwrap_or_else(|| {
+                        Color::from_rgb(
+                            self.style.text_color.r,
+                            self.style.text_color.g,
+                            self.style.text_color.b,
+                        )
+                    });
 
-            Rc::new(vec![(fallback_color, self.buffer.line(logical_line).to_string())])
-        })
+                Rc::new(vec![(
+                    fallback_color,
+                    self.buffer.line(logical_line).to_string(),
+                )])
+            })
     }
 }
 
@@ -579,8 +606,7 @@ mod tests {
         assert!(
             spans
                 .iter()
-                .any(|(couleur, contenu)| meme_couleur(*couleur, tag)
-                    && contenu.trim() == "b"),
+                .any(|(couleur, contenu)| meme_couleur(*couleur, tag) && contenu.trim() == "b"),
             "le nom de la balise prend sa couleur : {spans:?}"
         );
     }
@@ -603,7 +629,9 @@ mod tests {
         let spans = editor.highlighted_line_cached(0, syntax, theme, syntax_set);
 
         assert!(
-            spans.iter().any(|(color, text)| !text.trim().is_empty() && color.r + color.g + color.b > 0.0),
+            spans
+                .iter()
+                .any(|(color, text)| !text.trim().is_empty() && color.r + color.g + color.b > 0.0),
             "le texte doit rester coloré : {spans:?}"
         );
     }
@@ -652,8 +680,7 @@ mod tests {
         let spans = highlight_line_spans(line, syntax, &theme, &syntax_set);
 
         assert!(!spans.is_empty(), "expected at least one span");
-        let combined: String =
-            spans.iter().map(|(_, text)| text.as_str()).collect();
+        let combined: String = spans.iter().map(|(_, text)| text.as_str()).collect();
         assert_eq!(combined, line, "spans must cover the entire line");
     }
 
@@ -664,18 +691,15 @@ mod tests {
         let syntax = syntax_set.find_syntax_plain_text();
         let theme = syntect::highlighting::Theme::default();
 
-        let first =
-            editor.highlighted_line_cached(0, syntax, &theme, &syntax_set);
-        let second =
-            editor.highlighted_line_cached(0, syntax, &theme, &syntax_set);
+        let first = editor.highlighted_line_cached(0, syntax, &theme, &syntax_set);
+        let second = editor.highlighted_line_cached(0, syntax, &theme, &syntax_set);
         assert!(
             Rc::ptr_eq(&first, &second),
             "a cached line should be reused as the same Rc"
         );
 
         editor.invalidate_highlight_from(0);
-        let third =
-            editor.highlighted_line_cached(0, syntax, &theme, &syntax_set);
+        let third = editor.highlighted_line_cached(0, syntax, &theme, &syntax_set);
         assert!(
             !Rc::ptr_eq(&first, &third),
             "invalidation should force the line to be recomputed"
@@ -690,10 +714,8 @@ mod tests {
         let theme = syntect::highlighting::Theme::default();
         editor.highlight_lines_remaining.set(2);
 
-        let spans =
-            editor.highlighted_line_cached(4, syntax, &theme, &syntax_set);
-        let combined: String =
-            spans.iter().map(|(_, text)| text.as_str()).collect();
+        let spans = editor.highlighted_line_cached(4, syntax, &theme, &syntax_set);
+        let combined: String = spans.iter().map(|(_, text)| text.as_str()).collect();
 
         assert_eq!(combined, "four");
         assert_eq!(
@@ -709,8 +731,7 @@ mod tests {
 
     #[test]
     fn plain_fallback_keeps_text_visible_when_theme_text_is_transparent() {
-        let mut editor =
-            CodeEditor::new("zero\none\ntwo\nthree\nfour", "md");
+        let mut editor = CodeEditor::new("zero\none\ntwo\nthree\nfour", "md");
         editor.style.text_color = Color::TRANSPARENT;
         let text_color = Color::from_rgb8(0xee, 0xdd, 0xcc);
         editor.set_syntax_palette(Some(SyntaxPalette {
@@ -750,15 +771,9 @@ mod tests {
         let editor = CodeEditor::new(code, "rs");
 
         // Sequential highlighting resumes inside the block comment.
-        let sequential =
-            editor.highlighted_line_cached(2, syntax, &theme, &syntax_set);
+        let sequential = editor.highlighted_line_cached(2, syntax, &theme, &syntax_set);
         // Independent highlighting wrongly treats the line as ordinary code.
-        let independent = highlight_line_spans(
-            editor.buffer.line(2),
-            syntax,
-            &theme,
-            &syntax_set,
-        );
+        let independent = highlight_line_spans(editor.buffer.line(2), syntax, &theme, &syntax_set);
 
         let sequential_color = sequential.first().map(|(color, _)| *color);
         let independent_color = independent.first().map(|(color, _)| *color);

@@ -27,39 +27,72 @@ mod zotero;
 #[global_allocator]
 static ALLOCATEUR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+const ICONE_FENETRE_PNG: &[u8] = include_bytes!("../assets/typst-writer.png");
+
+fn charger_icone_fenetre() -> Option<iced::window::Icon> {
+    let image = image::load_from_memory(ICONE_FENETRE_PNG)
+        .ok()?
+        .into_rgba8();
+    let (largeur, hauteur) = image.dimensions();
+    iced::window::icon::from_rgba(image.into_raw(), largeur, hauteur).ok()
+}
+
+fn titre_fenetre(state: &app::State) -> String {
+    let titre_projet = state.project.name.trim();
+    let fichier = state
+        .editor
+        .path
+        .as_ref()
+        .and_then(|chemin| chemin.file_name())
+        .and_then(|nom| nom.to_str())
+        .unwrap_or("");
+
+    let libelle = if fichier.is_empty() || fichier == "document.tw" {
+        if titre_projet.is_empty() {
+            "Sans titre".to_string()
+        } else {
+            titre_projet.to_string()
+        }
+    } else if titre_projet.is_empty() {
+        fichier.to_string()
+    } else {
+        format!("{titre_projet} — {fichier}")
+    };
+
+    format!("{libelle} — Typst Writer")
+}
+
 fn main() -> iced::Result {
     // Le fichier avec lequel l'application est lancée — double-clic, « Ouvrir
     // avec… » : un `.tw` de projet, un `.typ`, un `.tw` à importer.
-    let a_ouvrir = std::env::args_os()
-        .nth(1)
-        .map(std::path::PathBuf::from)
-        .filter(|chemin| {
-            chemin
-                .extension()
-                .and_then(|extension| extension.to_str())
-                .is_some_and(|extension| {
-                    extension.eq_ignore_ascii_case("tw") || extension.eq_ignore_ascii_case("typ")
-                })
-        });
+    let argument = std::env::args_os().nth(1).map(std::path::PathBuf::from);
+    let a_ouvrir = argument.as_ref().and_then(|chemin| {
+        let valide = chemin
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| {
+                extension.eq_ignore_ascii_case("tw") || extension.eq_ignore_ascii_case("typ")
+            });
+        valide.then(|| chemin.clone())
+    });
+    let argument_rejete = argument.filter(|_| a_ouvrir.is_none());
 
     iced::application(
-        move || (app::State::new(), app::startup(a_ouvrir.clone())),
+        move || {
+            let mut state = app::State::new();
+            if let Some(ref chemin) = argument_rejete {
+                state.note = Some(app::state::Note::erreur(format!(
+                    "Format non pris en charge au lancement : {} (attendu : .tw ou .typ).",
+                    chemin.display()
+                )));
+            }
+            (state, app::startup(a_ouvrir.clone()))
+        },
         app::update,
         ui::view,
     )
-    // Le titre nomme ce qu'on écrit — le kit le reprend à chaque image,
-    // et il suit le document ouvert sans qu'on ait à y penser.
-    .title(|state: &app::State| {
-        let nom = state
-            .editor
-            .path
-            .as_ref()
-            .and_then(|chemin| chemin.file_name())
-            .and_then(|nom| nom.to_str())
-            .unwrap_or("Sans titre");
-
-        format!("{nom} — Typst Writer")
-    })
+    // Le titre nomme le projet ouvert — jamais un nom technique interne par défaut.
+    .title(titre_fenetre)
     .window(iced::window::Settings {
         // Une taille de départ qui montre l'éditeur, le panneau de travail et
         // l'aperçu côte à côte : la mesure de lecture fait 760 px, les panneaux
@@ -68,6 +101,7 @@ fn main() -> iced::Result {
         // Sans minimum, la fenêtre pouvait être réduite à rien, et la
         // disposition n'a plus de sens dès que la mesure ne tient plus.
         min_size: Some(iced::Size::new(820.0, 540.0)),
+        icon: charger_icone_fenetre(),
         // La fermeture attend que l'application ait sauvé ses documents.
         exit_on_close_request: false,
         ..Default::default()

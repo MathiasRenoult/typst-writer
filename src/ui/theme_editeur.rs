@@ -6,7 +6,7 @@
 
 use crate::app::Message;
 use crate::ui::theme;
-use iced::widget::{Space, button, column, container, pick_list, row, text_input};
+use iced::widget::{Space, button, column, container, row};
 use iced::{Element, Length};
 
 // THEME-06-01 : le nuancier est supprimé — la pastille ouvre le picker.
@@ -172,7 +172,7 @@ fn apercu(state: &crate::app::State) -> Element<'_, Message> {
             border: iced::Border {
                 width: 1.0,
                 color: palette.border,
-                radius: 4.0.into(),
+                radius: theme::jetons::RAYON_CONTROLE.into(),
             },
             ..Default::default()
         })
@@ -196,15 +196,17 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
         .collect();
 
     let picker = row![
-        pick_list(
+        theme::selecteur(
+            palette,
             noms,
             Some(fichier.meta.name.clone()),
-            Message::ThemeEditeurChoisir
+            Message::ThemeEditeurChoisir,
         )
         .width(Length::Fixed(200.0)),
         palette
             .label("le thème à éditer")
-            .size(theme::jetons::DETAIL),
+            .size(theme::jetons::DETAIL)
+            .color(palette.text_muted),
     ]
     .spacing(10)
     .align_y(iced::Alignment::Center);
@@ -262,14 +264,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
         )
         .on_press(Message::ThemeEditeurColorPicker(champ))
         .padding(2)
-        .style(move |_, _| button::Style {
-            background: None,
-            border: iced::Border {
-                width: 0.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        });
+        .style(move |_, s| theme::bouton_discret(s, palette));
 
         corps = corps.push(
             row![
@@ -277,14 +272,15 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
                     .label(libelle)
                     .size(theme::jetons::DETAIL)
                     .width(Length::Fixed(250.0)),
-                iced::widget::tooltip(
+                theme::infobulle(
+                    palette,
                     pastille,
-                    palette.label("Cliquer pour choisir la couleur").size(11),
+                    "Cliquer pour choisir la couleur",
                     iced::widget::tooltip::Position::Top,
                 ),
-                text_input("#1a1a1a", &valeur)
+                theme::champ(palette, "#1a1a1a", &valeur)
                     .on_input(move |v| Message::ThemeEditeurChamp(champ, v))
-                    .padding(5)
+                    .padding([5, 8])
                     .width(Length::Fixed(110.0)),
             ]
             .spacing(8)
@@ -300,41 +296,42 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
         .width(Length::Fill);
 
     let gestes = row![
-        button(palette.label("Réinitialiser").size(theme::jetons::DETAIL))
+        button(palette.label("Réinitialiser").size(theme::jetons::CORPS))
             .on_press(Message::ThemeEditeurReset)
-            .padding([5, 12]),
-        button(palette.label("Enregistrer").size(theme::jetons::DETAIL))
-            .on_press(Message::ThemeEditeurEnregistrer)
-            .padding([5, 12]),
-        button(palette.label("Fermer").size(theme::jetons::DETAIL))
-            .on_press(Message::ThemeEditeurFermer)
-            .padding([5, 12]),
+            .padding(theme::jetons::PAD_BOUTON)
+            .style(move |_, s| theme::bouton_discret(s, palette)),
+        Space::new().width(Length::Fill),
+        theme::action_secondaire(palette, "Annuler", Message::ThemeEditeurFermer),
+        theme::action_principale(
+            palette,
+            "Enregistrer",
+            Some(Message::ThemeEditeurEnregistrer)
+        ),
     ]
-    .spacing(theme::jetons::PAS);
+    .spacing(theme::jetons::PAS)
+    .align_y(iced::Alignment::Center);
 
-    let fenetre = container(column![
-        palette
-            .label("L'éditeur de thème")
-            .size(theme::jetons::SAILLANT),
-        palette
-            .label("Une couleur vide est déduite des couleurs de l'interface.")
-            .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
-        Space::new().height(6),
-        picker,
-        Space::new().height(4),
-        palette
-            .label("Aperçu — les couleurs du texte de la rédaction")
-            .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
-        Space::new().height(4),
-        apercu(state),
-        Space::new().height(6),
-        liste,
-        Space::new().height(6),
-        gestes,
-    ])
-    .padding(18)
+    let fenetre = container(
+        column![
+            theme::entete_dialogue(
+                palette,
+                "Éditeur de thème",
+                Some("Une couleur vide est déduite des couleurs de l'interface."),
+            ),
+            theme::separateur_horizontal(palette),
+            picker,
+            palette
+                .label("Aperçu — les couleurs du texte de la rédaction")
+                .size(theme::jetons::DETAIL)
+                .color(palette.text_muted),
+            apercu(state),
+            liste,
+            theme::separateur_horizontal(palette),
+            gestes,
+        ]
+        .spacing(theme::jetons::PAS),
+    )
+    .padding(theme::jetons::PAD_DIALOGUE)
     .width(Length::Fixed(560.0))
     .style(theme::panneau(palette));
 

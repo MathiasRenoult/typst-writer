@@ -92,22 +92,10 @@ fn navigation_tableau_message(
         return None;
     }
 
-    // `Ctrl+Suppr` supprime la rangée courante ; `Maj+Suppr` la colonne.
-    // Le widget transforme déjà ces gestes en `DeleteWord` et
-    // `DeleteSelection` : on les intercepte avant qu'il ne touche au texte.
-    if state.controle_tenu && matches!(message, iced_code_editor::Message::DeleteWord) {
-        return Some(crate::app::routeur::tableaux::traiter(
-            state,
-            Message::TableauSupprimerLigne,
-        ));
-    }
-    if state.maj_tenu && matches!(message, iced_code_editor::Message::DeleteSelection) {
-        return Some(crate::app::routeur::tableaux::traiter(
-            state,
-            Message::TableauSupprimerColonne,
-        ));
-    }
-
+    // `Ctrl+Suppr` / `Maj+Suppr` conservent leur sens universel d'édition de
+    // texte (supprimer le mot ou la sélection) dans une cellule ; la suppression
+    // de ligne ou de colonne passe par le menu contextuel du tableau.
+    //
     // `Ctrl+Maj+flèches` déplace la rangée ou la colonne. Le widget émet
     // `ArrowKey` pour ces flèches : le message remplace donc la touche avant
     // que l'éditeur ne la traite comme un simple déplacement du curseur.
@@ -156,10 +144,28 @@ fn navigation_tableau_message(
 
     let Some(formatage) = crate::langage::tableau::naviguer_et_formater(&contenu, offset, sens)
     else {
-        // Au dernier rang ou à la dernière colonne : on garde la touche pour
-        // elle-même, plutôt que de laisser le widget écrire un espace ou un
-        // saut de ligne qui casserait la grille.
-        return Some(Task::none());
+        // Ergonomie aux bords du tableau :
+        // - `Tab` sur la dernière cellule ajoute une nouvelle ligne et place
+        //   le curseur dans sa première cellule.
+        // - `Entrée` sur la dernière ligne ajoute une ligne dessous, ou sort
+        //   proprement du tableau si cette dernière ligne est déjà vide.
+        let bord = match sens {
+            SensNavigation::CelluleSuivante => {
+                crate::langage::tableau::ajouter_ligne_en_fin(&contenu, offset)
+            }
+            SensNavigation::LigneSuivante => {
+                if crate::langage::tableau::est_derniere_ligne_vide(&contenu, offset) {
+                    crate::langage::tableau::sortir_du_tableau(&contenu, offset)
+                } else {
+                    crate::langage::tableau::inserer_ligne(&contenu, offset)
+                }
+            }
+            _ => None,
+        };
+        return Some(match bord {
+            Some(formatage) => crate::app::routeur::tableaux::appliquer_formatage(state, formatage),
+            None => Task::none(),
+        });
     };
 
     let change = contenu[formatage.plage.clone()] != formatage.texte;
@@ -192,6 +198,10 @@ fn appliquer_le_format(
     action: crate::app::message::FormatAction,
 ) -> Task<Message> {
     if !state.editor.is_intermediate() {
+        let nom = state.editor.filename();
+        state.note = Some(crate::app::state::Note::info(format!(
+            "La mise en forme rapide s'applique aux documents rédigés (.tw), pas à « {nom} »."
+        )));
         return Task::none();
     }
 
@@ -209,19 +219,14 @@ fn appliquer_le_format(
 
 /// Ouvre, au point du clic droit, ce que la source désigne.
 ///
-/// Une en-tête de colonne fait tourner son alignement ; une balise ouvre son
-/// panneau d'insertion, rempli de sa forme actuelle et prêt à la remplacer.
-/// Le reste du texte ouvre les actions ordinaires (couper, copier, coller),
-/// sans écrire dans le document.
+/// Une balise ouvre son panneau d'insertion ; une cellule de tableau ouvre le
+/// menu contextuel dédié aux tableaux Markdown (lignes, colonnes, alignement,
+/// tri, édition) ; le reste du texte ouvre les actions d'édition habituelles.
 fn menu_contextuel(state: &mut State, point: iced::Point) -> Task<Message> {
     let Some(offset) = state.editor.offset_at_point(point) else {
         return Task::none();
     };
     let contenu = state.editor.content();
-
-    if let Some(formatage) = crate::langage::tableau::aligner_colonne(&contenu, offset) {
-        return crate::app::routeur::tableaux::appliquer_formatage(state, formatage);
-    }
 
     if let Some(balise) = crate::langage::balise::balise_au(&contenu, offset) {
         // La référence biblique a son panneau riche : il doit être essayé
@@ -263,7 +268,22 @@ fn menu_contextuel(state: &mut State, point: iced::Point) -> Task<Message> {
         }
     }
 
-    state.menu_contextuel = Some(crate::app::state::MenuContextuel { position: point });
+    let cible_tableau = if state.editor.is_intermediate()
+        && crate::langage::tableau::dans_un_tableau(&contenu, offset)
+    {
+        Some(offset)
+    } else {
+        None
+    };
+
+    let position = iced::Point::new(
+        point.x,
+        (point.y - state.editor.editor.viewport_scroll()).max(0.0),
+    );
+    state.menu_contextuel = Some(crate::app::state::MenuContextuel {
+        position,
+        cible_tableau,
+    });
     Task::none()
 }
 
@@ -288,6 +308,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         Message::ListeIndenter => decaler_la_liste(state, true),
         Message::ComposeurSaisie(_)
         | Message::ComposeurAvancer
+        | Message::ComposeurRevenir
         | Message::ComposeurTerminer
         | Message::ComposeurFermer
         | Message::ComposeurDeplacer(_)
@@ -400,6 +421,15 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 crate::app::message::MenuContextuelAction::Retablir => {
                     iced_code_editor::Message::Redo
                 }
+                crate::app::message::MenuContextuelAction::Format(fmt) => {
+                    return crate::app::update(state, Message::Format(fmt));
+                }
+                crate::app::message::MenuContextuelAction::NoteInserer => {
+                    return crate::app::update(state, Message::NoteInserer);
+                }
+                crate::app::message::MenuContextuelAction::Rechercher => {
+                    return crate::app::update(state, Message::RechercheOuvrir);
+                }
             };
             state.editor.update(message).map(Message::Editor)
         }
@@ -409,6 +439,16 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         }
 
         Message::Editor(message) => {
+            // `Ctrl+S` depuis le canevas éditeur doit sauvegarder le document,
+            // pas rester sans réponse.
+            if matches!(&message, iced_code_editor::Message::WriteRequested) {
+                let tache = crate::app::update(state, Message::SaveFile);
+                if state.note.is_none() {
+                    state.note = Some(crate::app::state::Note::info("Enregistré.".to_string()));
+                }
+                return tache;
+            }
+
             // Le clic droit appartient à l'application : le panneau d'une
             // balise ou l'action d'une colonne se place au point visé.
             if let iced_code_editor::Message::ContextMenuRequested(point) = &message {
@@ -454,6 +494,40 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 ]);
             }
 
+            // Autocomplétion en ligne `{{p …` : ↑/↓ déplacent la sélection,
+            // Tab/Entrée insèrent la personne choisie, un clic hors bulle ferme.
+            if let Some(completion) = state.plugins.personnes.completion.as_ref() {
+                match &message {
+                    iced_code_editor::Message::MouseClick(..)
+                    | iced_code_editor::Message::DoubleClick(_)
+                    | iced_code_editor::Message::TripleClick(_) => {
+                        state.plugins.personnes.completion = None;
+                    }
+                    iced_code_editor::Message::ArrowKey(
+                        iced_code_editor::ArrowDirection::Up,
+                        false,
+                    ) if !state.controle_tenu && !state.maj_tenu => {
+                        return crate::app::update(state, Message::PersonneCompletionDeplacer(-1));
+                    }
+                    iced_code_editor::Message::ArrowKey(
+                        iced_code_editor::ArrowDirection::Down,
+                        false,
+                    ) if !state.controle_tenu && !state.maj_tenu => {
+                        return crate::app::update(state, Message::PersonneCompletionDeplacer(1));
+                    }
+                    iced_code_editor::Message::Tab | iced_code_editor::Message::Enter
+                        if !completion.suggestions.is_empty() =>
+                    {
+                        let index = completion.selection;
+                        return crate::app::update(
+                            state,
+                            Message::PersonneCompletionAccepter(index),
+                        );
+                    }
+                    _ => {}
+                }
+            }
+
             // L'éditeur capte `Tab`, `Maj+Tab` et `Entrée` avant les
             // raccourcis de l'application. Dans un tableau, ces touches
             // circulent dans la grille — même dans une cellule qui contient
@@ -461,6 +535,26 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             // tableau est aligné, puis le curseur y est reposé.
             if let Some(tache) = navigation_tableau_message(state, &message) {
                 return tache;
+            }
+
+            // `Ctrl+Maj+Haut/Bas` déplace le bloc courant (liste, titre ou
+            // paragraphe) vers le haut ou le bas : le widget capte ces flèches
+            // avant les raccourcis globaux, on les intercepte donc ici.
+            if state.controle_tenu
+                && state.editor.is_intermediate()
+                && state.composeur.is_none()
+                && !super::pointeur_bloque(state)
+                && let iced_code_editor::Message::ArrowKey(direction, true) = &message
+                && matches!(
+                    direction,
+                    iced_code_editor::ArrowDirection::Up | iced_code_editor::ArrowDirection::Down
+                )
+            {
+                let vers_le_haut = matches!(direction, iced_code_editor::ArrowDirection::Up);
+                return state
+                    .editor
+                    .deplacer_le_bloc(vers_le_haut)
+                    .map(Message::Editor);
             }
 
             // `Ctrl` + flèches déplace d'un mot, et `Ctrl` + Retour arrière /
@@ -606,7 +700,11 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             // ailleurs dans l'assemblage ne doit pas arracher l'aperçu.
             let suivre = matches!(message, iced_code_editor::Message::Scrolled(_))
                 && state.layout.follow_preview;
-            let citation_tapee = matches!(&message, iced_code_editor::Message::CharacterInput('@'));
+            let citation_tapee = matches!(&message, iced_code_editor::Message::CharacterInput('@'))
+                || matches!(
+                    &message,
+                    iced_code_editor::Message::ImeCommit(texte) if texte.ends_with('@')
+                );
             let task = state.editor.update(message).map(Message::Editor);
             let defilement =
                 if geste_de_souris || state.editor.editor.cursor_position() != curseur_avant {
@@ -632,11 +730,24 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 None
             };
 
+            // Autocomplétion intelligente des balises personnes (`{{p …`) dès
+            // la frappe, sans voler le focus à l'éditeur.
+            if content_changed || state.editor.editor.cursor_position() != curseur_avant {
+                crate::app::routeur::personnes::rafraichir_completion(state);
+            }
+
             let suivi = if suivre {
                 super::follow_editor_scroll(state)
             } else {
                 Task::none()
             };
+
+            let recherche =
+                if content_changed && state.recherche.as_ref().is_some_and(|r| !r.portee_projet) {
+                    crate::app::rafraichir_la_recherche(state)
+                } else {
+                    Task::none()
+                };
 
             Task::batch(vec![
                 task,
@@ -644,6 +755,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 palette,
                 citation.unwrap_or_else(Task::none),
                 suivi,
+                recherche,
             ])
         }
         _ => Task::none(),

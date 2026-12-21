@@ -9,9 +9,7 @@
 //! Quand le curseur est déjà dans une citation, le bouton l'encadre sur
 //! place ; sinon il pose une citation vide et donne le curseur à son corps.
 
-use iced::widget::{
-    Space, button, checkbox, column, container, pick_list, row, scrollable, text_input,
-};
+use iced::widget::{Space, button, column, container, row, scrollable};
 use iced::{Alignment, Element, Length};
 
 use crate::app::Message;
@@ -60,40 +58,38 @@ pub fn view(state: &State) -> Element<'_, Message> {
 
     let mut carte = column![
         palette
-            .label("Encadrer une citation")
-            .size(theme::jetons::SAILLANT),
+            .label_gras("Encadrer une citation")
+            .size(theme::jetons::TITRE),
         palette
             .label("Le cadre vient de showybox ; le texte reste une citation du document.")
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
         row_libelle(palette, "Préréglage"),
-        pick_list(libelles, Some(courant), |choisi: String| {
+        theme::selecteur(palette, libelles, Some(courant), |choisi: String| {
             let preset = presets
                 .iter()
                 .find(|preset| preset.nom == choisi)
                 .or_else(|| presets.first());
             Message::CalloutType(preset.map(|p| p.cle.clone()).unwrap_or_default())
         })
-        .padding(4)
         .width(Length::Fill),
         palette
             .label("Le préréglage vient des paramètres du plugin ; il voyage avec la norme.")
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
         row_libelle(palette, "Titre"),
-        text_input("Titre (facultatif)", &dialogue.titre)
+        theme::champ(palette, "Titre (facultatif)", &dialogue.titre)
             .id(crate::app::state::CalloutDialogue::id_titre())
             .on_input(Message::CalloutTitre)
             .on_submit(Message::CalloutInserer)
-            .padding([6, 8])
             .width(Length::Fill),
         palette
             .label(explication(dialogue))
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
         palette
-            .label("Apparence — seuls les écarts avec le préréglage sont écrits.")
-            .size(theme::jetons::SAILLANT)
+            .label_gras("Apparence — seuls les écarts avec le préréglage sont écrits.")
+            .size(theme::jetons::CORPS)
             .color(palette.text),
         couleur(
             palette,
@@ -168,14 +164,12 @@ pub fn view(state: &State) -> Element<'_, Message> {
         .spacing(8)
         .align_y(Alignment::Center),
         row![
-            checkbox(dialogue.style.gras)
+            theme::case(palette, dialogue.style.gras)
                 .label("Titre en gras")
-                .on_toggle(|actif| Message::CalloutBascule(callout::CalloutChamp::Gras, actif))
-                .size(theme::jetons::CORPS),
-            checkbox(dialogue.style.rupture)
+                .on_toggle(|actif| Message::CalloutBascule(callout::CalloutChamp::Gras, actif)),
+            theme::case(palette, dialogue.style.rupture)
                 .label("Coupure entre pages")
-                .on_toggle(|actif| Message::CalloutBascule(callout::CalloutChamp::Rupture, actif))
-                .size(theme::jetons::CORPS),
+                .on_toggle(|actif| Message::CalloutBascule(callout::CalloutChamp::Rupture, actif)),
         ]
         .spacing(16),
         button(
@@ -184,23 +178,28 @@ pub fn view(state: &State) -> Element<'_, Message> {
                 .size(theme::jetons::DETAIL)
         )
         .on_press(Message::CalloutReinitialiser)
-        .padding([4, 8]),
-        Space::new().height(Length::Fixed(4.0)),
+        .padding(theme::jetons::PAD_BOUTON_COMPACT)
+        .style(move |_, s| theme::bouton_discret(s, palette)),
+        theme::separateur_horizontal(palette),
         iced::widget::row![
+            Space::new().width(Length::Fill),
+            button(palette.label("Annuler").size(theme::jetons::CORPS))
+                .on_press(Message::CalloutFermer)
+                .padding(theme::jetons::PAD_BOUTON)
+                .style(move |_, s| theme::bouton_secondaire(s, palette)),
             button(
                 palette
-                    .label(if dialogue.sur_citation {
+                    .label_gras(if dialogue.sur_citation {
                         "Encadrer cette citation"
                     } else {
                         "Insérer le callout"
                     })
-                    .size(theme::jetons::DETAIL),
+                    .size(theme::jetons::CORPS)
+                    .color(theme::lisible_sur(palette.accent)),
             )
             .on_press(Message::CalloutInserer)
-            .padding([6, 12]),
-            button(palette.label("Annuler").size(theme::jetons::DETAIL))
-                .on_press(Message::CalloutFermer)
-                .padding([6, 12]),
+            .padding(theme::jetons::PAD_BOUTON)
+            .style(move |_, s| theme::bouton_principal(s, palette)),
         ]
         .spacing(8)
         .align_y(Alignment::Center),
@@ -251,15 +250,16 @@ fn couleur<'a>(
             .label(libelle)
             .size(theme::jetons::DETAIL)
             .width(Length::Fixed(112.0)),
-        text_input("#000000", valeur)
+        theme::champ(palette, "#000000", valeur)
             .on_input(move |valeur| Message::CalloutChamp(champ, valeur))
-            .padding([4, 6])
+            .padding([5, 8])
             .width(Length::Fixed(110.0)),
         button(palette.label("Roue…").size(theme::jetons::DETAIL))
             .on_press(Message::PickerCouleurPourCallout(CibleCouleur::Insertion(
                 champ
             )))
-            .padding([3, 7]),
+            .padding(theme::jetons::PAD_BOUTON_COMPACT)
+            .style(move |_, s| theme::bouton_secondaire(s, palette)),
     ]
     .spacing(6)
     .align_y(Alignment::Center)
@@ -278,9 +278,9 @@ fn champ_mesure<'a>(
             .label(libelle)
             .size(theme::jetons::DETAIL)
             .width(Length::Fixed(66.0)),
-        text_input("", valeur)
+        theme::champ(palette, "", valeur)
             .on_input(move |valeur| Message::CalloutChamp(champ, valeur))
-            .padding([4, 6])
+            .padding([5, 8])
             .width(Length::Fixed(76.0)),
     ]
     .spacing(4)
@@ -298,7 +298,7 @@ fn liste_bordure<'a>(palette: Palette, courant: &str) -> Element<'a, Message> {
     };
     row![
         palette.label("Bordure").size(theme::jetons::DETAIL),
-        pick_list(libelles, courant, |choisi: &'static str| {
+        theme::selecteur(palette, libelles, courant, |choisi: &'static str| {
             Message::CalloutChamp(
                 callout::CalloutChamp::BordureStyle,
                 match choisi {
@@ -309,7 +309,6 @@ fn liste_bordure<'a>(palette: Palette, courant: &str) -> Element<'a, Message> {
                 .to_string(),
             )
         })
-        .padding(4)
         .width(Length::Fixed(130.0)),
     ]
     .spacing(6)
@@ -327,7 +326,7 @@ fn liste_alignement<'a>(palette: Palette, courant: &str) -> Element<'a, Message>
     };
     row![
         palette.label("Alignement").size(theme::jetons::DETAIL),
-        pick_list(libelles, courant, |choisi: &'static str| {
+        theme::selecteur(palette, libelles, courant, |choisi: &'static str| {
             Message::CalloutChamp(
                 callout::CalloutChamp::Alignement,
                 match choisi {
@@ -338,7 +337,6 @@ fn liste_alignement<'a>(palette: Palette, courant: &str) -> Element<'a, Message>
                 .to_string(),
             )
         })
-        .padding(4)
         .width(Length::Fixed(130.0)),
     ]
     .spacing(6)

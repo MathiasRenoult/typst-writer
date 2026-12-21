@@ -70,6 +70,11 @@ pub struct Vue {
     pub mode: ModeVue,
     pub typst: String,
     pub plugins: crate::plugins::Plugins,
+    /// La configuration déjà appliquée à ces plugins : son projet et ses
+    /// normes. Il voyage avec le contexte, sans quoi un aller-retour entre
+    /// deux onglets de projets différents ressemblerait à un changement de
+    /// projet — et refermerait panneaux et fenêtres de l'onglet regardé.
+    pub plugins_pour: Option<crate::app::state::ConfigurationAppliquee>,
 }
 
 impl Vue {
@@ -94,8 +99,17 @@ impl Vue {
                 crate::zotero::Source::Locale
             },
         };
-        let mut plugins =
-            crate::plugins::Plugins::depuis_les_normes(&crate::mise_en_page::charger(&projet.dir));
+        // Les normes sont lues une fois : elles configurent les plugins **et**
+        // disent ce qui vient de l'être. Sans cela, la première bascule sur
+        // cet onglet le croirait mal configuré et réinitialiserait ses
+        // surfaces à chaque aller-retour.
+        let normes = crate::mise_en_page::charger(&projet.dir);
+        let configuree = crate::app::state::ConfigurationAppliquee {
+            projet: projet.dir.clone(),
+            parametres: normes.parametres_plugins.clone(),
+            fonctionnalites: normes.fonctionnalites.clone(),
+        };
+        let mut plugins = crate::plugins::Plugins::depuis_les_normes(&normes);
         plugins.personnes.entrees =
             crate::project::personnes::Personnes::charger(&projet.dir).entrees;
         Self {
@@ -107,6 +121,7 @@ impl Vue {
             mode,
             typst: String::new(),
             plugins,
+            plugins_pour: Some(configuree),
         }
     }
 
@@ -126,7 +141,15 @@ impl Vue {
         std::mem::swap(&mut self.mode, &mut state.mode);
         std::mem::swap(&mut self.typst, &mut state.typst_genere);
         self.plugins.echanger(&mut state.plugins);
+        std::mem::swap(&mut self.plugins_pour, &mut state.plugins_pour);
     }
+}
+
+/// Réglages d'un projet en arrière-plan, communs à toutes ses vues.
+#[derive(Default)]
+pub(super) struct NormesProjet {
+    pub reglages: crate::mise_en_page::modele::MiseEnPage,
+    pub norme_document: String,
 }
 
 pub struct Document {
@@ -147,6 +170,9 @@ pub struct Espace {
     pub active: VueId,
     pub prochain: VueId,
     pub vues: BTreeMap<VueId, Vue>,
+    /// Le projet actif conserve les siens dans `State`. Une seule copie par
+    /// projet : deux projections du même document partagent ses add-ons.
+    pub(super) normes_en_reserve: BTreeMap<PathBuf, Box<NormesProjet>>,
     pub documents: BTreeMap<(PathBuf, PathBuf), Document>,
     /// Ce que chaque document avait sur disque la dernière fois que nous l'y
     /// avons lu ou écrit. Comparée au contenu présent, cette empreinte
@@ -170,6 +196,7 @@ impl Default for Espace {
             active: 1,
             prochain: 2,
             vues: BTreeMap::new(),
+            normes_en_reserve: BTreeMap::new(),
             documents: BTreeMap::new(),
             disques: BTreeMap::new(),
             compilations: Default::default(),

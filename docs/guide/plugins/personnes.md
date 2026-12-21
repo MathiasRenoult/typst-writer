@@ -98,6 +98,11 @@ L'index se recalcule à chaque rendu :
 
 ## Gérer le registre
 
+Taper `{{p ` directement dans l'éditeur ouvre aussi l'**autocomplétion en ligne**
+sur le registre du projet et les **2 000 fiches** du catalogue livré : `↑` / `↓`
+parcourent les suggestions, `Tab` ou `Entrée` insère la clé et ajoute la fiche au
+projet si nécessaire.
+
 La fenêtre **Personnes citées** s'ouvre par la commande « Ouvrir les
 personnes citées » de la palette (`Ctrl+K` ou `/`), par la section du panneau
 de travail ou par l'onglet **Personnes** du panneau des plugins. Elle permet
@@ -106,7 +111,28 @@ de chercher, créer, modifier et supprimer une entrée, puis d'insérer
 
 Le raccourci de la balise « personne » ouvre le **panneau d'insertion** : un
 champ de recherche filtre le registre, la fiche choisie remplit tous ses
-champs, et la balise insérée ne contient que la clé. Un clic droit sur une
+champs, et la balise insérée ne contient que la clé.
+
+## Où chercher
+
+Le sélecteur **Chercher dans** du panneau d'insertion choisit l'étendue de la
+recherche, du plus proche au plus large :
+
+- **Ce document** — les personnes déjà citées par le texte ouvert. C'est la
+  liste des balises `{{p …}}` présentes, dans l'ordre d'apparition ; une clé
+  absente du registre s'y montre sous sa clé, sans nom inventé ;
+- **Application** — la liste livrée avec l'application : le catalogue de 2 000
+  personnes (pères de l'Église, théologiens, philosophes, écrivains, monarques,
+  ecclésiastiques, figures politiques, scientifiques…), puis les fiches ajoutées
+  au registre de l'application (`personnes.toml` à la racine des données) ;
+- **Tous les projets** — l'union des registres de tous les projets ouverts par
+  l'application, fusionnés par clé.
+
+Le catalogue part avec le binaire : il ne demande ni réseau ni dossier de
+données, et il ne cite personne tout seul. Choisir une de ses fiches puis
+l'insérer écrit d'abord cette personne dans `personnes.toml` du projet, puis
+pose la balise : la mention se résout donc toujours, même si la fiche venait
+d'ailleurs. Un clic droit sur une
 balise `{{p …}}` rouvre ce panneau avec la clé et l'expression déjà remplie ;
 valider remplace la balise au lieu d'en ajouter une seconde.
 

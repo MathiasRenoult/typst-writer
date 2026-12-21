@@ -70,8 +70,7 @@ fn compute_next_position(
     let (line, col) = pos;
     match direction {
         ArrowDirection::Up | ArrowDirection::Down => {
-            let current_visual =
-                WrappingCalculator::logical_to_visual(visual_lines, line, col)?;
+            let current_visual = WrappingCalculator::logical_to_visual(visual_lines, line, col)?;
 
             let target_visual = match direction {
                 ArrowDirection::Up => current_visual.checked_sub(1)?,
@@ -106,11 +105,7 @@ fn compute_next_position(
                 .map(|(debut, fin)| {
                     let milieu = ((debut.0 + fin.0) / 2, (debut.1 + fin.1) / 2);
 
-                    if arrivee <= milieu {
-                        debut
-                    } else {
-                        fin
-                    }
+                    if arrivee <= milieu { debut } else { fin }
                 });
 
             Some(bord.unwrap_or(arrivee))
@@ -171,10 +166,7 @@ impl CodeEditor {
     /// Clamps a logical position to a character on which Normal/Visual mode can
     /// land. Non-empty lines use their final character as the maximum column;
     /// empty lines retain column zero.
-    pub(crate) fn vim_normal_position(
-        &self,
-        position: (usize, usize),
-    ) -> (usize, usize) {
+    pub(crate) fn vim_normal_position(&self, position: (usize, usize)) -> (usize, usize) {
         let line = position.0.min(self.buffer.line_count().saturating_sub(1));
         let line_len = self.buffer.line_len(line);
         let max_col = line_len.saturating_sub(1);
@@ -212,7 +204,10 @@ impl CodeEditor {
             } else {
                 (end_line, self.buffer.line_len(end_line))
             };
-            cursor_set::Cursor { position: end, anchor: Some((start_line, 0)) }
+            cursor_set::Cursor {
+                position: end,
+                anchor: Some((start_line, 0)),
+            }
         } else if active >= anchor {
             cursor_set::Cursor {
                 position: self.vim_position_after(active),
@@ -246,8 +241,7 @@ impl CodeEditor {
                 position.1 = position.1.saturating_sub(count);
             }
             VimMotion::Right => {
-                let max_col =
-                    self.buffer.line_len(position.0).saturating_sub(1);
+                let max_col = self.buffer.line_len(position.0).saturating_sub(1);
                 position.1 = position.1.saturating_add(count).min(max_col);
             }
             VimMotion::Up | VimMotion::Down => {
@@ -256,8 +250,7 @@ impl CodeEditor {
                 } else {
                     ArrowDirection::Down
                 };
-                let visual_lines =
-                    self.visual_lines_cached(self.viewport_width);
+                let visual_lines = self.visual_lines_cached(self.viewport_width);
                 for _ in 0..count {
                     let Some(next) = compute_next_position(
                         position,
@@ -271,9 +264,7 @@ impl CodeEditor {
                     position = self.vim_normal_position(next);
                 }
             }
-            VimMotion::WordForward
-            | VimMotion::WordBackward
-            | VimMotion::WordEnd => {
+            VimMotion::WordForward | VimMotion::WordBackward | VimMotion::WordEnd => {
                 let chars = self.vim_char_index();
                 for _ in 0..count {
                     position = Self::vim_word_motion(&chars, position, motion);
@@ -362,8 +353,7 @@ impl CodeEditor {
             return (0, 0);
         }
 
-        let insertion =
-            chars.partition_point(|(position, _)| *position < start);
+        let insertion = chars.partition_point(|(position, _)| *position < start);
         let exact = insertion < chars.len() && chars[insertion].0 == start;
 
         match motion {
@@ -372,20 +362,14 @@ impl CodeEditor {
                 if exact {
                     let current_class = class(chars[index].1);
                     if current_class == Class::Space {
-                        while index < chars.len()
-                            && class(chars[index].1) == Class::Space
-                        {
+                        while index < chars.len() && class(chars[index].1) == Class::Space {
                             index += 1;
                         }
                     } else {
-                        while index < chars.len()
-                            && class(chars[index].1) == current_class
-                        {
+                        while index < chars.len() && class(chars[index].1) == current_class {
                             index += 1;
                         }
-                        while index < chars.len()
-                            && class(chars[index].1) == Class::Space
-                        {
+                        while index < chars.len() && class(chars[index].1) == Class::Space {
                             index += 1;
                         }
                     }
@@ -411,8 +395,7 @@ impl CodeEditor {
                         && index + 1 < chars.len()
                         && class(chars[index + 1].1) == current_class
                     {
-                        while index + 1 < chars.len()
-                            && class(chars[index + 1].1) == current_class
+                        while index + 1 < chars.len() && class(chars[index + 1].1) == current_class
                         {
                             index += 1;
                         }
@@ -420,15 +403,11 @@ impl CodeEditor {
                     }
                     index = (index + 1).min(chars.len() - 1);
                 }
-                while index + 1 < chars.len()
-                    && class(chars[index].1) == Class::Space
-                {
+                while index + 1 < chars.len() && class(chars[index].1) == Class::Space {
                     index += 1;
                 }
                 let target_class = class(chars[index].1);
-                while index + 1 < chars.len()
-                    && class(chars[index + 1].1) == target_class
-                {
+                while index + 1 < chars.len() && class(chars[index + 1].1) == target_class {
                     index += 1;
                 }
                 chars[index].0
@@ -493,7 +472,7 @@ impl CodeEditor {
         // Compute visual lines once — used by Up/Down movement for all cursors.
         // Reuse the memoized layout so that lines hidden by collapsed folds are
         // skipped during vertical navigation, exactly like in rendering.
-        let visual_lines = self.visual_lines_cached(self.viewport_width);
+        let visual_lines = self.visual_lines_cached(self.largeur_vue_effective());
 
         for cursor in self.cursors.as_mut_slice() {
             if let Some(new_pos) = compute_next_position(
@@ -521,10 +500,7 @@ impl CodeEditor {
     /// 1. Whether the click is inside the gutter area.
     /// 2. Visual line mapping after wrapping.
     /// 3. CJK character widths (wide characters use FONT_SIZE, narrow use CHAR_WIDTH).
-    pub(crate) fn calculate_cursor_from_point(
-        &self,
-        point: Point,
-    ) -> Option<(usize, usize)> {
+    pub(crate) fn calculate_cursor_from_point(&self, point: Point) -> Option<(usize, usize)> {
         // Account for gutter width
         if point.x < self.gutter_width() {
             return None; // Clicked in gutter
@@ -535,7 +511,7 @@ impl CodeEditor {
 
         // Reuse memoized wrapping result for hit-testing. This avoids recomputing
         // visual lines on every mouse move/drag.
-        let visual_lines = self.visual_lines_cached(self.viewport_width);
+        let visual_lines = self.visual_lines_cached(self.largeur_vue_effective());
 
         if visual_line_idx >= visual_lines.len() {
             // Clicked beyond last line - move to end of document
@@ -547,8 +523,7 @@ impl CodeEditor {
         let visual_line = &visual_lines[visual_line_idx];
 
         // Calculate column within the segment, accounting for horizontal scroll
-        let x_in_text =
-            point.x - self.gutter_width() - 5.0 + self.horizontal_scroll_offset;
+        let x_in_text = point.x - self.gutter_width() - 5.0 + self.horizontal_scroll_offset;
 
         // Use correct width calculation for CJK support
         let line_content = self.buffer.line(visual_line.logical_line);
@@ -594,13 +569,8 @@ impl CodeEditor {
                 continue;
             }
 
-            let char_width = largeur_caractere(
-                c,
-                col_abs,
-                &marques,
-                self.full_char_width,
-                self.char_width,
-            );
+            let char_width =
+                largeur_caractere(c, col_abs, &marques, self.full_char_width, self.char_width);
 
             if current_width + char_width / 2.0 > x_in_text {
                 break;
@@ -618,20 +588,16 @@ impl CodeEditor {
     /// Une note est un signe cliquable : le pointeur le dit, et l'hôte reçoit
     /// (ligne, début, fin) de la plage touchée pour savoir quelle note
     /// ouvrir. Rien n'est décidé ici — seul l'hôte sait ce qu'est une note.
-    pub fn marque_au_point(
-        &self,
-        point: Point,
-    ) -> Option<(usize, usize, usize)> {
+    pub fn marque_au_point(&self, point: Point) -> Option<(usize, usize, usize)> {
         if point.x < self.gutter_width() + 5.0 {
             return None;
         }
 
         let visual_line_idx = (point.y / self.line_height) as usize;
-        let visual_lines = self.visual_lines_cached(self.viewport_width);
+        let visual_lines = self.visual_lines_cached(self.largeur_vue_effective());
         let visual_line = visual_lines.get(visual_line_idx)?;
 
-        let x_in_text =
-            point.x - self.gutter_width() - 5.0 + self.horizontal_scroll_offset;
+        let x_in_text = point.x - self.gutter_width() - 5.0 + self.horizontal_scroll_offset;
         let marques = MarquesLigne::new(&self.marques, visual_line.logical_line);
         let line_content = self.buffer.line(visual_line.logical_line);
         let mut avancee = 0.0;
@@ -659,13 +625,8 @@ impl CodeEditor {
                 continue;
             }
 
-            avancee += largeur_caractere(
-                c,
-                col_abs,
-                &marques,
-                self.full_char_width,
-                self.char_width,
-            );
+            avancee +=
+                largeur_caractere(c, col_abs, &marques, self.full_char_width, self.char_width);
         }
 
         None
@@ -699,8 +660,7 @@ impl CodeEditor {
         let now = Instant::now();
         let count = match self.last_click.get() {
             Some((time, pos, count))
-                if now.duration_since(time)
-                    < std::time::Duration::from_millis(400)
+                if now.duration_since(time) < std::time::Duration::from_millis(400)
                     && pos.distance(position) < 6.0 =>
             {
                 if count >= 3 {
@@ -736,15 +696,10 @@ impl CodeEditor {
     ///
     /// A `Task<Message>` scrolling the editor, or `Task::none()` when `line` is
     /// hidden by a collapsed fold or out of bounds
-    pub(crate) fn scroll_to_line(
-        &self,
-        line: usize,
-        rows_above: usize,
-    ) -> Task<Message> {
+    pub(crate) fn scroll_to_line(&self, line: usize, rows_above: usize) -> Task<Message> {
         let visual_lines = self.visual_lines_cached(self.largeur_vue_effective());
 
-        let Some(visual_index) =
-            WrappingCalculator::logical_to_visual(&visual_lines, line, 0)
+        let Some(visual_index) = WrappingCalculator::logical_to_visual(&visual_lines, line, 0)
         else {
             return Task::none();
         };
@@ -754,9 +709,8 @@ impl CodeEditor {
         // not a thing.
         let first_visible = visual_index.saturating_sub(rows_above);
 
-        let maximum = (visual_lines.len() as f32 * self.line_height
-            - self.hauteur_vue_effective())
-        .max(0.0);
+        let maximum =
+            (visual_lines.len() as f32 * self.line_height - self.hauteur_vue_effective()).max(0.0);
         scroll_to(
             self.scrollable_id.clone(),
             scrollable::AbsoluteOffset {
@@ -770,11 +724,10 @@ impl CodeEditor {
     pub(crate) fn scroll_to_cursor(&self) -> Task<Message> {
         // Reuse memoized wrapping result so repeated scroll computations do not
         // trigger repeated visual line calculation.
-        let visual_lines = self.visual_lines_cached(self.viewport_width);
+        let visual_lines = self.visual_lines_cached(self.largeur_vue_effective());
 
         let pos = self.cursors.primary_position();
-        let cursor_visual =
-            WrappingCalculator::logical_to_visual(&visual_lines, pos.0, pos.1);
+        let cursor_visual = WrappingCalculator::logical_to_visual(&visual_lines, pos.0, pos.1);
 
         let cursor_y = if let Some(visual_idx) = cursor_visual {
             visual_idx as f32 * self.line_height
@@ -804,13 +757,9 @@ impl CodeEditor {
         let new_v_scroll = if cursor_y < viewport_top + top_margin {
             // Cursor is above viewport - scroll up
             Some((cursor_y - top_margin).clamp(0.0, maximum))
-        } else if cursor_y + self.line_height > viewport_bottom - bottom_margin
-        {
+        } else if cursor_y + self.line_height > viewport_bottom - bottom_margin {
             // Cursor is below viewport - scroll down
-            Some(
-                (cursor_y + self.line_height + bottom_margin - hauteur_vue)
-                    .clamp(0.0, maximum),
-            )
+            Some((cursor_y + self.line_height + bottom_margin - hauteur_vue).clamp(0.0, maximum))
         } else {
             None
         };
@@ -818,7 +767,10 @@ impl CodeEditor {
         let vertical_task = if let Some(new_scroll) = new_v_scroll {
             scroll_to(
                 self.scrollable_id.clone(),
-                scrollable::AbsoluteOffset { x: 0.0, y: new_scroll },
+                scrollable::AbsoluteOffset {
+                    x: 0.0,
+                    y: new_scroll,
+                },
             )
         } else {
             Task::none()
@@ -850,8 +802,7 @@ impl CodeEditor {
 
             let left_boundary = self.gutter_width() + self.char_width;
             let right_boundary = self.viewport_width - self.char_width * 2.0;
-            let cursor_viewport_x =
-                cursor_content_x - self.horizontal_scroll_offset;
+            let cursor_viewport_x = cursor_content_x - self.horizontal_scroll_offset;
 
             let new_h_offset = if cursor_viewport_x < left_boundary {
                 (cursor_content_x - left_boundary).max(0.0)
@@ -864,7 +815,10 @@ impl CodeEditor {
             if (new_h_offset - self.horizontal_scroll_offset).abs() > 0.5 {
                 scroll_to(
                     self.horizontal_scrollable_id.clone(),
-                    scrollable::AbsoluteOffset { x: new_h_offset, y: 0.0 },
+                    scrollable::AbsoluteOffset {
+                        x: new_h_offset,
+                        y: 0.0,
+                    },
                 )
             } else {
                 Task::none()
@@ -915,7 +869,7 @@ impl CodeEditor {
     ///
     /// * `map_row` - Maps a cursor's current visual row to its target row.
     fn move_cursors_by_visual_row(&mut self, map_row: impl Fn(usize) -> usize) {
-        let visual_lines = self.visual_lines_cached(self.viewport_width);
+        let visual_lines = self.visual_lines_cached(self.largeur_vue_effective());
         let Some(last_row) = visual_lines.len().checked_sub(1) else {
             return; // No layout at all: nothing to page through.
         };
@@ -983,14 +937,9 @@ impl CodeEditor {
     }
 
     /// Converts a logical buffer position into a canvas point, if visible.
-    pub(crate) fn point_from_position(
-        &self,
-        line: usize,
-        col: usize,
-    ) -> Option<iced::Point> {
-        let visual_lines = self.visual_lines_cached(self.viewport_width);
-        let visual_index =
-            WrappingCalculator::logical_to_visual(&visual_lines, line, col)?;
+    pub(crate) fn point_from_position(&self, line: usize, col: usize) -> Option<iced::Point> {
+        let visual_lines = self.visual_lines_cached(self.largeur_vue_effective());
+        let visual_index = WrappingCalculator::logical_to_visual(&visual_lines, line, col)?;
         let visual_line = &visual_lines[visual_index];
         let line_content = self.buffer.line(visual_line.logical_line);
         let prefix_len = col.saturating_sub(visual_line.start_col);
@@ -1069,6 +1018,55 @@ impl CodeEditor {
         idx
     }
 
+    /// Returns true when `ch` belongs to a prose word for the current syntax.
+    ///
+    /// In Typst Writer prose (`.tw`), interior apostrophes (`l'homme`, `d’abord`)
+    /// and hyphens (`c'est-à-dire`) join adjacent word characters so double-click
+    /// selects the complete French word without breaking `is_word_char` for code.
+    pub(crate) fn prose_word_bounds_in_line(&self, line: &str, col: usize) -> (usize, usize) {
+        if self.syntax != "tw" {
+            return (
+                Self::word_start_in_line(line, col),
+                Self::word_end_in_line(line, col),
+            );
+        }
+        let chars: Vec<char> = line.chars().collect();
+        if chars.is_empty() {
+            return (0, 0);
+        }
+        let est_lien = |idx: usize| -> bool {
+            matches!(chars.get(idx), Some('\'' | '’' | '-'))
+                && idx > 0
+                && Self::is_word_char(chars[idx - 1])
+                && chars.get(idx + 1).is_some_and(|c| Self::is_word_char(*c))
+        };
+        let est_mot_ou_lien = |idx: usize| -> bool {
+            chars.get(idx).is_some_and(|c| Self::is_word_char(*c)) || est_lien(idx)
+        };
+
+        let mut idx = col.min(chars.len());
+        if idx == chars.len() {
+            idx = idx.saturating_sub(1);
+        }
+        if !est_mot_ou_lien(idx) {
+            if idx > 0 && est_mot_ou_lien(idx - 1) {
+                idx -= 1;
+            } else {
+                let c = col.min(chars.len());
+                return (c, c);
+            }
+        }
+        let mut start = idx;
+        while start > 0 && est_mot_ou_lien(start - 1) {
+            start -= 1;
+        }
+        let mut end = idx + 1;
+        while end < chars.len() && est_mot_ou_lien(end) {
+            end += 1;
+        }
+        (start, end)
+    }
+
     /// Returns true when the character is part of an identifier-style word.
     pub(crate) fn is_word_char(ch: char) -> bool {
         ch == '_' || ch.is_alphanumeric()
@@ -1145,11 +1143,7 @@ mod tests {
             (1, 0)
         );
         assert_eq!(
-            CodeEditor::vim_word_motion(
-                &chars,
-                (1, 0),
-                VimMotion::WordBackward
-            ),
+            CodeEditor::vim_word_motion(&chars, (1, 0), VimMotion::WordBackward),
             (0, 4)
         );
         assert_eq!(
@@ -1299,8 +1293,10 @@ mod tests {
 
     #[test]
     fn test_page_down_at_end() {
-        let content =
-            (0..10).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+        let content = (0..10)
+            .map(|i| format!("line {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
         let mut editor = CodeEditor::new(&content, "py");
 
         editor.page_down();
@@ -1314,8 +1310,7 @@ mod tests {
     /// these tests are for.
     fn wrapped_editor() -> CodeEditor {
         let long = "x".repeat(400);
-        let content =
-            (0..10).map(|_| long.clone()).collect::<Vec<_>>().join("\n");
+        let content = (0..10).map(|_| long.clone()).collect::<Vec<_>>().join("\n");
         let mut editor = CodeEditor::new(&content, "py");
         editor.viewport_height = editor.line_height * 3.0;
         editor.viewport_width = 300.0;
@@ -1330,8 +1325,10 @@ mod tests {
         // crossed happened to wrap: 45 rows here, in a viewport showing 3.
         let mut editor = wrapped_editor();
         let visual_lines = editor.visual_lines_cached(editor.viewport_width);
-        let rows_in_first_line =
-            visual_lines.iter().filter(|row| row.logical_line == 0).count();
+        let rows_in_first_line = visual_lines
+            .iter()
+            .filter(|row| row.logical_line == 0)
+            .count();
         assert!(
             rows_in_first_line > 3,
             "the fixture only tests anything if its lines really wrap"
@@ -1356,8 +1353,7 @@ mod tests {
         let visual_lines = editor.visual_lines_cached(editor.viewport_width);
 
         let start = &visual_lines[20];
-        editor.cursors.primary_mut().position =
-            (start.logical_line, start.start_col);
+        editor.cursors.primary_mut().position = (start.logical_line, start.start_col);
         editor.page_up();
 
         let target = &visual_lines[17];
@@ -1374,8 +1370,7 @@ mod tests {
         let last = visual_lines.len() - 1;
 
         let start = &visual_lines[last];
-        editor.cursors.primary_mut().position =
-            (start.logical_line, start.start_col);
+        editor.cursors.primary_mut().position = (start.logical_line, start.start_col);
         editor.page_down();
 
         assert_eq!(editor.cursors.primary_position().0, start.logical_line);
@@ -1461,15 +1456,13 @@ mod tests {
         //
         // Case 1: Click inside "你", at less than half its width.
         // Expect col 0
-        editor
-            .handle_mouse_click(Point::new((half_width - 2.0) + padding, 10.0));
+        editor.handle_mouse_click(Point::new((half_width - 2.0) + padding, 10.0));
 
         assert_eq!(editor.cursors.primary_position(), (0, 0));
 
         // Case 2: Click inside "你", at more than half its width.
         // Expect col 1
-        editor
-            .handle_mouse_click(Point::new((half_width + 2.0) + padding, 10.0));
+        editor.handle_mouse_click(Point::new((half_width + 2.0) + padding, 10.0));
         assert_eq!(editor.cursors.primary_position(), (0, 1));
 
         // Case 3: Click inside "好", at less than half its width.
@@ -1500,8 +1493,7 @@ mod tests {
         editor.move_cursor(ArrowDirection::Left);
 
         // Both cursors should have moved left by one
-        let positions: Vec<(usize, usize)> =
-            editor.cursors.iter().map(|c| c.position).collect();
+        let positions: Vec<(usize, usize)> = editor.cursors.iter().map(|c| c.position).collect();
         assert!(positions.contains(&(0, 1)));
         assert!(positions.contains(&(1, 1)));
     }
@@ -1514,8 +1506,7 @@ mod tests {
 
         editor.move_cursor(ArrowDirection::Right);
 
-        let positions: Vec<(usize, usize)> =
-            editor.cursors.iter().map(|c| c.position).collect();
+        let positions: Vec<(usize, usize)> = editor.cursors.iter().map(|c| c.position).collect();
         assert!(positions.contains(&(0, 2)));
         assert!(positions.contains(&(1, 2)));
     }

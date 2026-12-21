@@ -8,7 +8,7 @@
 use crate::app::Message;
 use crate::ui::theme;
 use iced::widget::canvas::{self, Canvas, Geometry, Path, Stroke};
-use iced::widget::{button, column, container, row, text_input};
+use iced::widget::{Space, button, column, container, row};
 use iced::{Element, Length, Point, Rectangle, Theme};
 
 // ---------- Le cœur : les conversions, pures et testées ----------
@@ -106,6 +106,18 @@ impl canvas::Program<Message> for RoueTeinte {
         bounds: Rectangle,
         cursor: iced::mouse::Cursor,
     ) -> Option<canvas::Action<Message>> {
+        if matches!(
+            event,
+            canvas::Event::Mouse(iced::mouse::Event::ButtonReleased(
+                iced::mouse::Button::Left
+            ))
+        ) {
+            if *tenu {
+                *tenu = false;
+                return Some(canvas::Action::capture());
+            }
+            return None;
+        }
         let position = cursor.position_in(bounds)?;
         match event {
             canvas::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left)) => {
@@ -117,10 +129,6 @@ impl canvas::Program<Message> for RoueTeinte {
             canvas::Event::Mouse(iced::mouse::Event::CursorMoved { .. }) if *tenu => Some(
                 canvas::Action::publish(teinte_depuis_point(position, bounds)),
             ),
-            canvas::Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left)) => {
-                *tenu = false;
-                Some(canvas::Action::capture())
-            }
             _ => None,
         }
     }
@@ -197,6 +205,18 @@ impl canvas::Program<Message> for CarreSatVal {
         bounds: Rectangle,
         cursor: iced::mouse::Cursor,
     ) -> Option<canvas::Action<Message>> {
+        if matches!(
+            event,
+            canvas::Event::Mouse(iced::mouse::Event::ButtonReleased(
+                iced::mouse::Button::Left
+            ))
+        ) {
+            if *tenu {
+                *tenu = false;
+                return Some(canvas::Action::capture());
+            }
+            return None;
+        }
         let position = cursor.position_in(bounds)?;
         let sv = |p: Point| {
             Message::PickerCouleurSatVal(
@@ -211,10 +231,6 @@ impl canvas::Program<Message> for CarreSatVal {
             }
             canvas::Event::Mouse(iced::mouse::Event::CursorMoved { .. }) if *tenu => {
                 Some(canvas::Action::publish(sv(position)))
-            }
-            canvas::Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left)) => {
-                *tenu = false;
-                Some(canvas::Action::capture())
             }
             _ => None,
         }
@@ -325,11 +341,14 @@ pub fn view(state: &crate::app::State, palette: crate::ui::theme::Palette) -> El
                 border: iced::Border {
                     width: 1.0,
                     color: palette.border,
-                    radius: 4.0.into(),
+                    radius: theme::jetons::RAYON_PETIT.into(),
                 },
                 ..Default::default()
             }),
-            palette.label(hex.clone()).size(13).color(palette.accent),
+            palette
+                .label_gras(hex.clone())
+                .size(theme::jetons::SAILLANT)
+                .color(palette.accent),
         ]
         .spacing(10),
     )
@@ -338,10 +357,9 @@ pub fn view(state: &crate::app::State, palette: crate::ui::theme::Palette) -> El
     // Les valeurs, en direct : le hex se tape, se copie, se colle — c'est
     // lui qui pilote la roue en retour.
     let valeur_hex = picker.hex_saisi.clone().unwrap_or_else(|| hex.clone());
-    let saisie_hex = text_input("#rrggbb", &valeur_hex)
+    let saisie_hex = theme::champ(palette, "#rrggbb", &valeur_hex)
         .on_input(Message::PickerCouleurHex)
         .on_submit(Message::PickerCouleurAppliquer)
-        .padding(4)
         .width(Length::Fixed(110.0));
     let rgb = palette
         .label(format!("R {r}  V {g}  B {b}"))
@@ -354,60 +372,61 @@ pub fn view(state: &crate::app::State, palette: crate::ui::theme::Palette) -> El
         let pastille = crate::theming::HexColor::parse(valeur)
             .ok()
             .map(|couleur| couleur.0);
-        grille_rapides = grille_rapides.push(
-            iced::widget::tooltip(
-                button(
-                    container(
-                        iced::widget::Space::new()
-                            .width(Length::Fixed(16.0))
-                            .height(Length::Fixed(16.0)),
-                    )
-                    .style(move |_t| iced::widget::container::Style {
-                        background: pastille.map(iced::Background::from),
-                        border: iced::Border {
-                            width: 1.0,
-                            color: palette.border,
-                            radius: 3.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+        grille_rapides = grille_rapides.push(theme::infobulle(
+            palette,
+            button(
+                container(
+                    Space::new()
+                        .width(Length::Fixed(16.0))
+                        .height(Length::Fixed(16.0)),
                 )
-                .on_press(Message::PickerCouleurRapide(valeur.to_string()))
-                .padding(3),
-                container(palette.label(nom).size(12)).padding([4, 8]),
-                iced::widget::tooltip::Position::Top,
+                .style(move |_t| iced::widget::container::Style {
+                    background: pastille.map(iced::Background::from),
+                    border: iced::Border {
+                        width: 1.0,
+                        color: palette.border,
+                        radius: theme::jetons::RAYON_PETIT.into(),
+                    },
+                    ..Default::default()
+                }),
             )
-            .gap(4),
-        );
+            .on_press(Message::PickerCouleurRapide(valeur.to_string()))
+            .padding(3)
+            .style(move |_, s| theme::bouton_discret(s, palette)),
+            nom,
+            iced::widget::tooltip::Position::Top,
+        ));
     }
 
-    // Le choix et l'application sont deux gestes distincts
-    // (bug-report-10, 5.4) : l'un enregistre la couleur pour la pastille,
-    // l'autre l'emploie — jamais les deux d'un seul clic.
+    let titre = if picker.callout.is_some() {
+        "Couleur de l'encadré"
+    } else if picker.champ.is_some() {
+        "Couleur du thème"
+    } else if picker.reglage.is_some() {
+        "Couleur de la norme"
+    } else {
+        "Couleur du texte"
+    };
+
     let gestes = column![
+        theme::separateur_horizontal(palette),
         row![
-            button(palette.label("Enregistrer").size(theme::jetons::DETAIL))
-                .on_press(Message::PickerCouleurEnregistrer)
-                .padding([5, 12]),
-            button(palette.label("Appliquer").size(theme::jetons::DETAIL))
-                .on_press(Message::PickerCouleurAppliquer)
-                .padding([5, 12]),
-            button(palette.label("Fermer").size(theme::jetons::DETAIL))
-                .on_press(Message::PickerCouleurFermer)
-                .padding([5, 12]),
+            theme::action_secondaire(palette, "Mémoriser", Message::PickerCouleurEnregistrer),
+            Space::new().width(Length::Fill),
+            theme::action_secondaire(palette, "Annuler", Message::PickerCouleurFermer),
+            theme::action_principale(palette, "Appliquer", Some(Message::PickerCouleurAppliquer)),
         ]
-        .spacing(8),
+        .spacing(theme::jetons::PAS)
+        .align_y(iced::Alignment::Center),
         palette
-            .label(
-                "« Enregistrer » garde la couleur pour la pastille de la barre ; \
-                 « Appliquer » l'emploie ici."
-            )
-            .size(theme::jetons::DETAIL),
+            .label("« Mémoriser » garde la couleur dans la barre d'outils ; « Appliquer » l'utilise ici.")
+            .size(theme::jetons::DETAIL)
+            .color(palette.text_muted),
     ]
-    .spacing(6);
+    .spacing(8);
 
     let carte = column![
-        palette.label("Couleur du texte").size(theme::jetons::TITRE),
+        theme::entete_dialogue(palette, titre, None::<&str>),
         row![roue, column![carre, apercu].spacing(8)].spacing(14),
         row![saisie_hex, rgb]
             .spacing(10)
@@ -419,11 +438,15 @@ pub fn view(state: &crate::app::State, palette: crate::ui::theme::Palette) -> El
 
     // Centré dans la fenêtre — jamais rejeté dans un coin.
     crate::ui::voile(
-        container(container(carte).padding(18).style(theme::panneau(palette)))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill),
+        container(
+            container(carte)
+                .padding(theme::jetons::PAD_DIALOGUE)
+                .style(theme::panneau(palette)),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill),
     )
 }
 

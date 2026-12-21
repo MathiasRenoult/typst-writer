@@ -46,21 +46,13 @@ impl CodeEditor {
                 self.set_vim_enabled(!self.vim_enabled);
                 Task::none()
             }
-            Message::Tab if self.vim_accepts_insert_input() => {
-                self.handle_tab()
-            }
-            Message::Enter if self.vim_accepts_insert_input() => {
-                self.handle_enter()
-            }
+            Message::Tab if self.vim_accepts_insert_input() => self.handle_tab(),
+            Message::Enter if self.vim_accepts_insert_input() => self.handle_enter(),
             Message::Tab | Message::Enter => Task::none(),
 
             // Deletion operations
-            Message::Backspace if self.vim_accepts_insert_input() => {
-                self.handle_backspace()
-            }
-            Message::Delete if self.vim_accepts_insert_input() => {
-                self.handle_delete()
-            }
+            Message::Backspace if self.vim_accepts_insert_input() => self.handle_backspace(),
+            Message::Delete if self.vim_accepts_insert_input() => self.handle_delete(),
             Message::Backspace | Message::Delete => Task::none(),
             Message::DeleteSelection => self.handle_delete_selection(),
             Message::DeleteWord => self.handle_delete_word(),
@@ -74,40 +66,26 @@ impl CodeEditor {
             }
 
             // Navigation operations
-            Message::ArrowKey(direction, shift) => {
-                self.handle_arrow_key(*direction, *shift)
-            }
+            Message::ArrowKey(direction, shift) => self.handle_arrow_key(*direction, *shift),
             Message::Home(shift) => self.handle_home(*shift),
             Message::End(shift) => self.handle_end(*shift),
             Message::CtrlHome => self.handle_ctrl_home(),
             Message::CtrlEnd => self.handle_ctrl_end(),
-            Message::GotoPosition(line, col) => {
-                self.handle_goto_position(*line, *col)
-            }
+            Message::GotoPosition(line, col) => self.handle_goto_position(*line, *col),
             Message::OpenGotoLine => self.handle_open_goto_line_msg(),
             Message::CloseGotoLine => self.handle_close_goto_line_msg(),
-            Message::GotoLineChanged(query) => {
-                self.handle_goto_line_changed_msg(query)
-            }
+            Message::GotoLineChanged(query) => self.handle_goto_line_changed_msg(query),
             Message::SubmitGotoLine => self.handle_submit_goto_line_msg(),
-            Message::OpenCommandPalette => {
-                self.handle_open_command_palette_msg()
-            }
-            Message::CloseCommandPalette => {
-                self.handle_close_command_palette_msg()
-            }
-            Message::CommandPaletteChanged(query) => {
-                self.handle_command_palette_changed_msg(query)
-            }
+            Message::OpenCommandPalette => self.handle_open_command_palette_msg(),
+            Message::CloseCommandPalette => self.handle_close_command_palette_msg(),
+            Message::CommandPaletteChanged(query) => self.handle_command_palette_changed_msg(query),
             Message::CommandPaletteNavigate(forward) => {
                 self.handle_command_palette_navigate_msg(*forward)
             }
             Message::CommandPaletteSelected(index) => {
                 self.handle_command_palette_selected_msg(*index)
             }
-            Message::SubmitCommandPalette => {
-                self.handle_submit_command_palette_msg()
-            }
+            Message::SubmitCommandPalette => self.handle_submit_command_palette_msg(),
             Message::PageUp(shift) => self.handle_page_up(*shift),
             Message::PageDown(shift) => self.handle_page_down(*shift),
 
@@ -118,9 +96,7 @@ impl CodeEditor {
             Message::MouseRelease => self.handle_mouse_release_msg(),
             Message::DoubleClick(point) => self.handle_double_click_msg(*point),
             Message::TripleClick(point) => self.handle_triple_click_msg(*point),
-            Message::ContextMenuRequested(point) => {
-                self.handle_context_menu_requested_msg(*point)
-            }
+            Message::ContextMenuRequested(point) => self.handle_context_menu_requested_msg(*point),
             Message::WriteRequested
             | Message::CustomContextMenuAction(_)
             | Message::CommandPaletteAction(_)
@@ -140,31 +116,21 @@ impl CodeEditor {
             Message::OpenSearch => self.handle_open_search(false),
             Message::OpenSearchReplace => self.handle_open_search(true),
             Message::CloseSearch => self.handle_close_search_msg(),
-            Message::SearchQueryChanged(query) => {
-                self.handle_search_query_changed_msg(query)
-            }
-            Message::ReplaceQueryChanged(text) => {
-                self.handle_replace_query_changed_msg(text)
-            }
-            Message::ToggleCaseSensitive => {
-                self.handle_toggle_case_sensitive_msg()
-            }
+            Message::SearchQueryChanged(query) => self.handle_search_query_changed_msg(query),
+            Message::ReplaceQueryChanged(text) => self.handle_replace_query_changed_msg(text),
+            Message::ToggleCaseSensitive => self.handle_toggle_case_sensitive_msg(),
             Message::FindNext => self.handle_find_match(true),
             Message::FindPrevious => self.handle_find_match(false),
             Message::ReplaceNext => self.handle_replace_next_msg(),
             Message::ReplaceAll => self.handle_replace_all_msg(),
             Message::SearchDialogTab => self.handle_search_dialog_tab(true),
-            Message::SearchDialogShiftTab => {
-                self.handle_search_dialog_tab(false)
-            }
+            Message::SearchDialogShiftTab => self.handle_search_dialog_tab(false),
             Message::FocusNavigationShiftTab => self.handle_focus_navigation(),
 
             // Focus and IME operations
             Message::CanvasFocusGained => self.handle_canvas_focus_gained_msg(),
             Message::CanvasFocusLost => self.handle_canvas_focus_lost_msg(),
-            Message::ImeOpened if self.vim_accepts_insert_input() => {
-                self.handle_ime_opened_msg()
-            }
+            Message::ImeOpened if self.vim_accepts_insert_input() => self.handle_ime_opened_msg(),
             Message::ImeOpened => Task::none(),
             Message::ImePreedit(content, selection) => {
                 if self.vim_accepts_insert_input() {
@@ -179,9 +145,7 @@ impl CodeEditor {
             // UI update operations
             Message::Tick => self.handle_tick_msg(),
             Message::Scrolled(viewport) => self.handle_scrolled_msg(*viewport),
-            Message::HorizontalScrolled(viewport) => {
-                self.handle_horizontal_scrolled_msg(*viewport)
-            }
+            Message::HorizontalScrolled(viewport) => self.handle_horizontal_scrolled_msg(*viewport),
 
             // Handle the "Jump to Definition" action triggered by Ctrl+Click.
             // Currently, this returns `Task::none()` as the actual navigation logic
@@ -192,9 +156,7 @@ impl CodeEditor {
             Message::AltClick(point) => self.handle_alt_click_msg(*point),
             Message::AddCursorAbove => self.handle_add_cursor_above_msg(),
             Message::AddCursorBelow => self.handle_add_cursor_below_msg(),
-            Message::SelectNextOccurrence => {
-                self.handle_select_next_occurrence_msg()
-            }
+            Message::SelectNextOccurrence => self.handle_select_next_occurrence_msg(),
             Message::ToggleFold(header_line) => {
                 self.toggle_fold(*header_line);
                 Task::none()

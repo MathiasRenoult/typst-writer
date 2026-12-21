@@ -47,22 +47,38 @@
 <h2>Le projet</h2>
 <p>Chaque projet vit dans son dossier, sous <code>~/.typst-writer/projets/</code> (sous Windows : <code>%APPDATA%\typst-writer\projets\</code>) :</p>
 <pre><code>mon-travail/
+├── mon-travail.tw         LE projet, en un seul fichier — écrit à la sauvegarde
 ├── document.tw            ce que vous écrivez
 ├── main.typ               l&#x27;assemblage, et ses réglages Typst
 ├── mise-en-page.toml      les normes et le paramétrage des plugins
 ├── mise-en-page.typ       leur traduction pour Typst — générée
+├── norme.txt              la norme de bibliothèque associée au document
 ├── references.bib         la bibliographie locale
 ├── references.json        le relevé des références bibliques citées
 ├── glossaire.toml         les termes du glossaire
+├── personnes.toml         le registre des personnes citées
 ├── styles/                les styles CSL importés
 ├── miniatures/            la couverture choisie (couverture.png)
 ├── .miniatures/           le cache des premières pages (supprimable)
 ├── references-zotero.bib  l&#x27;export de la collection Zotero liée
 ├── zotero.json            la collection Zotero liée au projet
 ├── sauvegardes/           les versions précédentes des documents
-└── chapitres/             les sources `.typ` héritées
+└── chapitres/             archives `.typ` héritées (compatibilité)
 </code></pre>
-<p><code>document.tw</code> et <code>references.bib</code> sont les vôtres ; <code>mise-en-page.typ</code> est généré. Les fichiers <code>.typ</code> importés y restent — une migration ne détruit rien de ce qui existe.</p>
+<p><code>document.tw</code> et <code>references.bib</code> sont les vôtres ; <code>mise-en-page.typ</code> et <code>norme.txt</code> sont générés (la traduction Typst et l&#x27;association de norme). Les fichiers <code>.typ</code> importés y restent — une migration ne détruit rien de ce qui existe.</p>
+<h2>Le projet, en un seul fichier</h2>
+<p><code>mon-travail.tw</code>, à la racine du dossier, contient <strong>tout le projet</strong> : le texte, les métadonnées, les normes, les styles CSL, la bibliographie, le glossaire, le registre Zotero et les ressources — les images y voyagent en base64, pour que le fichier reste du texte. C&#x27;est l&#x27;équivalent du <code>.docx</code> de Word : copier ce seul fichier suffit à emporter le travail.</p>
+<p>Il est réécrit <strong>à chaque sauvegarde</strong>, au plus une fois par minute pendant l&#x27;écriture, et tout de suite après un enregistrement explicite. Le dossier reste la zone de travail de l&#x27;application ; le fichier en est la forme complète et relisible. <strong>Importer un .tw unique…</strong> le reconstruit pièce pour pièce, images comprises.</p>
+<p>Un fichier de ce nom qui n&#x27;est pas un instantané de typst-writer (pas de clôture <code>~~~~ tw-portable:</code>) n&#x27;est <strong>jamais</strong> remplacé : l&#x27;application le dit et laisse le fichier intact.</p>
+<h3>Ouvrir le fichier</h3>
+<p>Un <code>.tw</code> de projet se rouvre de deux façons, et le geste est le même :</p>
+<ul>
+<li><strong>Importer un .tw unique…</strong>, dans le menu Projet ;</li>
+<li><strong>depuis le système</strong> — double-clic, « Ouvrir avec… », ou fichier déposé sur</li>
+</ul>
+<p>  la fenêtre.</p>
+<p>Dans les deux cas, le projet est <strong>décompressé</strong> dans <code>~/.typst-writer/projets/</code>, sous le nom du fichier. Un fichier déjà extrait rouvre son projet sans en créer un second ; un autre fichier du même nom reçoit <code>these-2</code>, <code>these-3</code>… — rien ne s&#x27;écrase.</p>
+<p>Le projet retient le fichier dont il vient (<code>.origine</code>, à la racine du dossier) : chaque sauvegarde réécrit <strong>ce fichier-là</strong>. Le <code>.tw</code> ouvert reste donc le projet, comme un document Word ; l&#x27;instantané à la racine du dossier n&#x27;existe que pour un projet né dans l&#x27;application.</p>
 <h2>L&#x27;application</h2>
 <pre><code>~/.typst-writer/
 ├── session.json   l&#x27;état de la dernière session
@@ -70,38 +86,44 @@
 ├── etageres.json  le classement des projets sur les étagères
 ├── etageres-ordre.json  l&#x27;ordre des étagères, y compris vides
 ├── themes/        les thèmes : livrés une fois, puis à vous
+├── bibles/        les versions bibliques que vous avez ajoutées
 ├── corbeille/     les suppressions — rien ne part dans le vide
 └── projets/       vos projets
 </code></pre>
 <p>Les thèmes sont des fichiers TOML, modifiables à la main ou depuis l&#x27;application ; une mise à jour ne réécrit jamais un thème à vous. Les suppressions partent à la <strong>corbeille</strong> — les projets comme les thèmes — et un geste qui défait quelque chose <strong>demande son mot</strong> avant de partir : <code>Échap</code> est toujours « Annuler ».</p>
+<p>La corbeille se lit depuis <strong>Aide → Corbeille et suppressions…</strong> : chaque entrée montre sa date, sa taille et son emplacement d&#x27;origine. <strong>Restaurer à l&#x27;emplacement d&#x27;origine</strong> remet le fichier ou le dossier en place ; si l&#x27;emplacement est déjà occupé, rien n&#x27;est écrasé et l&#x27;entrée reste dans la corbeille. Le bouton <strong>Dossier</strong> ouvre la corbeille dans le gestionnaire de fichiers pour les cas plus anciens, dont l&#x27;origine n&#x27;est pas inscrite.</p>
 <p>Les projets se classent sur des <strong>étagères</strong> — glisser une carte de projet d&#x27;une étagère à l&#x27;autre. Une étagère peut rester vide : son nom et sa place vivent dans <code>etageres-ordre.json</code>, et les flèches de la galerie la déplacent.</p>
 <p>Les instances récentes utilisent une ancre de verrouillage <code>.verrou-natif</code>, qui reste dans le projet même après fermeture. Ne la supprimez pas pendant que l&#x27;application est ouverte. Si le projet est déjà utilisé, une autre instance l&#x27;ouvre en lecture seule.</p>
 <p>Ne travaillez pas simultanément sur un projet avec une ancienne version de Typst Writer : elle ne respecte pas le verrou natif. La protection a été éprouvée sous Linux ; Windows et macOS restent à vérifier. Après un arrêt brutal, un ancien marqueur <code>.verrou</code> peut demander une intervention : fermez toutes les instances avant de retirer ce marqueur, jamais l&#x27;ancre native. Conservez des copies de vos travaux importants.</p>
-<h2>Exporter</h2>
-<p><code>Ctrl+E</code> écrit le PDF à côté du projet. L&#x27;export suit les normes du document — papier, marges, typographie, décor — et la bibliographie s&#x27;y imprime selon le style du projet. Le panneau Projets porte aussi :</p>
-<ul>
-<li><strong>Exporter en Markdown…</strong> : le document au canonique — les notes</li>
-</ul>
-<p>  <code>^[…]</code> et citations <code>@clé[…]</code> y restent lisibles, quoique non   standard ;</p>
-<ul>
-<li><strong>Exporter en DOCX…</strong> : par LibreOffice. Titres, tableaux, citations et</li>
-</ul>
-<p>  images y survivent ; **les notes deviennent du texte <code>[note: …]</code>** —   c&#x27;est la limite annoncée. Sans LibreOffice, le geste dit son remède   (installer LibreOffice, ou exporter en Markdown).</p>
-<h2>Faire voyager un projet</h2>
-<p><strong>Exporter le projet (archive)…</strong> écrit une archive unique : la source, les normes, les styles, les bibliographies et les ressources, avec un manifeste qui dit l&#x27;inventaire — et <strong>ce qui manque déjà</strong> (les images appelées mais absentes, par exemple).</p>
-<p><strong>Importer une sauvegarde…</strong> restitue le projet, octet pour octet. Rien n&#x27;est jamais écrasé sans choix : la moindre collision pose la question, et ce qui est remplacé part à la corbeille — d&#x27;où il se retrouve. Un import interrompu laisse la destination exactement comme avant.</p>
+<h2>Exporter et faire voyager</h2>
+<p>Les exports PDF, Markdown, DOCX, <code>.tw</code> unique et archive de projet sont décrits dans <a href="exports.md">Exporter</a>. Le PDF suit les normes du document et le style bibliographique du projet ; les exports en série d&#x27;une sélection de projets vont dans un dossier choisi, sans écraser un fichier existant.</p>
+<p>Une archive contient la source, les normes, les styles, les bibliographies et les ressources, avec un manifeste qui dit ce qui manque déjà. Les versions bibliques ajoutées ne sont jointes que si vous le demandez et si vous détenez les droits sur ces textes.</p>
 <h2>Versions et changements extérieurs</h2>
-<p>Avant chaque remplacement, la version qui se trouvait sur le disque est conservée dans le dossier <code>sauvegardes/</code> du projet, à côté du document. Une copie porte le nom du document suivi de son heure (<code>document.tw.1762000000</code>) ; les copies d&#x27;un même document sont espacées d&#x27;au moins une minute et les vingt dernières sont gardées. Le gestionnaire de fichiers y affiche la date lisible de chacune.</p>
+<p>Avant chaque remplacement, la version qui se trouvait sur le disque est conservée dans le dossier <code>sauvegardes/</code> du projet, à côté du document. Une copie porte le nom du document suivi de son heure (<code>document.tw.1762000000</code>) ; les copies d&#x27;un même document sont espacées d&#x27;au moins une minute. La rétention garde une histoire longue sans laisser le dossier grossir :</p>
+<ul>
+<li>les <strong>vingt copies les plus récentes</strong>, à la minute près ;</li>
+<li>au-delà, <strong>une copie par heure</strong> sur les vingt-quatre dernières heures ;</li>
+<li>et <strong>une copie par jour</strong> sur les trente derniers jours.</li>
+</ul>
+<p>Une suppression qui ne se voit pas tout de suite reste donc rattrapable des semaines plus tard. Le gestionnaire de fichiers y affiche la date lisible de chaque copie.</p>
 <p><strong>Restaurer une version</strong> :</p>
 <ol>
-<li>Fermez Typst Writer — le projet ne doit pas être ouvert.</li>
-<li>Ouvrez <code>sauvegardes/</code> à côté de votre document.</li>
-<li>Choisissez la copie voulue, d&#x27;après sa date, et copiez-la à la place du</li>
+<li>Ouvrez <strong>Aide</strong> (<code>F1</code>), puis <strong>Restaurer une version…</strong> dans la section</li>
 </ol>
-<p>   document : <code>document.tw.1762000000</code> devient <code>document.tw</code>.</p>
+<p>   Récupération.</p>
 <ol>
-<li>Rouvrez le projet.</li>
+<li>L&#x27;écran liste les copies du document courant avec leur date, leur taille,</li>
 </ol>
+<p>   leur empreinte et le début de leur texte. Choisissez-en une.</p>
+<ol>
+<li>Sous l&#x27;aperçu, <strong>Différences avec le texte actuel</strong> dit ce que la</li>
+</ol>
+<p>   restauration changerait : le nombre de lignes retirées et ajoutées, puis    les premiers blocs — <code>−</code> pour ce qu&#x27;elle retirerait, <code>+</code> pour ce qu&#x27;elle    apporterait. Un paragraphe modifié au milieu d&#x27;un long document ne montre    que lui ; un document très différent est résumé, et le dit.</p>
+<ol>
+<li><strong>Restaurer cette version</strong> demande confirmation ; le texte actuel est</li>
+</ol>
+<p>   d&#x27;abord recopié dans <code>sauvegardes/</code>, puis la copie choisie remplace le    document et s&#x27;ouvre dans l&#x27;éditeur.</p>
+<p>Le dossier reste accessible par <strong>Ouvrir les sauvegardes du projet</strong> pour une récupération manuelle.</p>
 <p>Si le fichier a été modifié <strong>hors de l&#x27;application</strong> — synchronisation, autre éditeur — l&#x27;application ne l&#x27;écrase jamais en silence : elle le dit, garde vos frappes en mémoire, et demande votre décision. Confirmer écrit votre texte et conserve la version du disque dans <code>sauvegardes/</code> ; <code>Échap</code> laisse tout en place. Une sauvegarde impossible — permission refusée, disque plein — n&#x27;écrit rien non plus : le texte reste dans l&#x27;application, et la version précédente est déjà conservée.</p>
 <p>Si l&#x27;application a été <strong>interrompue en pleine écriture</strong> — panne, plantage — la version en cours se retrouve elle aussi dans <code>sauvegardes/</code> à la réouverture du document, datée de son écriture : elle se restaure comme les autres.</p>
 </main>

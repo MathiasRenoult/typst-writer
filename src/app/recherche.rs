@@ -9,12 +9,21 @@
 //!
 //! Tout ici est pur : la recherche ne touche ni à l'éditeur, ni à l'écran.
 
-use regex::Regex;
-use std::path::Path;
+use regex::{Regex, RegexBuilder};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
 };
+
+/// Options d'interprétation du motif de recherche.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Criteres {
+    pub mode_regex: bool,
+    pub respecter_casse: bool,
+    pub mot_entier: bool,
+}
 
 /// Une occurrence trouvée dans un fichier du projet.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,32 +52,43 @@ pub fn chercher_dans_projet(
     mode_regex: bool,
     motif: &str,
 ) -> Result<Vec<ResultatProjet>, String> {
-    chercher_dans_projet_avec(dossier, mode_regex, motif, None)
+    chercher_dans_projet_avec(dossier, mode_regex, true, false, motif, None, None)
 }
 
-/// La recherche projet qui peut être annulée : le jeton est relu avant
-/// chaque fichier, et un scan périmé s'arrête au lieu de continuer pour rien.
-pub fn chercher_dans_projet_annulable(
+/// La recherche projet qui peut être annulée et lit en priorité les tampons
+/// ouverts non sauvegardés.
+pub fn chercher_dans_projet_annulable_avec_tampons(
     dossier: &Path,
-    mode_regex: bool,
+    criteres: Criteres,
     motif: &str,
     jeton: &AtomicU64,
     generation: u64,
+    tampons: &HashMap<PathBuf, String>,
 ) -> Result<Vec<ResultatProjet>, String> {
-    chercher_dans_projet_avec(dossier, mode_regex, motif, Some((jeton, generation)))
+    chercher_dans_projet_avec(
+        dossier,
+        criteres.mode_regex,
+        criteres.respecter_casse,
+        criteres.mot_entier,
+        motif,
+        Some((jeton, generation)),
+        Some(tampons),
+    )
 }
 
 fn chercher_dans_projet_avec(
     dossier: &Path,
     mode_regex: bool,
+    respecter_casse: bool,
+    mot_entier: bool,
     motif: &str,
     controle: Option<(&AtomicU64, u64)>,
+    tampons: Option<&HashMap<PathBuf, String>>,
 ) -> Result<Vec<ResultatProjet>, String> {
     if motif.is_empty() {
         return Ok(Vec::new());
     }
-    let regex = Regex::new(&motif_effectif(mode_regex, motif))
-        .map_err(|erreur| format!("motif : {erreur}"))?;
+    let regex = compiler_regex(mode_regex, respecter_casse, mot_entier, motif)?;
 
     let mut fichiers: Vec<_> = crate::project::portable::fichiers_du_projet(dossier)?
         .into_iter()
@@ -90,11 +110,20 @@ fn chercher_dans_projet_avec(
         {
             break;
         }
-        let Ok(texte) = std::fs::read_to_string(&chemin) else {
+        let contenu = if let Some(ouverts) = tampons
+            && let Some(en_memoire) = ouverts
+                .iter()
+                .find(|(p, _)| crate::project::same_file(p, &chemin))
+                .map(|(_, t)| t.clone())
+        {
+            en_memoire
+        } else if let Ok(texte) = std::fs::read_to_string(&chemin) {
+            texte
+        } else {
             continue;
         };
         let mut debut_de_ligne = 0;
-        for (numero, brute) in texte.split_inclusive('\n').enumerate() {
+        for (numero, brute) in contenu.split_inclusive('\n').enumerate() {
             let ligne = brute.strip_suffix('\n').unwrap_or(brute);
             let ligne = ligne.strip_suffix('\r').unwrap_or(ligne);
             for trouve in regex.find_iter(ligne) {
@@ -172,6 +201,18 @@ pub struct Recherche {
 
     /// Un motif invalide dit pourquoi.
     pub erreur: Option<String>,
+
+    /// La ligne de remplacement est-elle dépliée ?
+    pub remplacer_ouvert: bool,
+
+    /// La liste détaillée des occurrences du document est-elle affichée ?
+    pub liste_ouverte: bool,
+
+    /// Respecter la casse (`Aa`) ? `false` par défaut pour l'écriture courante.
+    pub respecter_casse: bool,
+
+    /// Limiter aux mots entiers (`\b…\b`) ?
+    pub mot_entier: bool,
 }
 
 /// Les occurrences d'un document, situées dans leur ligne : le numéro de
@@ -226,47 +267,73 @@ pub fn motif_effectif(mode_regex: bool, motif: &str) -> String {
     }
 }
 
-/// Les occurrences d'un motif dans un texte, en décalages d'octets.
-pub fn occurrences(
+fn compiler_regex(
     mode_regex: bool,
+    respecter_casse: bool,
+    mot_entier: bool,
+    motif: &str,
+) -> Result<Regex, String> {
+    let base = motif_effectif(mode_regex, motif);
+    let pat = if mot_entier {
+        format!(r"\b(?:{base})\b")
+    } else {
+        base
+    };
+    RegexBuilder::new(&pat)
+        .case_insensitive(!respecter_casse)
+        .build()
+        .map_err(|erreur| format!("motif : {erreur}"))
+}
+
+pub fn occurrences_options(
+    mode_regex: bool,
+    respecter_casse: bool,
+    mot_entier: bool,
     motif: &str,
     texte: &str,
 ) -> Result<Vec<(usize, usize)>, String> {
     if motif.is_empty() {
         return Ok(Vec::new());
     }
-
-    let motif = Regex::new(&motif_effectif(mode_regex, motif))
-        .map_err(|erreur| format!("motif : {erreur}"))?;
-
+    let motif = compiler_regex(mode_regex, respecter_casse, mot_entier, motif)?;
     Ok(motif
         .find_iter(texte)
         .map(|trouve| (trouve.start(), trouve.end()))
         .collect())
 }
 
-/// Ce qui remplace une occurrence.
-///
-/// En mode régulier, les groupes du motif y sont rappelés (`$1`) ; en mode
-/// littéral, le remplacement est ce qu'il est — un `$` y reste un `$`.
-pub fn remplacement(
+/// Les occurrences d'un motif dans un texte, en décalages d'octets.
+#[cfg(test)]
+pub fn occurrences(
     mode_regex: bool,
+    motif: &str,
+    texte: &str,
+) -> Result<Vec<(usize, usize)>, String> {
+    occurrences_options(mode_regex, true, false, motif, texte)
+}
+
+pub fn remplacement_options(
+    criteres: Criteres,
     motif: &str,
     remplacement: &str,
     texte: &str,
-    debut: usize,
-    fin: usize,
+    plage: (usize, usize),
 ) -> Result<String, String> {
-    if !mode_regex {
+    if !criteres.mode_regex {
         return Ok(remplacement.to_string());
     }
 
-    let motif = Regex::new(&motif_effectif(mode_regex, motif))
-        .map_err(|erreur| format!("motif : {erreur}"))?;
-    let plage = &texte[debut..fin];
+    let (debut, fin) = plage;
+    let regex = compiler_regex(
+        criteres.mode_regex,
+        criteres.respecter_casse,
+        criteres.mot_entier,
+        motif,
+    )?;
+    let slice = &texte[debut..fin];
 
-    let captures = motif
-        .captures(plage)
+    let captures = regex
+        .captures(slice)
         .ok_or_else(|| "l'occurrence n'est plus là".to_string())?;
 
     let mut sorti = String::new();
@@ -275,47 +342,104 @@ pub fn remplacement(
     Ok(sorti)
 }
 
-/// L'aperçu des changements : ce que chaque occurrence devient — avant →
-/// après, les groupes du motif déjà rappelés dans le remplacement. La
-/// promesse de R6 : **voir avant de remplacer**.
-pub fn apercu(
+/// Ce qui remplace une occurrence.
+///
+/// En mode régulier, les groupes du motif y sont rappelés (`$1`) ; en mode
+/// littéral, le remplacement est ce qu'il est — un `$` y reste un `$`.
+#[cfg(test)]
+pub fn remplacement(
     mode_regex: bool,
+    motif: &str,
+    remplacement: &str,
+    texte: &str,
+    debut: usize,
+    fin: usize,
+) -> Result<String, String> {
+    remplacement_options(
+        Criteres {
+            mode_regex,
+            respecter_casse: true,
+            mot_entier: false,
+        },
+        motif,
+        remplacement,
+        texte,
+        (debut, fin),
+    )
+}
+
+pub fn apercu_options(
+    mode_regex: bool,
+    respecter_casse: bool,
+    mot_entier: bool,
     motif: &str,
     par: &str,
     texte: &str,
 ) -> Result<Vec<(String, String)>, String> {
     let mut apercu = Vec::new();
+    let criteres = Criteres {
+        mode_regex,
+        respecter_casse,
+        mot_entier,
+    };
 
-    for (debut, fin) in occurrences(mode_regex, motif, texte)? {
+    for (debut, fin) in occurrences_options(mode_regex, respecter_casse, mot_entier, motif, texte)?
+    {
         let avant = texte[debut..fin].to_string();
-        let apres = remplacement(mode_regex, motif, par, texte, debut, fin)?;
+        let apres = remplacement_options(criteres, motif, par, texte, (debut, fin))?;
         apercu.push((avant, apres));
     }
 
     Ok(apercu)
 }
 
+/// L'aperçu des changements : ce que chaque occurrence devient — avant →
+/// après, les groupes du motif déjà rappelés dans le remplacement.
+#[cfg(test)]
+pub fn apercu(
+    mode_regex: bool,
+    motif: &str,
+    par: &str,
+    texte: &str,
+) -> Result<Vec<(String, String)>, String> {
+    apercu_options(mode_regex, true, false, motif, par, texte)
+}
+
+pub fn remplacer_tout_options(
+    mode_regex: bool,
+    respecter_casse: bool,
+    mot_entier: bool,
+    motif: &str,
+    par: &str,
+    texte: &str,
+) -> Result<(String, usize), String> {
+    let occurrences = occurrences_options(mode_regex, respecter_casse, mot_entier, motif, texte)?;
+    let compte = occurrences.len();
+    let criteres = Criteres {
+        mode_regex,
+        respecter_casse,
+        mot_entier,
+    };
+
+    let mut sortie = texte.to_string();
+
+    for (debut, fin) in occurrences.into_iter().rev() {
+        let neuf = remplacement_options(criteres, motif, par, &sortie, (debut, fin))?;
+        sortie.replace_range(debut..fin, &neuf);
+    }
+
+    Ok((sortie, compte))
+}
+
 /// Tous les remplacements d'un coup, du dernier au premier.
-///
-/// Du dernier au premier : les décalages des précédents ne bougent pas,
-/// et le texte reste juste.
+#[cfg(test)]
 pub fn remplacer_tout(
     mode_regex: bool,
     motif: &str,
     par: &str,
     texte: &str,
 ) -> Result<(String, usize), String> {
-    let occurrences = occurrences(mode_regex, motif, texte)?;
-    let compte = occurrences.len();
-
-    let mut sortie = texte.to_string();
-
-    for (debut, fin) in occurrences.into_iter().rev() {
-        let neuf = remplacement(mode_regex, motif, par, &sortie, debut, fin)?;
-        sortie.replace_range(debut..fin, &neuf);
-    }
-
-    Ok((sortie, compte))
+    remplacer_tout_options(mode_regex, true, false, motif, par, texte)
 }
 
 #[cfg(test)]

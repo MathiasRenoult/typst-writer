@@ -16,12 +16,13 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             if state.chart.is_none() {
                 state.chart = Some(crate::app::state::ChartDialogue::default());
             }
+            state.editor.editor.lose_focus();
             iced::widget::operation::focus(crate::app::state::ChartDialogue::id_csv())
         }
 
         Message::ChartFermer => {
             state.chart = None;
-            Task::none()
+            crate::app::palette::redonner_le_clavier(state)
         }
 
         Message::ChartType(type_) => {
@@ -198,7 +199,8 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             }
 
             let source = chart::source_canonique(&graphe);
-            state.editor.insert_at_cursor(&source).map(Message::Editor)
+            let insertion = state.editor.insert_at_cursor(&source).map(Message::Editor);
+            Task::batch([insertion, crate::app::palette::redonner_le_clavier(state)])
         }
 
         _ => Task::none(),

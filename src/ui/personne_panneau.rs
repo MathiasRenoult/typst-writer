@@ -8,9 +8,7 @@ use crate::app::Message;
 use crate::app::state::State;
 use crate::plugins::personnes::PersonnePanneau;
 use crate::ui::theme::{self, Palette};
-use iced::widget::{
-    Space, button, column, container, pick_list, row, scrollable, text, text_input,
-};
+use iced::widget::{Space, button, column, container, row, scrollable};
 use iced::{Alignment, Element, Length};
 
 /// La largeur du panneau.
@@ -37,7 +35,8 @@ pub fn view(state: &State) -> Element<'_, Message> {
 
     fenetre(
         panneau,
-        &state.plugins.personnes.entrees,
+        &state.plugins.personnes.portee_entrees,
+        state.plugins.personnes.portee,
         state.resolved.palette,
         state.window_size,
     )
@@ -46,19 +45,30 @@ pub fn view(state: &State) -> Element<'_, Message> {
 fn fenetre<'a>(
     panneau: &'a PersonnePanneau,
     entrees: &'a [crate::project::personnes::EntreePersonne],
+    portee: crate::plugins::personnes::Portee,
     palette: Palette,
     fenetre: iced::Size,
 ) -> Element<'a, Message> {
-    let recherche = text_input("Chercher une personne", &panneau.recherche)
+    // L'étendue se choisit avant de chercher : le document, la liste livrée
+    // avec l'application, ou tout ce que les projets ont déjà nommé.
+    let choix_portee = theme::selecteur(
+        palette,
+        crate::plugins::personnes::Portee::TOUTES.to_vec(),
+        Some(portee),
+        Message::PersonnePanneauPortee,
+    )
+    .text_size(theme::jetons::DETAIL)
+    .padding([4, 8]);
+
+    let recherche = theme::champ(palette, "Chercher une personne…", &panneau.recherche)
         .id(id_recherche())
         .on_input(Message::PersonnePanneauRecherche)
         .on_submit(Message::PersonnePanneauValiderRecherche)
-        .padding(6)
         .width(Length::Fill);
 
     let options = panneau.options(entrees);
     let mut resultats = column![].spacing(2);
-    if options.is_empty() {
+    if options.total == 0 {
         resultats = resultats.push(
             palette
                 .label("Aucune personne ne correspond.")
@@ -66,7 +76,8 @@ fn fenetre<'a>(
                 .color(palette.text_muted),
         );
     } else {
-        for option in &options {
+        for option in &options.choix {
+            let selectionnee = panneau.selection.as_deref() == Some(option.cle.as_str());
             resultats = resultats.push(
                 button(
                     palette
@@ -75,17 +86,32 @@ fn fenetre<'a>(
                 )
                 .on_press(Message::PersonnePanneauChoisir(option.cle.clone()))
                 .padding([5, 8])
-                .width(Length::Fill),
+                .width(Length::Fill)
+                .style(move |_, s| theme::bouton_liste(s, palette, selectionnee)),
+            );
+        }
+
+        // Le catalogue est trop long pour se parcourir à l'œil : la liste dit
+        // combien de fiches elle ne montre pas, et la recherche les atteint.
+        if options.total > options.choix.len() {
+            resultats = resultats.push(
+                palette
+                    .label(format!(
+                        "… et {} autres : précisez la recherche.",
+                        options.total - options.choix.len()
+                    ))
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
             );
         }
     }
     // La liste garde une hauteur courte quand le filtre ne laisse que
     // quelques entrées ; au-delà, elle défile.
-    let hauteur_liste = ((options.len() as f32 * 28.0) + 8.0).clamp(44.0, HAUTEUR_LISTE);
+    let hauteur_liste = ((options.choix.len() as f32 * 28.0) + 8.0).clamp(44.0, HAUTEUR_LISTE);
     let liste = container(scrollable(resultats).height(Length::Fixed(hauteur_liste)))
         .width(Length::Fill)
         .padding(4)
-        .style(theme::panneau(palette));
+        .style(theme::surface_douce(palette));
 
     let selection = panneau
         .choix_courant(entrees)
@@ -99,7 +125,8 @@ fn fenetre<'a>(
                 .size(theme::jetons::DETAIL)
         )
         .on_press(Message::PersonnePanneauNouvelle)
-        .padding([5, 10]),
+        .padding(theme::jetons::PAD_BOUTON_COMPACT)
+        .style(move |_, s| theme::bouton_secondaire(s, palette)),
         palette
             .label("La balise ne retient que la clé ; l'expression est facultative.")
             .size(theme::jetons::DETAIL)
@@ -142,13 +169,24 @@ fn fenetre<'a>(
         "tri",
         palette,
     ));
-    formulaire = formulaire.push(champ(
-        "Naissance",
-        &panneau.edition.naissance,
-        "naissance",
-        palette,
-    ));
-    formulaire = formulaire.push(champ("Mort", &panneau.edition.mort, "mort", palette));
+    formulaire = formulaire.push(
+        row![
+            palette
+                .label("Naissance / Mort")
+                .size(theme::jetons::DETAIL)
+                .width(Length::Fixed(150.0)),
+            theme::champ(palette, "Naissance (ex. 354)", &panneau.edition.naissance)
+                .on_input(|texte| Message::PersonnePanneauChamp("naissance".to_string(), texte))
+                .on_submit(Message::PersonnePanneauEnregistrer)
+                .width(Length::Fill),
+            theme::champ(palette, "Mort (ex. 430)", &panneau.edition.mort)
+                .on_input(|texte| Message::PersonnePanneauChamp("mort".to_string(), texte))
+                .on_submit(Message::PersonnePanneauEnregistrer)
+                .width(Length::Fill),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
+    );
     formulaire = formulaire.push(champ(
         "Dates libres (repli)",
         &panneau.edition.dates,
@@ -174,7 +212,8 @@ fn fenetre<'a>(
         .map(|expression| expression.to_string())
         .collect::<Vec<_>>();
     let expression_actuelle = panneau.expression.clone();
-    let choix_expression = pick_list(
+    let choix_expression = theme::selecteur(
+        palette,
         options_expression,
         Some(expression.to_string()),
         move |choix: String| {
@@ -187,38 +226,47 @@ fn fenetre<'a>(
     )
     .width(Length::Fixed(240.0));
 
-    let expression_libre = text_input("nom+dates, simple+naissance+mort…", &panneau.expression)
-        .on_input(Message::PersonnePanneauExpression)
-        .padding(6)
-        .width(Length::Fill);
+    let expression_libre = theme::champ(
+        palette,
+        "Ex. : nom+dates, simple+naissance+mort…",
+        &panneau.expression,
+    )
+    .on_input(Message::PersonnePanneauExpression)
+    .width(Length::Fill);
 
     let apercu = panneau
         .texte()
         .unwrap_or_else(|erreur| format!("— {erreur}"));
 
     let pied = row![
-        button(
-            palette
-                .label("Enregistrer la fiche")
-                .size(theme::jetons::DETAIL)
-        )
-        .on_press(Message::PersonnePanneauEnregistrer)
-        .padding([6, 12]),
-        button(palette.label("Fermer").size(theme::jetons::DETAIL))
-            .on_press(Message::PersonnePanneauFermer)
-            .padding([6, 12]),
+        theme::action_secondaire(
+            palette,
+            "Enregistrer la fiche",
+            Message::PersonnePanneauEnregistrer,
+        ),
         Space::new().width(Length::Fill),
-        button(palette.label("Insérer").size(theme::jetons::CORPS))
-            .on_press(Message::PersonnePanneauInserer)
-            .padding([6, 12]),
+        theme::action_secondaire(palette, "Annuler", Message::PersonnePanneauFermer),
+        theme::action_principale(palette, "Insérer", Some(Message::PersonnePanneauInserer)),
     ]
-    .spacing(8)
+    .spacing(theme::jetons::PAS)
     .align_y(Alignment::Center);
 
+    let entete = theme::entete_dialogue(
+        palette,
+        "Insérer une personne",
+        Some("Choisissez une fiche du registre ou créez-en une."),
+    );
+
     let corps = column![
-        palette
-            .label("Insérer une personne")
-            .size(theme::jetons::TITRE),
+        row![
+            palette
+                .label("Chercher dans")
+                .size(theme::jetons::DETAIL)
+                .color(palette.text_muted),
+            choix_portee,
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
         recherche,
         liste,
         palette
@@ -227,7 +275,9 @@ fn fenetre<'a>(
             .color(palette.text_muted),
         gestes,
         formulaire,
-        palette.label("Affichage").size(theme::jetons::SAILLANT),
+        palette
+            .label_gras("Affichage")
+            .size(theme::jetons::SAILLANT),
         row![
             palette
                 .label("Expression")
@@ -250,18 +300,29 @@ fn fenetre<'a>(
             .label("Aperçu de la balise")
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
-        text(apercu).size(theme::jetons::DETAIL),
-        pied,
+        container(palette.label(apercu).size(theme::jetons::DETAIL))
+            .padding([6, 10])
+            .width(Length::Fill)
+            .style(theme::surface_douce(palette)),
     ]
     .spacing(10);
 
     let hauteur = (fenetre.height - 32.0).clamp(360.0, 680.0);
 
-    let carte = container(scrollable(corps).height(Length::Fill))
-        .width(Length::Fixed(LARGEUR))
-        .height(Length::Fixed(hauteur))
-        .padding(18)
-        .style(theme::panneau(palette));
+    let carte = container(
+        column![
+            entete,
+            theme::separateur_horizontal(palette),
+            scrollable(corps).height(Length::Fill),
+            theme::separateur_horizontal(palette),
+            pied,
+        ]
+        .spacing(theme::jetons::GRAND_PAS),
+    )
+    .width(Length::Fixed(LARGEUR))
+    .height(Length::Fixed(hauteur))
+    .padding(theme::jetons::PAD_DIALOGUE)
+    .style(theme::panneau(palette));
 
     crate::ui::voile(
         container(carte)
@@ -278,10 +339,9 @@ fn champ<'a>(
     cle: &'static str,
     palette: Palette,
 ) -> Element<'a, Message> {
-    let champ = text_input(libelle, valeur)
+    let champ = theme::champ(palette, libelle, valeur)
         .on_input(move |texte| Message::PersonnePanneauChamp(cle.to_string(), texte))
         .on_submit(Message::PersonnePanneauEnregistrer)
-        .padding(6)
         .width(Length::Fill);
 
     row![

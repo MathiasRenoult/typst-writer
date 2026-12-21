@@ -5,9 +5,11 @@
 //! l'application. Les commandes qui ne se destinent pas au même domaine ne
 //! partagent jamais un bouton — ni une icône.
 
+use crate::app::atelier::{Atelier, Geste};
+use crate::app::message::FormatAction;
 use crate::app::{Message, State};
 use crate::ui::theme::{self, Palette};
-use iced::widget::{Space, button, container, row};
+use iced::widget::{Space, button, column, container, row};
 use iced::{Alignment, Element, Length, Theme};
 
 /// Taille des icônes de la barre.
@@ -24,26 +26,8 @@ const BUTTON: f32 = 30.0;
 /// étroite pour ne pas devenir une bande à travers la fenêtre.
 const MENU_WIDTH: f32 = 252.0;
 
-/// Largeur du menu des niveaux : ses libellés sont courts (« Titre 1 »).
-const TITRE_MENU_WIDTH: f32 = 156.0;
-
 /// Hauteur de la barre.
 pub(crate) const BAR_HEIGHT: f32 = 42.0;
-
-/// Les couleurs proposées pour teinter du texte, avec leur nom Typst.
-///
-/// Ce sont des noms reconnus par Typst : le générateur les passe tels quels
-/// dans `#text(fill: …)`, donc aucun choix ici ne peut produire une couleur
-/// inconnue du compilateur.
-const COULEURS: [(&str, &str, &str); 7] = [
-    ("Rouge", "red", "#e74c3c"),
-    ("Bleu", "blue", "#3498db"),
-    ("Vert", "green", "#27ae60"),
-    ("Orange", "orange", "#e67e22"),
-    ("Violet", "purple", "#9b59b6"),
-    ("Noir", "black", "#1a1a2e"),
-    ("Gris", "gray", "#7f8c8d"),
-];
 
 /// La barre d'outils : des icônes, pas des mots. Les trois menus nomment
 /// leur domaine et restent des pastilles compactes ; leur contenu porte
@@ -59,49 +43,195 @@ pub fn view(state: &State) -> Element<'_, Message> {
     // -- Projet et document, à gauche -------------------------------------
     // La bibliothèque des projets précède le projet ouvert : c'est le chemin
     // naturel de qui arrive dans l'application.
-    bar = bar.push(icon_button(
-        lucide_icons::iced::icon_library::<Theme>(),
-        "Les projets et leurs étagères",
-        Message::ProjetsVue,
-        palette,
-        state.projets_vue,
-    ));
+    let largeur = state.window_size.width;
+    if largeur >= 920.0 {
+        let biblio_actif = state.projets_vue;
+        let couleur = if biblio_actif {
+            palette.accent
+        } else {
+            palette.text
+        };
+        let bouton_biblio = button(
+            row![
+                theme::icon(
+                    lucide_icons::iced::icon_library::<Theme>(),
+                    15.0,
+                    if biblio_actif {
+                        palette.accent
+                    } else {
+                        palette.text_muted
+                    },
+                ),
+                palette
+                    .label("Bibliothèque")
+                    .size(theme::jetons::DETAIL)
+                    .color(couleur),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        )
+        .on_press(Message::ProjetsVue)
+        .padding([5, 10])
+        .style(move |_, statut| theme::bouton_pilule(statut, palette, biblio_actif));
+        bar = bar.push(avec_indication(
+            bouton_biblio.into(),
+            palette,
+            "Les projets et leurs étagères",
+        ));
+    } else {
+        bar = bar.push(icon_button(
+            lucide_icons::iced::icon_library::<Theme>(),
+            "Les projets et leurs étagères",
+            Message::ProjetsVue,
+            palette,
+            state.projets_vue,
+        ));
+    }
 
-    bar = bar.push(projet_menu(palette));
+    if largeur >= 650.0 {
+        bar = bar.push(projet_menu(palette));
+    }
+    bar = bar.push(menu_atelier(state, palette));
 
-    bar = bar.push(icon_button(
-        lucide_icons::iced::icon_file_text::<Theme>(),
-        "Ouvrir le document d'écriture du projet (Ctrl+N)",
-        Message::NewFile,
-        palette,
-        false,
-    ));
+    if largeur >= 1040.0 {
+        bar = bar.push(icon_button(
+            lucide_icons::iced::icon_save::<Theme>(),
+            "Enregistrer le document (Ctrl+S)",
+            Message::SaveFile,
+            palette,
+            state.editor.is_modified(),
+        ));
+        bar = bar.push(icon_button(
+            lucide_icons::iced::icon_undo::<Theme>(),
+            "Annuler (Ctrl+Z)",
+            Message::Editor(iced_code_editor::Message::Undo),
+            palette,
+            false,
+        ));
+        bar = bar.push(icon_button(
+            lucide_icons::iced::icon_redo::<Theme>(),
+            "Rétablir (Ctrl+Y)",
+            Message::Editor(iced_code_editor::Message::Redo),
+            palette,
+            false,
+        ));
+    }
 
-    // Une flèche de fichier, jamais une flèche de téléchargement : celle-ci
-    // appartient aux thèmes, dans les paramètres.
-    bar = bar.push(icon_button(
-        lucide_icons::iced::icon_file_down::<Theme>(),
-        "Exporter en PDF (Ctrl+E)",
-        Message::ExportPdf,
-        palette,
-        false,
-    ));
+    if largeur >= 980.0 {
+        let recherche_msg = if matches!(state.mode, crate::app::state::ModeVue::Rendu) {
+            Message::RechercheApercuOuvrir
+        } else {
+            Message::RechercheOuvrir
+        };
+        bar = bar.push(icon_button(
+            lucide_icons::iced::icon_search::<Theme>(),
+            "Rechercher et remplacer (Ctrl+F / Ctrl+H)",
+            recherche_msg,
+            palette,
+            state.recherche.is_some() || state.render.recherche_apercu.visible,
+        ));
+    }
 
-    bar = bar.push(icon_button(
-        lucide_icons::iced::icon_x::<Theme>(),
-        "Fermer l'onglet actif",
-        Message::VueFermer(state.espace.active),
-        palette,
-        false,
-    ));
+    if largeur >= 1140.0 && state.atelier == Atelier::Classique {
+        bar = bar.push(icon_button(
+            lucide_icons::iced::icon_file_text::<Theme>(),
+            "Ouvrir le document d'écriture du projet (Ctrl+N)",
+            Message::NewFile,
+            palette,
+            false,
+        ));
 
-    bar = bar.push(separation(palette));
+        // Une flèche de fichier, jamais une flèche de téléchargement : celle-ci
+        // appartient aux thèmes, dans les paramètres.
+        bar = bar.push(icon_button(
+            lucide_icons::iced::icon_file_down::<Theme>(),
+            "Exporter en PDF",
+            Message::ExportPdf,
+            palette,
+            false,
+        ));
+
+        bar = bar.push(icon_button(
+            lucide_icons::iced::icon_x::<Theme>(),
+            "Fermer l'onglet actif",
+            Message::VueFermer(state.espace.active),
+            palette,
+            false,
+        ));
+    }
     bar = bar.push(spacer());
 
     // -- Écriture, au centre ----------------------------------------------
     let sur_rendu = matches!(state.mode, crate::app::state::ModeVue::Rendu);
 
-    if sur_rendu {
+    let edition = state.mode == crate::app::state::ModeVue::Edition;
+    if largeur >= 765.0 {
+        let mut actions = Vec::new();
+        let mut action = |titre: &'static str, aide: &'static str, message| {
+            let bouton = button(palette.label(titre).size(theme::jetons::DETAIL))
+                .padding([6, 9])
+                .on_press(message)
+                .style(move |_, statut| button_style(statut, palette));
+            actions.push(avec_indication(bouton.into(), palette, aide));
+        };
+        match state.atelier {
+            Atelier::Recherche | Atelier::Redaction if edition && state.outils_insertion => {
+                for (geste, titre) in [
+                    (Geste::Citer, "Citer"),
+                    (Geste::Bible, "Verset"),
+                    (Geste::Note, "Note"),
+                ] {
+                    if geste.actif(state)
+                        && (geste != Geste::Bible || state.atelier == Atelier::Recherche)
+                    {
+                        actions.push(bouton_geste(state, palette, geste, titre));
+                    }
+                }
+            }
+            Atelier::Relecture => {
+                action(
+                    "Chercher",
+                    "Rechercher dans le texte (Ctrl+F)",
+                    if sur_rendu {
+                        Message::RechercheApercuOuvrir
+                    } else {
+                        Message::RechercheOuvrir
+                    },
+                );
+                if edition {
+                    action(
+                        "Titre suivant",
+                        "Aller au titre suivant",
+                        Message::TitreSuivant,
+                    );
+                }
+            }
+            Atelier::Organisation => {
+                action(
+                    "Bibliothèque",
+                    "Ouvrir la bibliothèque des projets",
+                    Message::ProjetsVue,
+                );
+                if edition {
+                    action(
+                        "Titre suivant",
+                        "Aller au titre suivant",
+                        Message::TitreSuivant,
+                    );
+                }
+            }
+            Atelier::Publication => {
+                action(
+                    "Exporter en PDF",
+                    "Exporter le document composé en PDF",
+                    Message::ExportPdf,
+                );
+            }
+            _ => {}
+        }
+        bar = bar.push(iced::widget::Row::with_children(actions).spacing(SPACING));
+    }
+    if sur_rendu && largeur >= 1010.0 {
         bar = bar.push(icon_button(
             lucide_icons::iced::icon_zoom_out::<Theme>(),
             "Réduire le zoom",
@@ -133,98 +263,103 @@ pub fn view(state: &State) -> Element<'_, Message> {
         bar = bar.push(
             palette
                 .label(crate::ui::preview::zoom_percent(state).unwrap_or_else(|| "—".to_string()))
-                .size(11)
+                .size(theme::jetons::DETAIL)
                 .color(palette.text_muted),
         );
-    } else if state.editor.is_intermediate() {
-        // La mise en forme s'arrête à ce qui agit sur le texte déjà écrit :
-        // styles, titres, listes et citations. Insérer un objet est un autre
-        // geste, et vit dans le menu qui suit.
-        if state.outils_mise_en_page {
-            bar = bar.push(format_button(
-                "B",
-                "Gras : formater la sélection",
-                crate::app::message::FormatAction::Gras,
-                palette,
-            ));
-            bar = bar.push(format_button(
-                "I",
-                "Italique : formater la sélection",
-                crate::app::message::FormatAction::Italique,
-                palette,
-            ));
-            bar = bar.push(titre_menu(palette));
-            bar = bar.push(icon_button(
-                lucide_icons::iced::icon_list::<Theme>(),
-                "Basculer la ligne ou les lignes sélectionnées en liste à puces",
-                Message::Format(crate::app::message::FormatAction::ListePuce),
-                palette,
-                false,
-            ));
-            bar = bar.push(icon_button(
-                lucide_icons::iced::icon_list_ordered::<Theme>(),
-                "Basculer la ligne ou les lignes sélectionnées en liste numérotée",
-                Message::Format(crate::app::message::FormatAction::ListeNumero),
-                palette,
-                false,
-            ));
-            bar = bar.push(icon_button(
-                lucide_icons::iced::icon_quote::<Theme>(),
-                "Basculer la ligne en citation de bloc",
-                Message::Format(crate::app::message::FormatAction::CitationBloc),
-                palette,
-                false,
-            ));
-            bar = bar.push(bouton_couleur(state, palette));
-            bar = bar.push(icon_button(
-                lucide_icons::iced::icon_palette::<Theme>(),
-                "Choisir une couleur pour la sélection",
-                Message::PickerCouleurOuvrir,
-                palette,
-                false,
-            ));
+    } else if edition && state.editor.is_intermediate() {
+        if state.outils_mise_en_page && largeur >= 980.0 {
+            bar = bar.push(format_menu(palette));
         }
 
-        if state.outils_insertion {
+        if state.outils_insertion && largeur >= 650.0 {
             bar = bar.push(inserer_menu(state, palette));
         }
     }
 
+    if largeur < 1140.0 {
+        bar = bar.push(overflow_menu(state, palette, largeur));
+    }
+
     bar = bar.push(spacer());
 
+    // La vue est indépendante de l’atelier, y compris en publication.
+    if largeur >= 480.0 {
+        let en_rendu = !edition;
+        let icone_mode = if edition {
+            lucide_icons::iced::icon_book_open::<Theme>()
+        } else {
+            lucide_icons::iced::icon_pencil::<Theme>()
+        };
+        let bouton_mode = button(
+            row![
+                theme::icon(
+                    icone_mode,
+                    14.0,
+                    if en_rendu {
+                        palette.accent
+                    } else {
+                        palette.text_muted
+                    },
+                ),
+                palette
+                    .label(if edition { "Rendu" } else { "Écrire" })
+                    .size(theme::jetons::DETAIL)
+                    .color(if en_rendu {
+                        palette.accent
+                    } else {
+                        palette.text
+                    }),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        )
+        .padding([5, 10])
+        .on_press(Geste::Rendu.message())
+        .style(move |_, statut| theme::bouton_pilule(statut, palette, en_rendu));
+        bar = bar.push(avec_indication(
+            bouton_mode.into(),
+            palette,
+            format!(
+                "{} · {}",
+                Geste::Rendu.nom(),
+                state.raccourcis.touche(Geste::Rendu)
+            ),
+        ));
+    }
     // -- Document et application, à droite --------------------------------
     bar = bar.push(icon_button(
         lucide_icons::iced::icon_command::<Theme>(),
-        "Commandes (Ctrl+K) — les balises s'écrivent avec ..",
+        "Commandes (Ctrl+K) · Balises (,,)",
         Message::PaletteOuvrir(crate::app::palette::ModePalette::Systeme),
         palette,
         state.palette.is_some(),
     ));
 
-    bar = bar.push(icon_button(
-        lucide_icons::iced::icon_file_cog::<Theme>(),
-        "Les normes du document : papier, marges, titres, citations (Ctrl+P)",
-        Message::MiseEnPageOuvrir,
-        palette,
-        state
-            .mise_en_page
-            .as_ref()
-            .is_some_and(|dialogue| !dialogue.plugins),
-    ));
+    if largeur >= 540.0 {
+        bar = bar.push(icon_button(
+            lucide_icons::iced::icon_file_cog::<Theme>(),
+            "Les normes du document : papier, marges, titres, citations (Ctrl+P)",
+            Message::MiseEnPageOuvrir,
+            palette,
+            state
+                .mise_en_page
+                .as_ref()
+                .is_some_and(|dialogue| !dialogue.plugins),
+        ));
 
-    bar = bar.push(icon_button(
-        lucide_icons::iced::icon_puzzle::<Theme>(),
-        "Les paramètres des plugins : bibliographie, biblique, glossaire, graphiques, callouts",
-        Message::PluginsOuvrir,
-        palette,
-        state
-            .mise_en_page
-            .as_ref()
-            .is_some_and(|dialogue| dialogue.plugins),
-    ));
+        bar = bar.push(icon_button(
+            lucide_icons::iced::icon_puzzle::<Theme>(),
+            "Les paramètres des plugins : bibliographie, biblique, glossaire, graphiques, callouts",
+            Message::PluginsOuvrir,
+            palette,
+            state
+                .mise_en_page
+                .as_ref()
+                .is_some_and(|dialogue| dialogue.plugins),
+        ));
 
-    bar = bar.push(separation(palette));
-
+        bar = bar.push(separation(palette));
+    }
     if !state.layout.focus_mode {
         bar = bar.push(icon_button(
             if state.layout.sidebar_visible {
@@ -243,22 +378,23 @@ pub fn view(state: &State) -> Element<'_, Message> {
         ));
     }
 
-    bar = bar.push(icon_button(
-        if state.layout.focus_mode {
-            lucide_icons::iced::icon_minimize_2::<Theme>()
-        } else {
-            lucide_icons::iced::icon_maximize_2::<Theme>()
-        },
-        if state.layout.focus_mode {
-            "Quitter le mode focus (F11)"
-        } else {
-            "Mode focus — le texte seul (F11)"
-        },
-        Message::ToggleFocusMode,
-        palette,
-        state.layout.focus_mode,
-    ));
-
+    if largeur >= 435.0 {
+        bar = bar.push(icon_button(
+            if state.layout.focus_mode {
+                lucide_icons::iced::icon_minimize_2::<Theme>()
+            } else {
+                lucide_icons::iced::icon_maximize_2::<Theme>()
+            },
+            if state.layout.focus_mode {
+                "Quitter le mode focus (F11)"
+            } else {
+                "Mode focus — le texte seul (F11)"
+            },
+            Message::ToggleFocusMode,
+            palette,
+            state.layout.focus_mode,
+        ));
+    }
     bar = bar.push(icon_button(
         lucide_icons::iced::icon_settings::<Theme>(),
         "Paramètres de l'application (Ctrl+,)",
@@ -267,21 +403,61 @@ pub fn view(state: &State) -> Element<'_, Message> {
         state.parametres_vue,
     ));
 
-    container(bar)
-        .width(Length::Fill)
-        .height(Length::Fixed(BAR_HEIGHT))
-        .padding([0, 8])
-        .center_y(BAR_HEIGHT)
-        .style(move |_| container::Style {
-            background: Some(palette.surface.into()),
-            border: iced::Border {
-                color: palette.border,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
-            ..Default::default()
+    column![
+        container(bar)
+            .width(Length::Fill)
+            .height(Length::Fixed(BAR_HEIGHT - 1.0))
+            .padding([0, 12])
+            .center_y(BAR_HEIGHT - 1.0)
+            .style(move |_| container::Style {
+                background: Some(palette.surface.into()),
+                ..Default::default()
+            }),
+        theme::separateur_horizontal(palette),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fixed(BAR_HEIGHT))
+    .into()
+}
+
+fn menu_atelier(state: &State, palette: Palette) -> Element<'_, Message> {
+    let items = Atelier::TOUS
+        .into_iter()
+        .map(|atelier| {
+            let touche = state.raccourcis.touche(Geste::Bureau(atelier));
+            let actif = state.atelier == atelier;
+            iced_aw::menu::Item::new(
+                button(
+                    row![
+                        palette
+                            .label(atelier.nom())
+                            .size(theme::jetons::CORPS)
+                            .color(if actif { palette.accent } else { palette.text }),
+                        Space::new().width(Length::Fill),
+                        palette
+                            .label(touche)
+                            .size(theme::jetons::DETAIL)
+                            .color(palette.text_muted),
+                    ]
+                    .align_y(Alignment::Center),
+                )
+                .on_press(Message::AtelierChoisir(atelier))
+                .padding([9, 12])
+                .width(Length::Fill)
+                .style(move |_, status| menu_item_style(status, palette)),
+            )
         })
-        .into()
+        .collect();
+    iced_aw::menu::MenuBar::new(vec![iced_aw::menu::Item::with_menu(
+        menu_declencheur(
+            palette,
+            lucide_icons::iced::icon_layout::<Theme>(),
+            state.atelier.nom(),
+        ),
+        iced_aw::menu::Menu::new(items).width(Length::Fixed(MENU_WIDTH)),
+    )])
+    .style(menu_bar_style(palette))
+    .into()
 }
 
 /// Le menu du projet : les gestes de fichier et d'archive, sans les gestes
@@ -354,7 +530,7 @@ fn menu_declencheur<'a>(
         border: iced::Border {
             color: palette.border,
             width: 1.0,
-            radius: 7.0.into(),
+            radius: theme::jetons::RAYON_CONTROLE.into(),
         },
         ..Default::default()
     })
@@ -378,18 +554,14 @@ fn menu_bar_style(
         menu_border: iced::Border {
             color: palette.border,
             width: 1.0,
-            radius: 8.0.into(),
+            radius: theme::jetons::RAYON_CONTROLE.into(),
         },
-        menu_shadow: iced::Shadow {
-            color: iced::Color::from_rgba(0.0, 0.0, 0.0, 0.35),
-            offset: iced::Vector::new(0.0, 4.0),
-            blur_radius: 12.0,
-        },
+        menu_shadow: theme::ombre_carte(),
         path: palette.surface_hover.into(),
         path_border: iced::Border {
             color: palette.border,
             width: 1.0,
-            radius: 6.0.into(),
+            radius: theme::jetons::RAYON_PETIT.into(),
         },
     }
 }
@@ -404,21 +576,35 @@ fn inserer_menu<'a>(state: &State, palette: Palette) -> Element<'a, Message> {
 
     // Les insertions de texte : elles restent accessibles même quand les
     // boutons de mise en page sont masqués.
-    items.push(menu_item(
-        palette,
-        "Note de bas de page…",
-        Message::NoteInserer,
-    ));
-    if state
-        .reglages
-        .fonctionnalites
-        .actif(crate::base::valeurs::CLE_BIBLIOGRAPHIE)
-    {
-        items.push(menu_item(
-            palette,
-            "Citation bibliographique…",
-            Message::CitationOuvrir,
-        ));
+    let entree = |geste: Geste| {
+        let libelle = if geste == Geste::Insecable {
+            geste.nom().to_owned()
+        } else {
+            format!("{}…", geste.nom())
+        };
+        let ligne = row![
+            palette
+                .label(libelle)
+                .size(theme::jetons::DETAIL)
+                .width(Length::Fill),
+            palette
+                .label(state.raccourcis.touche(geste))
+                .size(theme::jetons::DETAIL)
+                .color(palette.text_muted),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center);
+        iced_aw::menu::Item::new(
+            button(ligne)
+                .padding([5, 10])
+                .width(Length::Fill)
+                .on_press(geste.message())
+                .style(move |_, statut| menu_item_style(statut, palette)),
+        )
+    };
+    items.push(entree(Geste::Note));
+    if Geste::Citer.actif(state) {
+        items.push(entree(Geste::Citer));
     }
     items.push(menu_item(
         palette,
@@ -454,11 +640,7 @@ fn inserer_menu<'a>(state: &State, palette: Palette) -> Element<'a, Message> {
         .fonctionnalites
         .actif(crate::base::valeurs::CLE_REFERENCES_BIBLIQUES)
     {
-        items.push(menu_item(
-            palette,
-            "Référence biblique…",
-            Message::ReferenceBibliqueInserer,
-        ));
+        items.push(entree(Geste::Bible));
         items.push(menu_item(
             palette,
             "Index des citations bibliques",
@@ -478,7 +660,8 @@ fn inserer_menu<'a>(state: &State, palette: Palette) -> Element<'a, Message> {
     }
 
     items.push(menu_item(palette, "Image…", Message::ImageInserer));
-    items.push(menu_item(palette, "Tableau…", Message::TableauOuvrir));
+    items.push(entree(Geste::Tableau));
+    items.push(entree(Geste::Insecable));
     items.push(menu_item(
         palette,
         "Aligner les tableaux",
@@ -514,6 +697,28 @@ fn menu_item<'a>(
     )
 }
 
+fn menu_item_raccourci<'a>(
+    palette: Palette,
+    label: impl Into<String>,
+    raccourci: &'static str,
+    message: Message,
+) -> iced_aw::menu::Item<'a, Message, Theme, iced::Renderer> {
+    iced_aw::menu::Item::new(
+        button(
+            row![
+                palette.label(label.into()).size(theme::jetons::DETAIL),
+                Space::new().width(Length::Fill),
+                theme::touche_clavier(palette, raccourci),
+            ]
+            .align_y(Alignment::Center),
+        )
+        .on_press(message)
+        .padding([5, 10])
+        .width(Length::Fill)
+        .style(move |_, status| menu_item_style(status, palette)),
+    )
+}
+
 /// Une ligne de menu : neutre au repos, une surface douce au survol.
 ///
 /// Le style de bouton par défaut d'iced prenait la couleur primaire du
@@ -528,69 +733,11 @@ fn menu_item_style(status: button::Status, palette: Palette) -> button::Style {
         },
         text_color: palette.text,
         border: iced::Border {
-            radius: 5.0.into(),
+            radius: theme::jetons::RAYON_PETIT.into(),
             ..Default::default()
         },
         ..Default::default()
     }
-}
-
-/// La dernière couleur appliquée : une pastille, pas un nom.
-fn bouton_couleur<'a>(state: &State, palette: Palette) -> Element<'a, Message> {
-    let derniere = state
-        .derniere_couleur
-        .clone()
-        .unwrap_or_else(|| "red".to_string());
-    let couleur_actuelle = COULEURS
-        .iter()
-        .find(|(_, nom, _)| *nom == derniere)
-        .and_then(|(_, _, hex)| crate::theming::HexColor::parse(hex).ok().map(|c| c.0))
-        .or_else(|| crate::theming::HexColor::parse(&derniere).ok().map(|c| c.0));
-
-    let pastille = button(
-        container(
-            Space::new()
-                .width(Length::Fixed(14.0))
-                .height(Length::Fixed(14.0)),
-        )
-        .style(move |_| container::Style {
-            background: couleur_actuelle.map(iced::Background::from),
-            border: iced::Border {
-                width: 1.0,
-                color: palette.border,
-                radius: 3.0.into(),
-            },
-            ..Default::default()
-        }),
-    )
-    .on_press(Message::Format(crate::app::message::FormatAction::Couleur(
-        derniere,
-    )))
-    .padding(4)
-    .style(move |_, statut| button_style(statut, palette));
-
-    iced::widget::tooltip(
-        pastille,
-        container(
-            palette
-                .label("Appliquer la dernière couleur choisie")
-                .size(12)
-                .color(palette.text),
-        )
-        .padding([4, 8])
-        .style(move |_| container::Style {
-            background: Some(palette.surface_hover.into()),
-            border: iced::Border {
-                color: palette.border,
-                width: 1.0,
-                radius: 6.0.into(),
-            },
-            ..Default::default()
-        }),
-        iced::widget::tooltip::Position::Bottom,
-    )
-    .gap(6)
-    .into()
 }
 
 /// Un bouton-icône, sans bordure et sans fond au repos.
@@ -615,98 +762,270 @@ fn icon_button<'a>(
         .padding([6, 7])
         .width(Length::Fixed(BUTTON))
         .height(Length::Fixed(BUTTON))
-        .style(move |_, status| button_style(status, palette));
+        .style(move |_, status| {
+            if active {
+                theme::bouton_pilule(status, palette, true)
+            } else {
+                button_style(status, palette)
+            }
+        });
 
-    iced::widget::tooltip(
-        button,
-        container(palette.label(tooltip).size(12).color(palette.text))
-            .padding([4, 8])
-            .style(move |_| container::Style {
-                background: Some(palette.surface_hover.into()),
-                border: iced::Border {
-                    color: palette.border,
-                    width: 1.0,
-                    radius: 6.0.into(),
-                },
-                ..Default::default()
-            }),
+    avec_indication(button.into(), palette, tooltip)
+}
+
+fn bouton_geste<'a>(
+    state: &State,
+    palette: Palette,
+    geste: Geste,
+    titre: &'static str,
+) -> Element<'a, Message> {
+    let bouton = button(palette.label(titre).size(theme::jetons::DETAIL))
+        .padding([6, 9])
+        .on_press(geste.message())
+        .style(move |_, statut| button_style(statut, palette));
+    avec_indication(
+        bouton.into(),
+        palette,
+        format!("{} · {}", geste.nom(), state.raccourcis.touche(geste)),
+    )
+}
+
+fn avec_indication<'a>(
+    bouton: Element<'a, Message>,
+    palette: Palette,
+    texte: impl Into<String>,
+) -> Element<'a, Message> {
+    theme::infobulle(
+        palette,
+        bouton,
+        texte.into(),
         iced::widget::tooltip::Position::Bottom,
     )
-    .gap(6)
     .into()
 }
 
-/// Bouton compact de mise en forme, affiché pour `document.tw`.
-fn format_button<'a>(
-    label: &'static str,
-    help: &'static str,
-    action: crate::app::message::FormatAction,
-    palette: Palette,
-) -> Element<'a, Message> {
-    toolbar_text_button(label, help, Message::Format(action), palette)
-}
-
-/// Le menu des niveaux de titre : un menu qui reste ouvert jusqu'au choix
-/// ou au clic extérieur, et se conduit au clavier. TOPBAR-04-04.
-fn titre_menu(palette: Palette) -> Element<'static, Message> {
-    let mut choix = Vec::new();
-
-    for niveau in 1..=6u8 {
-        choix.push(menu_item(
+fn overflow_menu<'a>(state: &State, palette: Palette, largeur: f32) -> Element<'a, Message> {
+    let mut items = Vec::new();
+    if largeur < 1040.0 {
+        items.push(menu_item_raccourci(
             palette,
-            format!("Titre {niveau}"),
-            Message::Format(crate::app::message::FormatAction::Titre(niveau)),
+            "Enregistrer",
+            "Ctrl+S",
+            Message::SaveFile,
+        ));
+        items.push(menu_item_raccourci(
+            palette,
+            "Annuler",
+            "Ctrl+Z",
+            Message::Editor(iced_code_editor::Message::Undo),
+        ));
+        items.push(menu_item_raccourci(
+            palette,
+            "Rétablir",
+            "Ctrl+Y",
+            Message::Editor(iced_code_editor::Message::Redo),
+        ));
+    }
+    if largeur < 980.0 {
+        let msg = if matches!(state.mode, crate::app::state::ModeVue::Rendu) {
+            Message::RechercheApercuOuvrir
+        } else {
+            Message::RechercheOuvrir
+        };
+        items.push(menu_item_raccourci(palette, "Rechercher…", "Ctrl+F", msg));
+    }
+    if largeur < 1140.0 {
+        items.push(menu_item_raccourci(
+            palette,
+            "Document principal",
+            "Ctrl+N",
+            Message::NewFile,
+        ));
+        items.push(menu_item(palette, "Exporter en PDF…", Message::ExportPdf));
+        items.push(menu_item(palette, "Exporter en DOCX…", Message::ExportDocx));
+        items.push(menu_item(
+            palette,
+            "Fermer l'onglet actif",
+            Message::VueFermer(state.espace.active),
+        ));
+    }
+    if largeur < 980.0
+        && state.outils_mise_en_page
+        && state.mode == crate::app::state::ModeVue::Edition
+        && state.editor.is_intermediate()
+    {
+        items.push(menu_item_raccourci(
+            palette,
+            "Gras",
+            "Ctrl+B",
+            Message::Format(FormatAction::Gras),
+        ));
+        items.push(menu_item_raccourci(
+            palette,
+            "Italique",
+            "Ctrl+I",
+            Message::Format(FormatAction::Italique),
+        ));
+        items.push(menu_item_raccourci(
+            palette,
+            "Souligné",
+            "Ctrl+U",
+            Message::Format(FormatAction::Souligne),
+        ));
+        items.push(menu_item(
+            palette,
+            "Note de bas de page",
+            Message::NoteInserer,
+        ));
+        items.push(menu_item(palette, "Image…", Message::ImageInserer));
+        items.push(menu_item(palette, "Tableau…", Message::TableauOuvrir));
+    }
+    if largeur < 650.0 {
+        items.push(menu_item(palette, "Nouveau projet…", Message::ProjetCreer));
+    }
+    if largeur < 540.0 {
+        items.push(menu_item_raccourci(
+            palette,
+            "Normes du document…",
+            "Ctrl+P",
+            Message::MiseEnPageOuvrir,
+        ));
+        items.push(menu_item(palette, "Plugins…", Message::PluginsOuvrir));
+    }
+    if largeur < 480.0 {
+        items.push(menu_item_raccourci(
+            palette,
+            if state.mode == crate::app::state::ModeVue::Edition {
+                "Basculer vers Rendu"
+            } else {
+                "Basculer vers Écrire"
+            },
+            state.raccourcis.touche(Geste::Rendu),
+            Geste::Rendu.message(),
+        ));
+    }
+    if largeur < 435.0 {
+        items.push(menu_item_raccourci(
+            palette,
+            "Mode focus",
+            "F11",
+            Message::ToggleFocusMode,
         ));
     }
 
     iced_aw::menu::MenuBar::new(vec![iced_aw::menu::Item::with_menu(
-        theme::icon(
-            lucide_icons::iced::icon_heading::<Theme>(),
+        container(theme::icon(
+            lucide_icons::iced::icon_ellipsis::<Theme>(),
             15.0,
             palette.text_muted,
-        ),
-        iced_aw::menu::Menu::new(choix).width(Length::Fixed(TITRE_MENU_WIDTH)),
+        ))
+        .padding([6, 8])
+        .style(move |_| container::Style {
+            background: Some(palette.surface.into()),
+            border: iced::Border {
+                color: palette.border,
+                width: 1.0,
+                radius: theme::jetons::RAYON_PETIT.into(),
+            },
+            ..Default::default()
+        }),
+        iced_aw::menu::Menu::new(items).width(Length::Fixed(MENU_WIDTH)),
     )])
-    .width(Length::Fixed(BUTTON))
-    .height(Length::Fixed(BUTTON))
     .style(menu_bar_style(palette))
     .into()
 }
 
-/// Bouton compact avec infobulle, partagé par les commandes de texte.
-fn toolbar_text_button<'a>(
-    label: &'static str,
-    help: &'static str,
-    message: Message,
-    palette: Palette,
-) -> Element<'a, Message> {
-    let button = button(
-        container(palette.label(label).size(12).color(palette.text))
-            .center_x(Length::Fill)
-            .center_y(Length::Fill),
-    )
-    .on_press(message)
-    .padding([4, 6])
-    .width(Length::Fixed(BUTTON))
-    .height(Length::Fixed(BUTTON))
-    .style(move |_, status| button_style(status, palette));
+/// Largeur du menu de mise en forme : assez pour les libellés de titres,
+/// sans qu'il devienne une bande.
+const FORMAT_MENU_WIDTH: f32 = 300.0;
 
-    iced::widget::tooltip(
-        button,
-        container(palette.label(help).size(12).color(palette.text))
-            .padding([4, 8])
-            .style(move |_| container::Style {
-                background: Some(palette.surface_hover.into()),
-                border: iced::Border {
-                    color: palette.border,
-                    width: 1.0,
-                    radius: 6.0.into(),
-                },
-                ..Default::default()
-            }),
-        iced::widget::tooltip::Position::Bottom,
-    )
-    .gap(6)
+/// Le menu de mise en forme, toujours accessible pendant l'édition `.tw`.
+fn format_menu(palette: Palette) -> Element<'static, Message> {
+    let mut choix = vec![
+        menu_item_raccourci(
+            palette,
+            "Gras",
+            "Ctrl+B",
+            Message::Format(FormatAction::Gras),
+        ),
+        menu_item_raccourci(
+            palette,
+            "Italique",
+            "Ctrl+I",
+            Message::Format(FormatAction::Italique),
+        ),
+        menu_item_raccourci(
+            palette,
+            "Souligné",
+            "Ctrl+U",
+            Message::Format(FormatAction::Souligne),
+        ),
+        menu_item(palette, "Barré", Message::Format(FormatAction::Barre)),
+        menu_item(
+            palette,
+            "Gras et italique",
+            Message::Format(FormatAction::GrasItalique),
+        ),
+        menu_item(
+            palette,
+            "Code en ligne",
+            Message::Format(FormatAction::Code),
+        ),
+        menu_item(
+            palette,
+            "Formule en ligne",
+            Message::Format(FormatAction::Formule),
+        ),
+        menu_item(palette, "Dernière couleur", Message::FormatDerniereCouleur),
+        menu_item(
+            palette,
+            "Choisir une couleur…",
+            Message::PickerCouleurOuvrir,
+        ),
+    ];
+
+    for niveau in 1..=6u8 {
+        let raccourci = match niveau {
+            1 => "Ctrl+1",
+            2 => "Ctrl+2",
+            3 => "Ctrl+3",
+            4 => "Ctrl+4",
+            5 => "Ctrl+5",
+            _ => "Ctrl+6",
+        };
+        choix.push(menu_item_raccourci(
+            palette,
+            format!("Titre {niveau}"),
+            raccourci,
+            Message::Format(FormatAction::Titre(niveau)),
+        ));
+    }
+
+    choix.push(menu_item(
+        palette,
+        "Liste à puces",
+        Message::Format(FormatAction::ListePuce),
+    ));
+    choix.push(menu_item(
+        palette,
+        "Liste numérotée",
+        Message::Format(FormatAction::ListeNumero),
+    ));
+    choix.push(menu_item(
+        palette,
+        "Citation de bloc",
+        Message::Format(FormatAction::CitationBloc),
+    ));
+
+    iced_aw::menu::MenuBar::new(vec![iced_aw::menu::Item::with_menu(
+        menu_declencheur(
+            palette,
+            lucide_icons::iced::icon_type::<Theme>(),
+            "Mise en forme",
+        ),
+        iced_aw::menu::Menu::new(choix).width(Length::Fixed(FORMAT_MENU_WIDTH)),
+    )])
+    .style(menu_bar_style(palette))
     .into()
 }
 
@@ -723,7 +1042,7 @@ fn button_style(status: button::Status, palette: Palette) -> button::Style {
         background: background.map(Into::into),
         text_color: palette.text_muted,
         border: iced::Border {
-            radius: 6.0.into(),
+            radius: theme::jetons::RAYON_PETIT.into(),
             ..Default::default()
         },
         ..Default::default()

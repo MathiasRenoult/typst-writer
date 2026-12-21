@@ -16,7 +16,37 @@ use iced::Task;
 pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
     match message {
         Message::ReferenceBibliqueInserer => ouvrir_le_panneau(state),
+        Message::BiblePassage(texte)
+            if crate::app::palette::extrait_inserable(state) && !texte.is_empty() =>
+        {
+            crate::app::update(
+                state,
+                Message::Editor(iced_code_editor::Message::Paste(texte)),
+            )
+        }
 
+        Message::BiblePanneauDirect(saisie) => {
+            if let Some(panneau) = state.plugins.bible.panneau.as_mut()
+                && panneau.accepte_directe()
+            {
+                // Le texte libre et les variantes locales relèvent du formulaire.
+                // Ne jamais écarter silencieusement une partie de la saisie.
+                let texte = saisie.trim();
+                panneau.apercu_direct = if texte.len() > 512
+                    || texte.contains(['"', '|'])
+                    || texte.ends_with([';', ','])
+                {
+                    None
+                } else {
+                    crate::langage::references::lire_groupe(texte).map(|(references, _)| {
+                        let groupe = afficher_groupe(&references, &state.reglages.references);
+                        format!("{{{{{groupe}}}}}")
+                    })
+                };
+                panneau.directe = saisie;
+            }
+            Task::none()
+        }
         Message::BiblePanneauRecherche(recherche) => {
             let tous = livres(state.plugins.bible.traduction);
             let filtres = filtrer_livres(&tous, &recherche);
@@ -92,8 +122,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         Message::BiblePanneauInserer => inserer_la_citation(state),
         Message::BiblePanneauFermer => {
             state.plugins.bible.panneau = None;
-            state.editor.editor.request_focus();
-            Task::none()
+            crate::app::palette::redonner_le_clavier(state)
         }
 
         Message::BibleRechercheBascule => {
@@ -342,7 +371,7 @@ fn ouvrir_le_panneau(state: &mut State) -> Task<Message> {
         state.plugins.bible.traduction,
     )));
     state.editor.editor.lose_focus();
-    Task::none()
+    iced::widget::operation::focus(crate::ui::bible::id_directe())
 }
 
 /// Ouvre le panneau sur une balise déjà écrite : ses références sont reprises
@@ -545,6 +574,20 @@ fn references_du_panneau(
 
 /// Pose la citation construite au curseur et referme le panneau.
 fn inserer_la_citation(state: &mut State) -> Task<Message> {
+    if let Some(panneau) = state.plugins.bible.panneau.as_ref()
+        && !panneau.directe.is_empty()
+        && panneau.accepte_directe()
+    {
+        let Some(texte) = panneau.apercu_direct.clone() else {
+            return Task::none();
+        };
+        state.plugins.bible.panneau = None;
+        let insertion = state
+            .editor
+            .insert_avec_curseur(&texte, 0)
+            .map(Message::Editor);
+        return Task::batch([insertion, crate::app::palette::redonner_le_clavier(state)]);
+    }
     let tous = livres(state.plugins.bible.traduction);
     let vide = {
         let Some(panneau) = state.plugins.bible.panneau.as_mut() else {
@@ -608,8 +651,7 @@ fn inserer_la_citation(state: &mut State) -> Task<Message> {
             .insert_avec_curseur(&texte, 2)
             .map(Message::Editor)
     };
-    state.editor.editor.request_focus();
-    tache
+    Task::batch([tache, crate::app::palette::redonner_le_clavier(state)])
 }
 
 /// Va à la première balise qui porte la référence cliquée.

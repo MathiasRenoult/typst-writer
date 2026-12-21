@@ -11,7 +11,7 @@ use crate::app::Message;
 use crate::app::state::LiaisonZotero;
 use crate::ui::theme::{self, Palette};
 use crate::zotero::client::Collection;
-use iced::widget::{Space, button, column, container, row, scrollable, text, text_input};
+use iced::widget::{Space, button, column, container, row, scrollable};
 use iced::{Alignment, Element, Length};
 
 /// La largeur du panneau.
@@ -53,58 +53,40 @@ fn fenetre<'a>(
         )
     };
 
-    let entete = row![
-        palette.label(titre).size(theme::jetons::TITRE),
-        Space::new().width(Length::Fill),
-        button(text("Fermer").size(12))
-            .on_press(Message::ZoteroLiaisonFermer)
-            .padding([6, 10]),
-    ]
-    .spacing(theme::jetons::PAS)
-    .align_y(Alignment::Center);
+    let entete = theme::entete_dialogue(palette, titre, Some(explication));
 
     let corps: Element<'a, Message> = match liaison {
         LiaisonZotero::Chargement => container(
             palette
                 .label("Lecture des collections…")
-                .size(theme::jetons::CORPS),
+                .size(theme::jetons::CORPS)
+                .color(palette.text_muted),
         )
-        .padding(12)
+        .padding(16)
         .into(),
 
         LiaisonZotero::Erreur { motif, reglable } => {
             let mut actions = row![].spacing(theme::jetons::PAS);
 
-            // Le réglage d'API est le seul désordre qu'on puisse réparer
-            // soi-même : le geste est là, sous la main du nouvel arrivant.
             if *reglable {
-                actions = actions.push(
-                    button(
-                        palette
-                            .label("Activer l'API locale")
-                            .size(theme::jetons::CORPS),
-                    )
-                    .on_press(Message::ZoteroActiverApi)
-                    .padding([6, 12]),
-                );
+                actions = actions.push(theme::action_principale(
+                    palette,
+                    "Activer l'API locale",
+                    Some(Message::ZoteroActiverApi),
+                ));
             }
 
-            actions = actions.push(
-                button(palette.label("Réessayer").size(theme::jetons::CORPS))
-                    .on_press(Message::ZoteroLierOuvrir)
-                    .padding([6, 12]),
-            );
-            actions = actions.push(
-                button(palette.label("Fermer").size(theme::jetons::CORPS))
-                    .on_press(Message::ZoteroLiaisonFermer)
-                    .padding([6, 12]),
-            );
+            actions = actions.push(theme::action_secondaire(
+                palette,
+                "Réessayer",
+                Message::ZoteroLierOuvrir,
+            ));
 
             column![
                 container(
                     column![
                         palette
-                            .label("La liaison n'a pas pu se faire")
+                            .label_gras("La liaison n'a pas pu se faire")
                             .size(theme::jetons::CORPS),
                         palette
                             .label(motif)
@@ -113,7 +95,9 @@ fn fenetre<'a>(
                     ]
                     .spacing(6)
                 )
-                .padding(12),
+                .padding(12)
+                .width(Length::Fill)
+                .style(theme::surface_douce(palette)),
                 actions,
             ]
             .spacing(theme::jetons::PAS)
@@ -124,23 +108,26 @@ fn fenetre<'a>(
     };
 
     let pied = row![
-        palette
-            .label(explication)
-            .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
+        theme::touche_clavier(palette, "Échap"),
         Space::new().width(Length::Fill),
-        palette
-            .label("Échap : fermer")
-            .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
+        theme::action_secondaire(palette, "Fermer", Message::ZoteroLiaisonFermer),
     ]
     .spacing(theme::jetons::PAS)
     .align_y(Alignment::Center);
 
-    let fenetre = container(column![entete, corps, pied].spacing(theme::jetons::GRAND_PAS))
-        .width(Length::Fixed(LARGEUR))
-        .padding(16)
-        .style(theme::panneau(palette));
+    let fenetre = container(
+        column![
+            entete,
+            theme::separateur_horizontal(palette),
+            corps,
+            theme::separateur_horizontal(palette),
+            pied,
+        ]
+        .spacing(theme::jetons::GRAND_PAS),
+    )
+    .width(Length::Fixed(LARGEUR))
+    .padding(theme::jetons::PAD_DIALOGUE)
+    .style(theme::panneau(palette));
 
     container(fenetre)
         .width(Length::Fill)
@@ -228,7 +215,7 @@ fn liste<'a>(
                         .on_press(Message::ZoteroChoisir(cle, nom))
                         .width(Length::Fill)
                         .padding([6, 8])
-                        .style(move |_, _| style_ligne(palette))
+                        .style(move |_, s| theme::bouton_liste(s, palette, false))
                         .into(),
                 );
             }
@@ -255,28 +242,13 @@ fn liste<'a>(
     }
 
     let corps = column![
-        text_input("chercher une collection", recherche)
-            .on_input(Message::ZoteroRecherche)
-            .padding(5),
+        theme::champ(palette, "Chercher une collection…", recherche)
+            .on_input(Message::ZoteroRecherche),
         scrollable(colonne).height(Length::Fixed(HAUTEUR - 34.0)),
     ]
     .spacing(6);
 
     corps.into()
-}
-
-/// Une ligne de collection : un bouton qui ne se voit pas, jusqu'au geste.
-fn style_ligne(palette: Palette) -> iced::widget::button::Style {
-    iced::widget::button::Style {
-        background: None,
-        text_color: palette.text,
-        border: iced::Border {
-            color: iced::Color::TRANSPARENT,
-            width: 1.0,
-            radius: crate::ui::theme::jetons::RAYON.into(),
-        },
-        ..Default::default()
-    }
 }
 
 /// La place d'une collection : « Thèse / Chapitre 2 ».

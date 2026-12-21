@@ -46,22 +46,24 @@
 <h1>Prise en main</h1>
 <h2>Lancer</h2>
 <p>L&#x27;application s&#x27;ouvre sur le dernier projet ouvert, ou sur un projet neuf au premier lancement. La disposition de l&#x27;espace de travail — panneaux, onglets, modes — se retrouve telle que vous l&#x27;avez laissée. L&#x27;application sauvegarde automatiquement à intervalles d&#x27;environ une seconde. À la fermeture normale, elle tente aussi d&#x27;enregistrer tous les documents modifiés ; si une écriture échoue, elle conserve la fenêtre ouverte et signale le problème. Une panne ou une interruption brutale peut toujours emporter les dernières frappes : gardez une copie de vos travaux importants.</p>
+<p>Au tout premier lancement, une carte d&#x27;accueil explique le fonctionnement de Typst Writer et propose le titre et l&#x27;auteur du document. Voir <a href="premier-lancement.md">Le premier lancement</a>.</p>
 <h2>Les trois gestes du quotidien</h2>
 <ol>
 <li><strong>Écrire</strong> dans le panneau central. Le texte est du <code>document.tw</code> —</li>
 </ol>
-<p>   la syntaxe est dans <a href="ecrire.md">Écrire</a>.</p>
+<p>   la syntaxe est dans <a href="ecrire.md">Écrire</a> ; l’espace de travail est détaillé dans    <a href="espace-travail.md">L’espace de travail</a>.</p>
 <ol>
 <li><strong>Voir</strong> à droite : la page se compose dès que l&#x27;écriture s&#x27;arrête,</li>
 </ol>
-<p>   et l&#x27;aperçu suit le chapitre sous le curseur. <code>Ctrl+=</code>, <code>Ctrl+-</code> et    <code>Ctrl+0</code> en gouvernent la taille.</p>
+<p>   et l&#x27;aperçu suit le curseur. <code>Ctrl+=</code>, <code>Ctrl+-</code> et    <code>Ctrl+0</code> en gouvernent la taille ; voir <a href="apercu.md">L’aperçu</a>.</p>
 <ol>
-<li><strong>Exporter</strong> en PDF — <code>Ctrl+E</code> — quand le document est prêt.</li>
+<li><strong>Exporter</strong> en PDF — <code>Ctrl+K</code>, puis « Exporter en PDF » — quand le document est prêt. Les autres</li>
 </ol>
+<p>   formats sont décrits dans <a href="exports.md">Exporter</a>.</p>
 <h2>L&#x27;espace de travail</h2>
 <p>L&#x27;éditeur se scinde en <strong>panneaux</strong> : glisser un bord de 8 px divise le panneau en deux. Chaque panneau a ses <strong>onglets</strong> — un document peut s&#x27;ouvrir dans plusieurs panneaux, avec du texte partagé et des vues indépendantes (édition, rendu, Typst).</p>
 <ul>
-<li><strong>shift+clic</strong> sur un projet l&#x27;ouvre dans un nouvel onglet ;</li>
+<li><strong>Maj+clic</strong> sur un projet l&#x27;ouvre dans un nouvel onglet ;</li>
 <li><strong>clic simple</strong> remplace l&#x27;onglet actif (sauvegarde avant fermeture) ;</li>
 <li><strong>glisser un onglet</strong> le déplace d&#x27;un panneau à l&#x27;autre, le détache</li>
 </ul>
@@ -77,12 +79,16 @@
 <h2>La bibliothèque</h2>
 <p>Le bouton « Bibliothèque » ouvre la galerie plein écran : les projets se voient par couvertures, rangés sur des <strong>étagères</strong> que l&#x27;on crée librement, y compris vides. Les flèches ↑ ↓ d&#x27;une étagère la déplacent dans l&#x27;ordre de la galerie ; le bouton « + Nouveau projet » d&#x27;une étagère y pose le projet à naître.</p>
 <p>Un <strong>clic</strong> ouvre un projet. <strong>Ctrl+clic</strong> ajoute ou retire un document de la sélection, <strong>Maj+clic</strong> sélectionne toute la plage entre le dernier document choisi et celui-ci. Dès qu&#x27;une sélection existe, ses actions rapides paraissent : export PDF, export Typst Writer (<code>.tw</code>), changement des normes (une norme appliquée à tous), export Markdown et export DOCX. Les exports vont dans un dossier choisi, un fichier par document, et n&#x27;écrasent jamais un fichier existant.</p>
-<p>Chaque couverture est la <strong>première page réelle</strong> du projet, toujours présentée au format A4 — même si le document est composé en Letter, en A5 ou en paysage. Les pages déjà rendues sont mises en cache : la galerie s&#x27;ouvre sans recompiler les projets. Le bouton « Changer la miniature » accepte une image <strong>PNG ou JPG</strong>, la recadre au centre au format A4 et la garde avec le projet ; elle remplace alors la première page.</p>
+<p>Chaque couverture est la <strong>première page réelle</strong> du projet, toujours présentée au format A4 — même si le document est composé en Letter, en A5 ou en paysage. Les pages déjà rendues sont mises en cache : la galerie s&#x27;ouvre sans recompiler les projets. On peut déplacer un projet vers une autre étagère par glisser-déposer (un simple clic sans déplacement ouvre le projet). Le bouton « Changer la miniature » accepte une image <strong>PNG ou JPG</strong>, la recadre au centre au format A4 et la garde avec le projet ; elle remplace alors la première page.</p>
 <h2>Ce qui se voit tout de suite</h2>
 <ul>
-<li>la <strong>barre d&#x27;état</strong>, en bas : le compte de mots, les diagnostics du</li>
+<li>la <strong>barre supérieure</strong>, en haut : à gauche le projet et le document, au</li>
 </ul>
-<p>  compilateur, et ce que l&#x27;application a à dire (une erreur, une   confirmation) — jamais de silence ;</p>
+<p>  centre les gestes d&#x27;écriture, à droite les normes, les paramètres et   l&#x27;apparence — les contrôles de la barre se règlent dans <strong>Paramètres</strong>   (<code>Ctrl+,</code>) ;</p>
+<ul>
+<li>la <strong>barre d&#x27;état</strong>, en bas : le nom du projet, la norme appliquée, la</li>
+</ul>
+<p>  position du curseur (<code>Ligne · Col</code>), les diagnostics cliquables, le témoin   d&#x27;enregistrement (cliquable pour enregistrer immédiatement) et le <strong>compteur   de mots</strong> interactif (un clic ouvre ses options : catégories comptées, mode   de découpage, temps de lecture et comptage en direct du texte sélectionné) ;</p>
 <ul>
 <li>à gauche, le <strong>panneau de travail</strong> : un bloc <strong>Repères</strong> en tête (nom</li>
 </ul>
@@ -94,13 +100,14 @@
 <ul>
 <li><strong>cliquer sur une balise biblique</strong> ouvre « La référence cliquée » dans le</li>
 </ul>
-<p>  panneau gauche : chaque citation y est séparée avec son livre et son   chapitre, chacune porte son extrait, et le crayon de sa ligne ouvre une   fenêtre flottante pour la corriger ;</p>
+<p>  panneau gauche : chaque citation y est séparée avec son livre et son   citation, chacune porte son extrait, et le crayon de sa ligne ouvre une   fenêtre flottante pour la corriger ;</p>
 <ul>
 <li>les <strong>touches</strong> se découvrent d&#x27;elles-mêmes : <code>F1</code> ouvre la carte des</li>
 </ul>
 <p>  raccourcis, et les infobulles de la barre d&#x27;outils portent leurs   combinaisons.</p>
-<h2>Ouvrir le document, ou un chapitre</h2>
-<p><code>Ctrl+N</code> ouvre le document d&#x27;écriture du projet. <code>Ctrl+O</code> charge un fichier <code>.typ</code> existant dans le projet — pour une migration, ou pour un chapitre hérité. Voir <a href="fichiers.md">Les fichiers</a>.</p>
+<h2>Ouvrir le document</h2>
+<p><code>Ctrl+N</code> ouvre le document d&#x27;écriture du projet. <code>Ctrl+O</code> charge un fichier <code>.typ</code> existant dans le projet — pour une migration ou pour un fragment hérité. Voir <a href="fichiers.md">Les fichiers</a>.</p>
+<p>Le projet n&#x27;a qu&#x27;un document d&#x27;écriture, <code>document.tw</code> ; le panneau gauche montre son <strong>Sommaire</strong> complet et ne propose pas de vue par chapitre.</p>
 <h2>En cas de doute</h2>
 <p><code>Échap</code> ferme toujours ce qui s&#x27;est ouvert en dernier. Les fenêtres — recherche, normes, fiche de référence — se conduisent toutes de même : <code>Tabulation</code> circule, <code>Entrée</code> valide. Il n&#x27;y a rien à retenir de plus.</p>
 </main>

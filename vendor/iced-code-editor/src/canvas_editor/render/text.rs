@@ -14,13 +14,11 @@ use crate::buffer::text_utils::char_range_to_byte_range;
 
 use super::wrapping::VisualLine;
 use crate::canvas_editor::IndentStyle;
-use crate::canvas_editor::features::{
-    bracket_match, color_preview, indent_guides,
-};
+use crate::canvas_editor::features::{bracket_match, color_preview, indent_guides};
 use crate::canvas_editor::{
-    CodeEditor, TAB_WIDTH, measure_text_width,
-    marques::{Bout, MarquesLigne, bouts_du_troncon, largeur_caractere,
-        largeur_marque},
+    CodeEditor, TAB_WIDTH,
+    marques::{Bout, MarquesLigne, bouts_du_troncon, largeur_caractere, largeur_marque},
+    measure_text_width,
 };
 
 /// Width in pixels of a single indentation guide line.
@@ -260,16 +258,10 @@ impl CodeEditor {
 
                     match couleur_espace {
                         Some(ws_color) if self.show_whitespace => {
-                            for (is_ws, seg) in
-                                split_whitespace_segments(&display_text)
-                            {
-                                let seg_color =
-                                    if is_ws { ws_color } else { couleur };
-                                let seg_width = measure_text_width(
-                                    seg,
-                                    ctx.full_char_width,
-                                    ctx.char_width,
-                                );
+                            for (is_ws, seg) in split_whitespace_segments(&display_text) {
+                                let seg_color = if is_ws { ws_color } else { couleur };
+                                let seg_width =
+                                    measure_text_width(seg, ctx.full_char_width, ctx.char_width);
 
                                 frame.fill_text(canvas::Text {
                                     content: seg.to_string(),
@@ -343,8 +335,7 @@ impl CodeEditor {
                 syntax_set,
             );
 
-            let mut x_offset =
-                ctx.gutter_width + 5.0 - ctx.horizontal_scroll_offset;
+            let mut x_offset = ctx.gutter_width + 5.0 - ctx.horizontal_scroll_offset;
             let mut char_pos = 0;
 
             for (color, text) in spans.iter() {
@@ -352,23 +343,16 @@ impl CodeEditor {
                 let text_end = char_pos + text_len;
 
                 // Check if this token intersects with our segment
-                if text_end > visual_line.start_col
-                    && char_pos < visual_line.end_col
-                {
+                if text_end > visual_line.start_col && char_pos < visual_line.end_col {
                     // Calculate the intersection
                     let segment_start = char_pos.max(visual_line.start_col);
                     let segment_end = text_end.min(visual_line.end_col);
 
-                    let text_start_offset =
-                        segment_start.saturating_sub(char_pos);
-                    let text_end_offset =
-                        text_start_offset + (segment_end - segment_start);
+                    let text_start_offset = segment_start.saturating_sub(char_pos);
+                    let text_end_offset = text_start_offset + (segment_end - segment_start);
 
-                    let (start_byte, end_byte) = char_range_to_byte_range(
-                        text,
-                        text_start_offset,
-                        text_end_offset,
-                    );
+                    let (start_byte, end_byte) =
+                        char_range_to_byte_range(text, text_start_offset, text_end_offset);
 
                     let segment_text = &text[start_byte..end_byte];
 
@@ -384,8 +368,7 @@ impl CodeEditor {
                         segment_start,
                         &marques,
                         *color,
-                        self.show_whitespace
-                            .then_some(self.style.whitespace_color),
+                        self.show_whitespace.then_some(self.style.whitespace_color),
                     );
                 }
 
@@ -411,8 +394,7 @@ impl CodeEditor {
                 visual_line.start_col,
                 &marques,
                 self.style.text_color,
-                self.show_whitespace
-                    .then_some(self.style.whitespace_color),
+                self.show_whitespace.then_some(self.style.whitespace_color),
             );
         }
     }
@@ -451,11 +433,7 @@ impl CodeEditor {
             IndentStyle::Spaces(width) => usize::from(width),
             IndentStyle::Tab => TAB_WIDTH,
         };
-        let levels = indent_guides::guide_levels(
-            &self.buffer,
-            visual_line.logical_line,
-            unit,
-        );
+        let levels = indent_guides::guide_levels(&self.buffer, visual_line.logical_line, unit);
 
         let base_x = ctx.gutter_width + 5.0 - ctx.horizontal_scroll_offset;
         for level in 0..levels {
@@ -544,11 +522,7 @@ impl CodeEditor {
                 self.style.gutter_border,
             );
             for color in [self.style.background, literal.color] {
-                frame.fill_rectangle(
-                    inner_position,
-                    Size::new(inner_side, inner_side),
-                    color,
-                );
+                frame.fill_rectangle(inner_position, Size::new(inner_side, inner_side), color);
             }
         }
     }
@@ -587,8 +561,7 @@ impl CodeEditor {
             .depth_at_line_start(&self.buffer, logical_line);
 
         let line_content = self.buffer.line(logical_line);
-        let indices =
-            bracket_match::bracket_depth_indices(line_content, start_depth);
+        let indices = bracket_match::bracket_depth_indices(line_content, start_depth);
 
         for (col, depth) in indices {
             if col < visual_line.start_col || col >= visual_line.end_col {
@@ -628,8 +601,7 @@ mod tests {
     use crate::canvas_editor::{CHAR_WIDTH, FONT_SIZE, compare_floats};
 
     #[test]
-    fn test_a_swatch_lands_on_the_segment_holding_the_literals_last_character()
-    {
+    fn test_a_swatch_lands_on_the_segment_holding_the_literals_last_character() {
         // A literal spanning columns 30..37 on a line wrapped every 20
         // columns: only the second segment, which holds column 36, draws it.
         assert!(
@@ -654,9 +626,7 @@ mod tests {
         for literal_end_col in 1..=60 {
             let owners = SEGMENTS
                 .iter()
-                .filter(|(start, end)| {
-                    swatch_belongs_to_segment(literal_end_col, *start, *end)
-                })
+                .filter(|(start, end)| swatch_belongs_to_segment(literal_end_col, *start, *end))
                 .count();
 
             assert_eq!(owners, 1, "end column {literal_end_col} has {owners}");
@@ -681,7 +651,13 @@ mod tests {
         let content = "Hello World";
         let (x, w) = calculate_segment_geometry(
             content,
-            &MarquesLigne::vide(), 0, 6, 11, 0.0, FONT_SIZE, CHAR_WIDTH,
+            &MarquesLigne::vide(),
+            0,
+            6,
+            11,
+            0.0,
+            FONT_SIZE,
+            CHAR_WIDTH,
         );
 
         let expected_x = CHAR_WIDTH * 6.0;
@@ -709,7 +685,13 @@ mod tests {
         let content = "你好世界";
         let (x, w) = calculate_segment_geometry(
             content,
-            &MarquesLigne::vide(), 0, 2, 4, 10.0, FONT_SIZE, CHAR_WIDTH,
+            &MarquesLigne::vide(),
+            0,
+            2,
+            4,
+            10.0,
+            FONT_SIZE,
+            CHAR_WIDTH,
         );
 
         let expected_x = 10.0 + FONT_SIZE * 2.0;
@@ -737,7 +719,13 @@ mod tests {
         let content = "Hi你好";
         let (x, w) = calculate_segment_geometry(
             content,
-            &MarquesLigne::vide(), 0, 2, 4, 0.0, FONT_SIZE, CHAR_WIDTH,
+            &MarquesLigne::vide(),
+            0,
+            2,
+            4,
+            0.0,
+            FONT_SIZE,
+            CHAR_WIDTH,
         );
 
         let expected_x = CHAR_WIDTH * 2.0;
@@ -760,7 +748,13 @@ mod tests {
         let content = "Hello";
         let (x, w) = calculate_segment_geometry(
             content,
-            &MarquesLigne::vide(), 0, 0, 0, 0.0, FONT_SIZE, CHAR_WIDTH,
+            &MarquesLigne::vide(),
+            0,
+            0,
+            0,
+            0.0,
+            FONT_SIZE,
+            CHAR_WIDTH,
         );
         assert!((x - 0.0).abs() < f32::EPSILON);
         assert!((w - 0.0).abs() < f32::EPSILON);
@@ -777,7 +771,13 @@ mod tests {
         let content = "0123456789";
         let (x, w) = calculate_segment_geometry(
             content,
-            &MarquesLigne::vide(), 2, 3, 5, 5.0, FONT_SIZE, CHAR_WIDTH,
+            &MarquesLigne::vide(),
+            2,
+            3,
+            5,
+            5.0,
+            FONT_SIZE,
+            CHAR_WIDTH,
         );
 
         let expected_x = 5.0 + CHAR_WIDTH * 1.0;
@@ -805,7 +805,13 @@ mod tests {
         let content = "Hello";
         let (x, w) = calculate_segment_geometry(
             content,
-            &MarquesLigne::vide(), 0, 10, 15, 0.0, FONT_SIZE, CHAR_WIDTH,
+            &MarquesLigne::vide(),
+            0,
+            10,
+            15,
+            0.0,
+            FONT_SIZE,
+            CHAR_WIDTH,
         );
 
         let expected_x = CHAR_WIDTH * 5.0; // Width of "Hello"
@@ -833,7 +839,13 @@ mod tests {
         // Segment covering Emoji
         let (x, w) = calculate_segment_geometry(
             content,
-            &MarquesLigne::vide(), 0, 1, 2, 0.0, FONT_SIZE, CHAR_WIDTH,
+            &MarquesLigne::vide(),
+            0,
+            1,
+            2,
+            0.0,
+            FONT_SIZE,
+            CHAR_WIDTH,
         );
         let expected_x_emoji = CHAR_WIDTH; // 'A'
         let expected_w_emoji = FONT_SIZE; // '👋'
@@ -852,11 +864,16 @@ mod tests {
         // Segment covering Tab
         let (x_tab, w_tab) = calculate_segment_geometry(
             content,
-            &MarquesLigne::vide(), 0, 2, 3, 0.0, FONT_SIZE, CHAR_WIDTH,
+            &MarquesLigne::vide(),
+            0,
+            2,
+            3,
+            0.0,
+            FONT_SIZE,
+            CHAR_WIDTH,
         );
         let expected_x_tab = CHAR_WIDTH + FONT_SIZE; // 'A' + '👋'
-        let expected_w_tab =
-            CHAR_WIDTH * crate::canvas_editor::TAB_WIDTH as f32;
+        let expected_w_tab = CHAR_WIDTH * crate::canvas_editor::TAB_WIDTH as f32;
 
         assert_eq!(
             compare_floats(x_tab, expected_x_tab),
@@ -877,7 +894,13 @@ mod tests {
         let content = "0123456789";
         let (x, w) = calculate_segment_geometry(
             content,
-            &MarquesLigne::vide(), 0, 5, 3, 0.0, FONT_SIZE, CHAR_WIDTH,
+            &MarquesLigne::vide(),
+            0,
+            5,
+            3,
+            0.0,
+            FONT_SIZE,
+            CHAR_WIDTH,
         );
 
         let expected_x = CHAR_WIDTH * 5.0;

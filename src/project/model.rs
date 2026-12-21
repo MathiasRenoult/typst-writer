@@ -70,6 +70,9 @@ pub struct Project {
     /// Nombre de mots visibles dans `document.tw`.
     pub document_words: usize,
 
+    /// Horodatage de la dernière modification connue (secondes epoch).
+    pub modified: u64,
+
     /// Les sources de chapitre héritées, conservées pour compatibilité.
     pub chapters: Vec<Chapter>,
 
@@ -140,33 +143,34 @@ pub fn list_projects() -> Vec<Project> {
         .map(|entry| load(&entry.path()))
         .collect();
 
-    projects.sort_by_key(|project| std::cmp::Reverse(last_modified(project)));
+    projects.sort_by_key(|project| std::cmp::Reverse(project.modified));
 
     projects
 }
 
 /// Horodatage de la modification la plus récente d'un projet.
-fn last_modified(project: &Project) -> u64 {
-    let chapter_modified = project
-        .chapters
+fn calculer_modified(chapters: &[Chapter], document: Option<&Path>, main: &Path) -> u64 {
+    let chapter_modified = chapters
         .iter()
         .map(|chapter| chapter.modified)
         .max()
         .unwrap_or(0);
-    let document_modified = project
-        .document
-        .as_deref()
-        .and_then(|path| std::fs::metadata(path).ok())
-        .and_then(|metadata| metadata.modified().ok())
-        .map(|modified| {
-            modified
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs()
-        })
-        .unwrap_or(0);
+    let mtime = |path: &Path| {
+        std::fs::metadata(path)
+            .ok()
+            .and_then(|metadata| metadata.modified().ok())
+            .map(|modified| {
+                modified
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs()
+            })
+            .unwrap_or(0)
+    };
+    let document_modified = document.map(mtime).unwrap_or(0);
+    let main_modified = mtime(main);
 
-    chapter_modified.max(document_modified)
+    chapter_modified.max(document_modified).max(main_modified)
 }
 
 /// Charge la description d'un projet depuis son dossier.
@@ -212,6 +216,8 @@ pub fn load(dir: &Path) -> Project {
         .map(|path| super::parse_bibliography(path).len())
         .unwrap_or(0);
 
+    let modified = calculer_modified(&chapters, document.as_deref(), &main);
+
     Project {
         problemes,
         dir: dir.to_path_buf(),
@@ -219,6 +225,7 @@ pub fn load(dir: &Path) -> Project {
         main,
         document,
         document_words,
+        modified,
         zotero,
         chapters,
         bibliography,
@@ -1399,6 +1406,7 @@ mod tests {
             main: PathBuf::new(),
             document: None,
             document_words: 0,
+            modified: 0,
             chapters: vec![],
             bibliography: None,
             bibliography_entries: 0,

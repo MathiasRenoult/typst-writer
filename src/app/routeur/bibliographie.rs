@@ -9,6 +9,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         // Le geste de citation ouvre le composeur au curseur : c'est un
         // message de la bibliographie, et son routeur le reçoit comme tel.
         Message::CitationOuvrir => crate::app::composeur::ouvrir_au_curseur(state),
+        Message::CitationDepuisPalette => crate::plugins::bibliographie::preparer_citation(state),
 
         // L'édition d'une référence : une fenêtre, des champs, et une
         // bibliothèque locale à écrire — jamais une notice Zotero.

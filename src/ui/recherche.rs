@@ -1,17 +1,17 @@
 //! La barre de recherche et de remplacement.
 //!
-//! C'est un **outil**, pas une fenêtre modale : elle se pose au-dessus du
-//! document sans intercepter les clics qui ne la touchent pas. On peut donc
-//! continuer à parcourir et à cliquer dans l'éditeur pendant qu'elle est
-//! ouverte, et `Échap` la ferme.
-//!
-//! Le motif est une expression régulière : `$1` dans le remplacement rappelle
-//! un groupe.
+//! Outil discret et non modal, ancré en haut à droite au-dessus du document :
+//! il n'intercepte jamais les clics extérieurs et laisse la lecture libre.
+//! Le remplacement et la liste détaillée des occurrences se déplient à la
+//! demande pour ne pas encombrer l'espace d'écriture.
 
 use crate::app::Message;
 use crate::ui::theme;
-use iced::widget::{Space, button, column, container, row, text, text_input};
-use iced::{Alignment, Element, Length};
+use iced::widget::{Space, button, column, container, row, scrollable, tooltip};
+use iced::{Alignment, Element, Length, Theme};
+
+/// Largeur compacte de la carte flottante.
+const LARGEUR: f32 = 440.0;
 
 /// L'identifiant du champ du motif : la recherche s'ouvre sur lui.
 pub fn id_du_motif() -> iced::widget::Id {
@@ -25,190 +25,254 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
     };
 
     let palette = state.resolved.palette;
+    let mode_regex = etat.mode_regex;
+    let portee_projet = etat.portee_projet;
+    let remplacer_ouvert = etat.remplacer_ouvert && !portee_projet;
+    let liste_visible = portee_projet || (etat.liste_ouverte && !etat.liste_document.is_empty());
 
-    // `Entrée` dans le motif cherche le suivant ; dans le remplacement,
-    // elle remplace l'occurrence courante. Les deux gestes sont ceux qu'on
-    // attend en tapant — ils ne se cherchent pas.
-    let motif = text_input(
-        if etat.mode_regex {
-            "motif — expression régulière"
-        } else {
-            "motif — texte littéral"
-        },
-        &etat.motif,
-    )
-    .on_submit(Message::RechercheSuivant)
-    .id(id_du_motif())
-    .on_input(Message::RechercheMotif)
-    .padding(6)
-    .width(Length::Fill);
-
-    // Le mode de recherche : littéral ou regex — FIND-01.
-    let mode_btn = button(text(if etat.mode_regex { ".*" } else { "Aa" }).size(11))
-        .on_press(Message::RechercheBasculerMode)
-        .padding([4, 8]);
-
-    let portee_btn = button(
-        text(if etat.portee_projet {
-            "Projet"
-        } else {
-            "Document"
-        })
-        .size(11),
-    )
-    .on_press(Message::RechercheBasculerPortee)
-    .padding([4, 8]);
-
-    let remplacement = text_input("remplacement — $1 rappelle un groupe", &etat.remplacement)
-        .on_submit(Message::RechercheRemplacer)
-        .on_input(Message::RechercheRemplacement)
-        .padding(6)
-        .width(Length::Fill);
-
-    let compte = if etat.portee_projet {
+    let compte = if portee_projet {
         if etat.motif.is_empty() {
             String::new()
         } else {
-            format!("{} résultat(s)", etat.resultats_projet.len())
+            etat.resultats_projet.len().to_string()
         }
     } else if etat.occurrences.is_empty() {
         if etat.motif.is_empty() {
             String::new()
         } else {
-            "aucune".to_string()
+            "0".to_string()
         }
     } else {
         format!("{}/{}", etat.courante + 1, etat.occurrences.len())
     };
 
-    let mut haut = row![mode_btn, portee_btn, motif, remplacement]
-        .spacing(theme::jetons::PAS)
+    let motif = theme::champ(
+        palette,
+        if mode_regex {
+            "Expression régulière…"
+        } else if portee_projet {
+            "Chercher dans le projet…"
+        } else {
+            "Rechercher…"
+        },
+        &etat.motif,
+    )
+    .id(id_du_motif())
+    .on_input(Message::RechercheMotif)
+    .on_submit(Message::RechercheSuivant)
+    .padding([5, 8])
+    .width(Length::Fill);
+
+    let mut ligne = row![].spacing(3).align_y(Alignment::Center);
+
+    if !portee_projet {
+        ligne = ligne.push(theme::infobulle(
+            palette,
+            button(theme::icon(
+                if remplacer_ouvert {
+                    lucide_icons::iced::icon_chevron_down::<Theme>()
+                } else {
+                    lucide_icons::iced::icon_chevron_right::<Theme>()
+                },
+                13.0,
+                if remplacer_ouvert {
+                    palette.accent
+                } else {
+                    palette.text_muted
+                },
+            ))
+            .on_press(Message::RechercheBasculerRemplacer)
+            .padding([4, 5])
+            .style(move |_, s| theme::bouton_discret(s, palette)),
+            if remplacer_ouvert {
+                "Masquer le remplacement"
+            } else {
+                "Remplacer"
+            },
+            tooltip::Position::Bottom,
+        ));
+    }
+
+    ligne = ligne.push(motif);
+
+    if !compte.is_empty() {
+        let couleur_compte = if compte == "0" {
+            palette.danger
+        } else {
+            palette.text_muted
+        };
+        ligne = ligne.push(
+            container(
+                palette
+                    .label(compte)
+                    .size(theme::jetons::DETAIL)
+                    .color(couleur_compte),
+            )
+            .padding([0, 4]),
+        );
+    }
+
+    if !portee_projet {
+        ligne = ligne.push(theme::infobulle(
+            palette,
+            button(theme::icon(
+                lucide_icons::iced::icon_arrow_up::<Theme>(),
+                12.0,
+                palette.text_muted,
+            ))
+            .on_press(Message::RecherchePrecedent)
+            .padding([4, 5])
+            .style(move |_, s| theme::bouton_discret(s, palette)),
+            "Précédent (Maj+F3)",
+            tooltip::Position::Bottom,
+        ));
+        ligne = ligne.push(theme::infobulle(
+            palette,
+            button(theme::icon(
+                lucide_icons::iced::icon_arrow_down::<Theme>(),
+                12.0,
+                palette.text_muted,
+            ))
+            .on_press(Message::RechercheSuivant)
+            .padding([4, 5])
+            .style(move |_, s| theme::bouton_discret(s, palette)),
+            "Suivant (Entrée / F3)",
+            tooltip::Position::Bottom,
+        ));
+    }
+
+    ligne = ligne.push(theme::infobulle(
+        palette,
+        button(palette.label("Aa").size(theme::jetons::DETAIL))
+            .on_press(Message::RechercheBasculerCasse)
+            .padding([3, 6])
+            .style(move |_, s| theme::bouton_pilule(s, palette, etat.respecter_casse)),
+        "Respecter la casse",
+        tooltip::Position::Bottom,
+    ));
+
+    ligne = ligne.push(theme::infobulle(
+        palette,
+        button(palette.label("Mot").size(theme::jetons::DETAIL))
+            .on_press(Message::RechercheBasculerMotEntier)
+            .padding([3, 6])
+            .style(move |_, s| theme::bouton_pilule(s, palette, etat.mot_entier)),
+        "Mot entier uniquement",
+        tooltip::Position::Bottom,
+    ));
+
+    ligne = ligne.push(theme::infobulle(
+        palette,
+        button(palette.label(".*").size(theme::jetons::DETAIL))
+            .on_press(Message::RechercheBasculerMode)
+            .padding([3, 6])
+            .style(move |_, s| theme::bouton_pilule(s, palette, mode_regex)),
+        if mode_regex {
+            "Mode regex actif (cliquer pour texte littéral)"
+        } else {
+            "Expression régulière"
+        },
+        tooltip::Position::Bottom,
+    ));
+
+    ligne = ligne.push(theme::infobulle(
+        palette,
+        button(
+            palette
+                .label(if portee_projet { "Projet" } else { "Doc" })
+                .size(theme::jetons::DETAIL),
+        )
+        .on_press(Message::RechercheBasculerPortee)
+        .padding([3, 6])
+        .style(move |_, s| theme::bouton_pilule(s, palette, portee_projet)),
+        if portee_projet {
+            "Mode projet actif (cliquer pour limiter au document)"
+        } else {
+            "Chercher dans tout le projet"
+        },
+        tooltip::Position::Bottom,
+    ));
+
+    if !portee_projet && !etat.liste_document.is_empty() {
+        let ouverte = etat.liste_ouverte;
+        ligne = ligne.push(theme::infobulle(
+            palette,
+            button(theme::icon(
+                lucide_icons::iced::icon_list_ordered::<Theme>(),
+                12.0,
+                if ouverte {
+                    palette.accent
+                } else {
+                    palette.text_muted
+                },
+            ))
+            .on_press(Message::RechercheBasculerListe)
+            .padding([4, 5])
+            .style(move |_, s| theme::bouton_pilule(s, palette, ouverte)),
+            if ouverte {
+                "Masquer la liste des occurrences"
+            } else {
+                "Afficher la liste des occurrences"
+            },
+            tooltip::Position::Bottom,
+        ));
+    }
+
+    ligne = ligne.push(theme::infobulle(
+        palette,
+        button(theme::icon(
+            lucide_icons::iced::icon_x::<Theme>(),
+            13.0,
+            palette.text_muted,
+        ))
+        .on_press(Message::RechercheFermer)
+        .padding([4, 5])
+        .style(move |_, s| theme::bouton_discret(s, palette)),
+        "Fermer (Échap)",
+        tooltip::Position::Bottom,
+    ));
+
+    let mut corps = column![ligne].spacing(6);
+
+    if remplacer_ouvert {
+        let placeholder = if mode_regex {
+            "Remplacer par ($1 = groupe)…"
+        } else {
+            "Remplacer par…"
+        };
+        let ligne_remplacer = row![
+            theme::champ(palette, placeholder, &etat.remplacement)
+                .on_input(Message::RechercheRemplacement)
+                .on_submit(Message::RechercheRemplacer)
+                .padding([5, 8])
+                .width(Length::Fill),
+            button(palette.label("Remplacer").size(theme::jetons::DETAIL))
+                .on_press(Message::RechercheRemplacer)
+                .padding(theme::jetons::PAD_BOUTON_COMPACT)
+                .style(move |_, s| theme::bouton_secondaire(s, palette)),
+            theme::infobulle(
+                palette,
+                button(palette.label("Tout").size(theme::jetons::DETAIL))
+                    .on_press(Message::RechercheRemplacerTout)
+                    .padding(theme::jetons::PAD_BOUTON_COMPACT)
+                    .style(move |_, s| theme::bouton_secondaire(s, palette)),
+                "Remplacer toutes les occurrences",
+                tooltip::Position::Bottom,
+            ),
+        ]
+        .spacing(4)
         .align_y(Alignment::Center);
 
-    haut = haut.push(
-        palette
-            .label(compte)
-            .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
-    );
+        corps = corps.push(ligne_remplacer);
 
-    let mut actions = row![].spacing(6);
-
-    if !etat.portee_projet {
-        for (libelle, message) in [
-            ("Précédent", Message::RecherchePrecedent),
-            ("Suivant", Message::RechercheSuivant),
-            ("Remplacer", Message::RechercheRemplacer),
-            ("Tout remplacer", Message::RechercheRemplacerTout),
-        ] {
-            actions = actions.push(
-                button(text(libelle).size(11))
-                    .on_press(message)
-                    .padding([4, 8]),
-            );
-        }
-    }
-
-    actions = actions.push(
-        button(text("Fermer").size(11))
-            .on_press(Message::RechercheFermer)
-            .padding([4, 8]),
-    );
-
-    let mut corps = column![haut, actions].spacing(8);
-
-    if etat.portee_projet {
-        for resultat in etat.resultats_projet.iter().take(10) {
-            corps = corps.push(
-                button(
-                    palette
-                        .label(format!(
-                            "{}:{} — {}",
-                            resultat.chemin, resultat.ligne, resultat.extrait
-                        ))
-                        .size(theme::jetons::DETAIL),
-                )
-                .on_press(Message::RechercheProjetOuvrir(
-                    resultat.chemin.clone(),
-                    resultat.debut,
-                    resultat.fin,
-                ))
-                .padding([2, 4])
-                .width(Length::Fill)
-                .style(button::text),
-            );
-        }
-        if etat.resultats_projet.len() > 10 {
+        if let Some((avant, apres)) = etat.apercu.get(etat.courante) {
             corps = corps.push(
                 palette
-                    .label(format!(
-                        "… et {} autre(s)",
-                        etat.resultats_projet.len() - 10
-                    ))
-                    .size(theme::jetons::DETAIL)
+                    .label(format!("« {avant} » → « {apres} »"))
+                    .size(theme::jetons::CHAPEAU)
                     .color(palette.text_muted),
             );
         }
-        if !etat.motif.is_empty() && etat.resultats_projet.is_empty() {
-            corps = corps.push(
-                palette
-                    .label("Aucune occurrence dans les sources du projet.")
-                    .size(theme::jetons::DETAIL)
-                    .color(palette.text_muted),
-            );
-        }
-    }
-
-    // Les occurrences du document, avec leur ligne : la même lecture que la
-    // portée Projet, sans quitter le document. Un clic y va.
-    if !etat.portee_projet {
-        for (rang, occurrence) in etat.liste_document.iter().take(10).enumerate() {
-            let courant = rang == etat.courante;
-            let couleur = if courant {
-                palette.accent
-            } else {
-                palette.text_muted
-            };
-
-            corps = corps.push(
-                button(
-                    palette
-                        .label(format!(
-                            "L{}:{} — {}",
-                            occurrence.ligne, occurrence.colonne, occurrence.extrait
-                        ))
-                        .size(theme::jetons::DETAIL)
-                        .color(couleur),
-                )
-                .on_press(Message::RechercheAller(rang))
-                .padding([2, 4])
-                .width(Length::Fill)
-                .style(button::text),
-            );
-        }
-
-        if etat.liste_document.len() > 10 {
-            corps = corps.push(
-                palette
-                    .label(format!(
-                        "… et {} autre(s) occurrence(s)",
-                        etat.liste_document.len() - 10
-                    ))
-                    .size(theme::jetons::DETAIL)
-                    .color(palette.text_muted),
-            );
-        }
-    }
-
-    // L'aperçu des changements : ce que l'occurrence courante devient —
-    // voir avant de remplacer (R6).
-    if let Some((avant, apres)) = etat.apercu.get(etat.courante) {
-        corps = corps.push(
-            palette
-                .label(format!("« {avant} » devient « {apres} »"))
-                .size(theme::jetons::DETAIL)
-                .color(palette.text_muted),
-        );
     }
 
     if let Some(erreur) = etat.erreur.as_ref() {
@@ -220,20 +284,123 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
         );
     }
 
-    let fenetre = container(corps)
-        .padding(12)
-        .width(Length::Fill)
+    if liste_visible {
+        if portee_projet {
+            if etat.resultats_projet.is_empty() {
+                if !etat.motif.is_empty() {
+                    corps = corps.push(theme::separateur_horizontal(palette));
+                    corps = corps.push(
+                        palette
+                            .label("Aucune occurrence dans le projet.")
+                            .size(theme::jetons::DETAIL)
+                            .color(palette.text_muted),
+                    );
+                }
+            } else {
+                let mut liste = column![].spacing(2);
+                for resultat in etat.resultats_projet.iter().take(40) {
+                    liste = liste.push(
+                        button(
+                            column![
+                                palette
+                                    .label_gras(format!("{}:{}", resultat.chemin, resultat.ligne))
+                                    .size(theme::jetons::CHAPEAU)
+                                    .color(palette.accent),
+                                palette
+                                    .label(resultat.extrait.clone())
+                                    .size(theme::jetons::DETAIL)
+                                    .color(palette.text),
+                            ]
+                            .spacing(1),
+                        )
+                        .on_press(Message::RechercheProjetOuvrir(
+                            resultat.chemin.clone(),
+                            resultat.debut,
+                            resultat.fin,
+                        ))
+                        .padding([4, 6])
+                        .width(Length::Fill)
+                        .style(move |_, s| theme::bouton_liste(s, palette, false)),
+                    );
+                }
+                if etat.resultats_projet.len() > 40 {
+                    liste = liste.push(
+                        palette
+                            .label(format!(
+                                "… et {} autre(s) résultat(s)",
+                                etat.resultats_projet.len() - 40
+                            ))
+                            .size(theme::jetons::CHAPEAU)
+                            .color(palette.text_muted),
+                    );
+                }
+                corps = corps.push(theme::separateur_horizontal(palette));
+                corps = corps.push(
+                    container(scrollable(liste))
+                        .max_height((state.window_size.height - 200.0).clamp(100.0, 220.0))
+                        .width(Length::Fill),
+                );
+            }
+        } else {
+            let mut liste = column![].spacing(2);
+            for (rang, occurrence) in etat.liste_document.iter().take(40).enumerate() {
+                let courant = rang == etat.courante;
+                let couleur = if courant {
+                    palette.accent
+                } else {
+                    palette.text_muted
+                };
+                liste = liste.push(
+                    button(
+                        palette
+                            .label(format!(
+                                "L{}:{} — {}",
+                                occurrence.ligne, occurrence.colonne, occurrence.extrait
+                            ))
+                            .size(theme::jetons::DETAIL)
+                            .color(couleur),
+                    )
+                    .on_press(Message::RechercheAller(rang))
+                    .padding([3, 6])
+                    .width(Length::Fill)
+                    .style(move |_, s| theme::bouton_liste(s, palette, courant)),
+                );
+            }
+            if etat.liste_document.len() > 40 {
+                liste = liste.push(
+                    palette
+                        .label(format!(
+                            "… et {} autre(s) occurrence(s)",
+                            etat.liste_document.len() - 40
+                        ))
+                        .size(theme::jetons::CHAPEAU)
+                        .color(palette.text_muted),
+                );
+            }
+            corps = corps.push(theme::separateur_horizontal(palette));
+            corps = corps.push(
+                container(scrollable(liste))
+                    .max_height((state.window_size.height - 200.0).clamp(90.0, 180.0))
+                    .width(Length::Fill),
+            );
+        }
+    }
+
+    let largeur = LARGEUR.min((state.window_size.width - 32.0).max(260.0));
+    let carte = container(corps)
+        .padding([7, 9])
+        .width(Length::Fixed(largeur))
         .style(theme::panneau(palette));
 
-    // Pas de voile : la barre ne prend que sa propre surface. Cliquer dans
-    // le texte, faire défiler, sélectionner — tout reste possible pendant
-    // qu'elle est ouverte. Le décalage la laisse sous la barre d'outils.
-    container(fenetre)
+    // Ancrée en haut à droite sous la barre d'outils : jamais de voile,
+    // laisse le panneau latéral et la zone de rédaction dégagés.
+    container(carte)
         .width(Length::Fill)
         .height(Length::Fill)
-        .center_x(Length::Fill)
+        .align_x(iced::alignment::Horizontal::Right)
+        .align_y(iced::alignment::Vertical::Top)
         .padding(iced::Padding {
-            top: 56.0,
+            top: 48.0,
             right: 16.0,
             bottom: 16.0,
             left: 16.0,

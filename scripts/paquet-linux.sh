@@ -28,9 +28,17 @@ echo "==> Assemblage de ${nom}"
 rm -rf "$dossier"
 mkdir -p "$dossier/bin" \
          "$dossier/share/applications" \
+         "$dossier/share/icons/hicolor/scalable/apps" \
+         "$dossier/share/icons/hicolor/256x256/apps" \
          "$dossier/share/doc/typst-writer"
 
 cp target/release/typst-writer "$dossier/bin/typst-writer"
+if [ -f assets/typst-writer.svg ]; then
+    cp assets/typst-writer.svg "$dossier/share/icons/hicolor/scalable/apps/typst-writer.svg"
+fi
+if [ -f assets/typst-writer.png ]; then
+    cp assets/typst-writer.png "$dossier/share/icons/hicolor/256x256/apps/typst-writer.png"
+fi
 cp README.md CHANGELOG.md RELEASE_NOTES.md "$dossier/share/doc/typst-writer/"
 # Dans le paquet, le guide est installé à côté du README, pas dans docs/ :
 # les liens du README doivent rester valables une fois installé.
@@ -40,8 +48,7 @@ if [ -f LICENSE ]; then
     cp LICENSE "$dossier/share/doc/typst-writer/"
 fi
 
-# L'entrée de menu : sans icône inventée — le dessin appartient à
-# l'application quand elle en aura un. `%f` passe le fichier au programme :
+# L'entrée de menu : avec son icône officielle. `%f` passe le fichier au programme :
 # un `.tw` de projet s'ouvre d'un double-clic et se décompresse.
 cat > "$dossier/share/applications/typst-writer.desktop" <<'BUREAU'
 [Desktop Entry]
@@ -49,6 +56,8 @@ Type=Application
 Name=Typst Writer
 Comment=Écrire en Typst, avec le rendu du document final
 Exec=typst-writer %f
+Icon=typst-writer
+StartupWMClass=typst-writer
 Terminal=false
 Categories=Office;TextEditor;
 MimeType=application/x-typst-writer;

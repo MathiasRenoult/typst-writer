@@ -5,8 +5,8 @@
 //! (bug-report-7, point 15 — « je n'aime pas qu'il y ait le texte de
 //! renvoi qui soit affiché »).
 
-use iced::widget::{button, column, container, row, text_input};
-use iced::{Element, Length, Theme};
+use iced::widget::{Space, column, container, row};
+use iced::{Alignment, Element, Length, Theme};
 
 use crate::app::Message;
 use crate::app::state::State;
@@ -15,34 +15,45 @@ use crate::ui::theme::{self, Palette};
 /// Le panneau — vide quand aucune note n'est en cours.
 pub fn view(state: &State) -> Element<'_, Message> {
     let Some(note) = state.note_dialogue.as_ref() else {
-        return iced::widget::Space::new().into();
+        return Space::new().into();
     };
     let palette: Palette = state.resolved.palette;
 
     let carte = container(
         column![
-            palette
-                .label("La note de bas de page")
-                .size(theme::jetons::SAILLANT),
-            text_input("écrivez la note…", note)
+            row![
+                theme::icon(
+                    lucide_icons::iced::icon_text_quote::<Theme>(),
+                    16.0,
+                    palette.accent,
+                ),
+                palette
+                    .label_gras("Note de bas de page")
+                    .size(theme::jetons::TITRE),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+            theme::champ(palette, "Écrivez le texte de la note…", note)
                 .id(iced::widget::Id::new(crate::app::state::ID_NOTE_CHAMP))
                 .on_input(Message::NoteTexte)
                 .on_submit(Message::NoteValider)
-                .padding(6)
                 .width(Length::Fixed(480.0)),
             row![
-                button(palette.label("Poser la note").size(theme::jetons::DETAIL),)
-                    .on_press(Message::NoteValider)
-                    .padding([5, 12]),
-                button(palette.label("Annuler").size(theme::jetons::DETAIL))
-                    .on_press(Message::NoteAnnuler)
-                    .padding([5, 12]),
+                theme::touche_clavier(palette, "Entrée"),
+                palette
+                    .label("Insérer")
+                    .size(theme::jetons::CHAPEAU)
+                    .color(palette.text_muted),
+                Space::new().width(Length::Fill),
+                theme::action_secondaire(palette, "Annuler", Message::NoteAnnuler),
+                theme::action_principale(palette, "Insérer la note", Some(Message::NoteValider)),
             ]
-            .spacing(8),
+            .spacing(theme::jetons::PAS)
+            .align_y(Alignment::Center),
         ]
-        .spacing(10),
+        .spacing(12),
     )
-    .padding(18)
+    .padding(20)
     .style(theme::panneau(palette));
 
     crate::ui::voile(
@@ -53,7 +64,3 @@ pub fn view(state: &State) -> Element<'_, Message> {
             .center_y(Length::Fill),
     )
 }
-
-// `Theme` est nommé par les génériques des widgets ; inutilisé en surface.
-#[allow(dead_code)]
-fn _theme_est_nomme(_: Theme) {}

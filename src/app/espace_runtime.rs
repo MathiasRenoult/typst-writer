@@ -10,6 +10,115 @@ use std::path::PathBuf;
 #[path = "espace_epreuves.rs"]
 mod epreuves;
 
+#[cfg(test)]
+fn espace_isole() -> State {
+    assert_eq!(
+        std::env::var("TYPST_WRITER_TEST_ESPACE").as_deref(),
+        Ok("1")
+    );
+    assert!(PathBuf::from(std::env::var_os("HOME").unwrap()).starts_with(std::env::temp_dir()));
+    let mut state = State::new();
+    let _ = update(&mut state, Message::AccueilPasser);
+    state
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn un_onglet_masque_est_sauve_mais_ne_compose_pas() {
+    let mut state = espace_isole();
+    let premier = state.espace.active;
+    let chemin = state.editor.path.clone().unwrap();
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste("FOND ".into())),
+    );
+    let contenu = state.editor.content();
+    assert!(contenu.contains("FOND "));
+    state.ouvrir_projet_espace(crate::project::create("second").unwrap(), Ouverture::Nouvel);
+    let second = state.espace.active;
+    assert_ne!(second, premier);
+    state.layout.sidebar_visible = true;
+    state.sommaire_replie = false;
+    let _ = update(&mut state, Message::RenderTick);
+    assert!(
+        !state.render.seen.is_empty(),
+        "le sommaire actif demande ses pages"
+    );
+    assert!(
+        state.espace.vues[&premier].render.seen.is_empty(),
+        "aucune empreinte à calculer pour le document masqué"
+    );
+    let _ = update(&mut state, Message::SaveTick);
+    assert_eq!(std::fs::read_to_string(chemin).unwrap(), contenu);
+    // Une scission rend l'autre document visible même sans lui donner le clavier.
+    state.espace.deplacer(
+        second,
+        state.espace.focus,
+        Some(iced::widget::pane_grid::Edge::Right),
+    );
+    let _ = update(&mut state, Message::RenderTick);
+    assert!(!state.espace.vues[&premier].render.seen.is_empty());
+    assert_eq!(state.espace.active, second);
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_fond_emprunte_les_normes_sans_relire_les_projets() {
+    let mut state = espace_isole();
+    let premier = state.espace.active;
+    let cle = state.cle_document().unwrap();
+    assert!(state.reglages.fonctionnalites.bibliographie);
+    let second = crate::project::create("sans-bibliographie").unwrap();
+    let mut norme = state.reglages.clone();
+    norme.fonctionnalites.bibliographie = false;
+    let fichier = norme.ecrire().unwrap();
+    std::fs::write(second.join(crate::mise_en_page::REGLAGES), &fichier).unwrap();
+    state.ouvrir_projet_espace(second.clone(), Ouverture::Nouvel);
+    let actif = state.espace.active;
+    assert_ne!(actif, premier);
+    assert!(!state.reglages.fonctionnalites.bibliographie);
+    state.layout.sidebar_visible = false;
+
+    // Le disque a changé après l'ouverture. Seul un vrai changement de
+    // projet doit le relire : le fond garde les normes chargées du premier.
+    std::fs::write(cle.0.join(crate::mise_en_page::REGLAGES), fichier).unwrap();
+    let debut = std::time::Instant::now();
+    for _ in 0..32 {
+        let _ = update(&mut state, Message::RenderTick);
+        let _ = update(&mut state, Message::SaveTick);
+        let _ = update(
+            &mut state,
+            Message::RetourVue(
+                premier,
+                Box::new(Message::SurvolReference(Some("vue".into()))),
+            ),
+        );
+        let _ = update(
+            &mut state,
+            Message::RetourDocument(
+                cle.clone(),
+                Box::new(Message::ReferencesFiltrer("document".into())),
+            ),
+        );
+    }
+    eprintln!("32 cycles de fond sur deux projets : {:?}", debut.elapsed());
+    assert_eq!(state.espace.active, actif);
+    assert_eq!(state.project.dir, second);
+    assert!(!state.reglages.fonctionnalites.bibliographie);
+    let biblio = &state.espace.vues[&premier].plugins.bibliographie;
+    assert_eq!(biblio.survol.as_deref(), Some("vue"));
+    assert_eq!(biblio.filtre, "document");
+    let _ = update(&mut state, Message::VueChoisir(premier));
+    assert_eq!(state.project.dir, cle.0);
+    assert!(!state.reglages.fonctionnalites.bibliographie);
+}
+
+#[derive(PartialEq)]
+enum Bascule {
+    Activation,
+    Fond,
+}
+
 impl State {
     pub(crate) fn initialiser_espace(&mut self, disposition: Option<Disposition>) {
         if let Some(verrou) = self.verrou.take() {
@@ -90,16 +199,20 @@ impl State {
         }
         let mut active = vues.remove(&wanted).unwrap();
         active.echanger(self);
+        // Le focus restauré peut différer du dernier projet de la session.
+        if active.project.dir != self.project.dir {
+            self.refresh_context();
+        }
         self.espace.active = wanted;
         self.espace.vues = vues;
         self.enregistrer_source();
         let ids: Vec<_> = self.espace.vues.keys().copied().collect();
         for id in ids {
-            self.changer_contexte(id);
+            self.changer_contexte(id, Bascule::Activation);
             self.enregistrer_source();
             self.actualiser_typst();
         }
-        self.changer_contexte(wanted);
+        self.changer_contexte(wanted, Bascule::Activation);
         self.actualiser_typst();
     }
 
@@ -185,7 +298,7 @@ impl State {
 
     /// Déplace les contextes, pas leur texte. Ne change pas le focus logique :
     /// les tâches de fond empruntent une vue puis rendent immédiatement la main.
-    fn changer_contexte(&mut self, id: VueId) -> bool {
+    fn changer_contexte(&mut self, id: VueId, bascule: Bascule) -> bool {
         if id == self.espace.active {
             return true;
         }
@@ -193,15 +306,25 @@ impl State {
             return false;
         };
         let ancien = self.espace.active;
-        let ancien_projet = self.project.dir.clone();
         vue.echanger(self);
-        self.espace.vues.insert(ancien, vue);
         self.espace.active = id;
-
-        // Le panneau latéral lit les normes **du projet affiché** : changer
-        // de vue peut changer de projet, et donc d'add-ons actifs. Le
-        // contexte relu recharge les normes avec le reste.
-        if self.project.dir != ancien_projet {
+        let mut relire = false;
+        if self.project.dir != vue.project.dir {
+            // Les normes suivent le projet, pas l'onglet. Réutiliser la boîte
+            // libérée par le projet entrant pour ranger celles du sortant.
+            let reserve = self.espace.normes_en_reserve.remove(&self.project.dir);
+            relire = bascule == Bascule::Activation || reserve.is_none();
+            let mut normes = reserve.unwrap_or_default();
+            std::mem::swap(&mut normes.reglages, &mut self.reglages);
+            std::mem::swap(&mut normes.norme_document, &mut self.norme_document);
+            self.espace
+                .normes_en_reserve
+                .insert(vue.project.dir.clone(), normes);
+        }
+        self.espace.vues.insert(ancien, vue);
+        // Une activation réelle ou une invalidation relit le contexte. Un
+        // emprunt ordinaire ne rescanne ni le projet ni la bibliothèque.
+        if relire {
             self.refresh_context();
         }
         true
@@ -218,7 +341,7 @@ impl State {
         ids.push(ancien);
         let mut erreur = None;
         for id in ids {
-            if !self.changer_contexte(id)
+            if !self.changer_contexte(id, Bascule::Activation)
                 || self.project.dir != projet
                 || !self.editor.is_modified()
             {
@@ -238,7 +361,7 @@ impl State {
                 break;
             }
         }
-        self.changer_contexte(ancien);
+        self.changer_contexte(ancien, Bascule::Activation);
         if let Some(erreur) = erreur {
             Err(erreur)
         } else {
@@ -325,6 +448,7 @@ impl State {
                 self.espace.grille.close(panneau);
             }
         }
+        self.espace.normes_en_reserve.remove(projet);
         self.espace.documents.retain(|(dir, _), _| dir != projet);
         self.espace.disques.retain(|(dir, _), _| dir != projet);
         self.espace.compilations.retain(|(dir, _)| dir != projet);
@@ -351,6 +475,11 @@ impl State {
         ancien: &std::path::Path,
         nouveau: &std::path::Path,
     ) {
+        if let Some(normes) = self.espace.normes_en_reserve.remove(ancien) {
+            self.espace
+                .normes_en_reserve
+                .insert(nouveau.to_owned(), normes);
+        }
         let projet = crate::project::load(nouveau);
         let chemin_deplace = |chemin: &std::path::Path| {
             chemin
@@ -426,7 +555,7 @@ impl State {
         if id == self.espace.active {
             return;
         }
-        if !self.changer_contexte(id) {
+        if !self.changer_contexte(id, Bascule::Activation) {
             return;
         }
         for (p, panneau) in self.espace.grille.iter_mut() {
@@ -652,6 +781,15 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         // Ces gestes déplacent ou retirent les clés des documents : aucune
         // source ne doit être empruntée par une transaction pendant l'opération.
         Message::ProjetValider => super::update_interne(state, Message::ProjetValider),
+        Message::NormesLotAppliquer => {
+            // Un lot peut modifier un projet sans activer aucune de ses vues.
+            if let Some(lot) = &state.normes_lot {
+                for dir in &lot.cibles {
+                    state.espace.normes_en_reserve.remove(dir);
+                }
+            }
+            transaction(state, Message::NormesLotAppliquer)
+        }
         Message::ProjetSupprimer(dir) => {
             super::update_interne(state, Message::ProjetSupprimer(dir))
         }
@@ -670,7 +808,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             let note_precedente = state.note.take();
             let mut probleme = None;
             for id in ids {
-                if !state.changer_contexte(id) || !state.editor.is_modified() {
+                if !state.changer_contexte(id, Bascule::Activation) || !state.editor.is_modified() {
                     continue;
                 }
                 let _ = transaction(state, Message::SaveFile);
@@ -689,7 +827,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                     break;
                 }
             }
-            state.changer_contexte(ancien);
+            state.changer_contexte(ancien, Bascule::Activation);
             if let Some(probleme) = probleme {
                 state.note = Some(Note::erreur(probleme));
                 return Task::none();
@@ -719,10 +857,10 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             }
             let mut tasks = Vec::new();
             for id in ids {
-                state.changer_contexte(id);
+                state.changer_contexte(id, Bascule::Fond);
                 tasks.push(transaction(state, (*message).clone()));
             }
-            state.changer_contexte(ancien);
+            state.changer_contexte(ancien, Bascule::Fond);
             Task::batch(tasks)
         }
         Message::RetourVue(id, message) => {
@@ -737,14 +875,14 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 return Task::none();
             }
             let ancien = state.espace.active;
-            if !state.changer_contexte(id) {
+            if !state.changer_contexte(id, Bascule::Fond) {
                 return Task::none();
             }
             // Les résultats des tâches reviennent à la vue qui les a
             // lancées : étiquetés, ils ne se perdent pas dans la vue
             // active (bug-report-9).
             let task = update(state, *message).map(move |m| etiqueter(id, m));
-            state.changer_contexte(ancien);
+            state.changer_contexte(ancien, Bascule::Fond);
             task
         }
         Message::VersVue(id, message) => {
@@ -827,6 +965,23 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         Message::SplitterReleased if state.panneau_glisse.is_some() => {
             update(state, Message::PanneauPoser)
         }
+        // Fin d'un clic ou d'un glisser-déposer de projet dans la bibliothèque.
+        Message::SplitterReleased if state.drag_projet.is_some() => {
+            if state.drag_projet_actif {
+                let Some(cible) = state.drag_etagere.clone() else {
+                    state.annuler_drag_projet();
+                    return Task::none();
+                };
+                return update(state, Message::DragPoser(cible));
+            }
+            let dir = state.drag_projet_dir.clone();
+            state.annuler_drag_projet();
+            if let Some(dir) = dir {
+                update(state, Message::ProjetCliquer(dir))
+            } else {
+                Task::none()
+            }
+        }
         Message::OngletPoser => {
             let glisse = state.espace.glisse.take();
             let cible = state.espace.cible.take();
@@ -891,16 +1046,23 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         }
         Message::VueFermer(id) => {
             if state.espace.vues.is_empty() {
-                return Task::none();
+                // Dernier onglet : enregistrer proprement et ouvrir la bibliothèque
+                // pour que l'utilisateur retrouve ses projets sans bouton muet.
+                let task = transaction(state, Message::SaveFile);
+                if state.editor.is_modified() {
+                    return task;
+                }
+                state.projets_vue = false;
+                return crate::app::routeur::projets::traiter(state, Message::ProjetsVue);
             }
             let ancien = state.espace.active;
-            if !state.changer_contexte(id) {
+            if !state.changer_contexte(id, Bascule::Activation) {
                 return Task::none();
             }
             // Sauvegarde réussie avant de retirer la dernière projection.
             let task = transaction(state, Message::SaveFile);
             if state.editor.is_modified() {
-                state.changer_contexte(ancien);
+                state.changer_contexte(ancien, Bascule::Activation);
                 return task;
             }
             let suivant = state
@@ -910,8 +1072,16 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 .copied()
                 .find(|v| *v != id)
                 .unwrap();
-            state.changer_contexte(suivant);
-            state.espace.vues.remove(&id);
+            state.changer_contexte(suivant, Bascule::Activation);
+            if let Some(fermee) = state.espace.vues.remove(&id)
+                && !state
+                    .espace
+                    .vues
+                    .values()
+                    .any(|v| v.project.dir == fermee.project.dir)
+            {
+                state.espace.normes_en_reserve.remove(&fermee.project.dir);
+            }
             let origine = state
                 .espace
                 .grille
@@ -974,23 +1144,29 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::SaveTick | Message::RenderTick if !state.espace.transaction => {
-            let rendu = matches!(message, Message::RenderTick);
             let ancien = state.espace.active;
-            let mut ids: Vec<_> = state.espace.vues.keys().copied().collect();
+            // Le calcul de l'empreinte de rendu relit l'assemblage. Seuls
+            // les onglets visibles (un par panneau) en ont besoin. La
+            // sauvegarde, elle, passe aussi sur les vues masquées ou remplacées.
+            let mut ids: Vec<_> = if matches!(message, Message::RenderTick) {
+                state
+                    .espace
+                    .grille
+                    .iter()
+                    .filter_map(|(_, p)| p.onglets.get(p.actif).copied())
+                    .filter(|&id| id != ancien)
+                    .collect()
+            } else {
+                state.espace.vues.keys().copied().collect()
+            };
             ids.push(ancien);
             let mut tasks = Vec::new();
             for id in ids {
-                state.changer_contexte(id);
-                tasks.push(transaction(
-                    state,
-                    if rendu {
-                        Message::RenderTick
-                    } else {
-                        Message::SaveTick
-                    },
-                ));
+                if state.changer_contexte(id, Bascule::Fond) {
+                    tasks.push(transaction(state, message.clone()));
+                }
             }
-            state.changer_contexte(ancien);
+            state.changer_contexte(ancien, Bascule::Fond);
             Task::batch(tasks)
         }
         message => {

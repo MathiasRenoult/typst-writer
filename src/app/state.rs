@@ -38,10 +38,23 @@ pub enum PreviewZoomMode {
 /// L'outil de tableau : la grille s'écrit, il n'y a qu'à choisir sa taille.
 #[derive(Clone)]
 pub struct TableauDialogue {
+    pub erreur: Option<&'static str>,
     pub rangs: String,
     pub colonnes: String,
     /// Le titre du tableau, vide pour un tableau sans légende.
     pub titre: String,
+}
+
+/// Ce qui a déjà configuré les plugins d'un contexte : son projet, les
+/// paramètres de ses normes et ses add-ons actifs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConfigurationAppliquee {
+    /// Le projet dont les plugins ont été configurés.
+    pub projet: std::path::PathBuf,
+    /// Les paramètres de ses normes.
+    pub parametres: crate::mise_en_page::modele::ParametresPlugins,
+    /// Ses add-ons actifs.
+    pub fonctionnalites: crate::mise_en_page::modele::Fonctionnalites,
 }
 
 /// Le mode d'une fenêtre d'éditeur : ce qu'elle montre.
@@ -126,6 +139,35 @@ pub struct ProjetDialogue {
 
     /// `None` pour créer ; le dossier pour renommer.
     pub cible: Option<std::path::PathBuf>,
+}
+
+/// Ordre de tri dans la bibliothèque.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TriBibliotheque {
+    #[default]
+    Recents,
+    Nom,
+    Mots,
+}
+
+impl TriBibliotheque {
+    pub const TOUS: [Self; 3] = [Self::Recents, Self::Nom, Self::Mots];
+
+    pub fn libelle(self) -> &'static str {
+        match self {
+            Self::Recents => "Récents",
+            Self::Nom => "A–Z",
+            Self::Mots => "Volume",
+        }
+    }
+}
+
+/// Disposition d'affichage dans la bibliothèque.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AffichageBibliotheque {
+    #[default]
+    Grille,
+    Liste,
 }
 
 /// Le changement de normes pour plusieurs documents sélectionnés dans la
@@ -401,12 +443,13 @@ pub struct Importation {
 /// L'identifiant du champ de la note : le panneau s'ouvre dessus.
 pub const ID_NOTE_CHAMP: &str = "note-champ";
 
-/// Le petit menu du clic droit, quand le clic ne vise ni une balise ni une
-/// en-tête de tableau.
+/// Le menu du clic droit dans l'éditeur (texte courant ou tableau Markdown).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MenuContextuel {
     /// Le point du clic, dans la vue de rédaction.
     pub position: iced::Point,
+    /// Offset dans la source lorsque le clic droit vise une cellule de tableau.
+    pub cible_tableau: Option<usize>,
 }
 
 /// L'état de l'application.
@@ -476,11 +519,12 @@ pub struct State {
     /// Le projet et les paramètres de plugins qui ont déjà configuré
     /// `plugins`. Cela évite de réinitialiser un choix de vue à chaque
     /// sauvegarde, tout en suivant un changement de projet ou de norme.
-    pub plugins_pour: Option<(
-        std::path::PathBuf,
-        crate::mise_en_page::modele::ParametresPlugins,
-        crate::mise_en_page::modele::Fonctionnalites,
-    )>,
+    ///
+    /// Il appartient au **contexte affiché**, pas à l'application : un onglet
+    /// rangé le garde avec lui, et `Vue::echanger` le fait voyager. Sans cela,
+    /// revenir sur un onglet d'un autre projet passait pour un changement de
+    /// projet et refermait les fenêtres de celui qu'on regardait.
+    pub plugins_pour: Option<ConfigurationAppliquee>,
 
     /// Entrées de bibliographie citables (le `.bib` du projet).
     pub bibliography: Vec<BibliographyEntry>,
@@ -612,11 +656,43 @@ pub struct State {
     /// glisser-déposer (bug 3 du rapport 2).
     pub drag_projet: Option<String>,
 
+    /// Dossier du projet pressé dans la bibliothèque (pour distinguer un clic
+    /// simple d'un vrai glisser-déposer au relâchement).
+    pub drag_projet_dir: Option<PathBuf>,
+
+    /// Position initiale du pointeur lors du clic sur une carte de projet.
+    pub drag_projet_origine: iced::Point,
+
+    /// Vrai une fois le pointeur déplacé au-delà du seuil de glissement (6 px).
+    pub drag_projet_actif: bool,
+
     /// L'étagère survolée pendant le déplacement.
     pub drag_etagere: Option<String>,
 
     /// La vue des projets est-elle ouverte ?
     pub projets_vue: bool,
+
+    /// Filtre d'étagère actif dans la bibliothèque : `None` = toutes,
+    /// `Some("")` = sans étagère, `Some(nom)` = une étagère précise.
+    pub bibliotheque_filtre: Option<String>,
+
+    /// Recherche instantanée dans la bibliothèque.
+    pub bibliotheque_recherche: String,
+
+    /// Ordre de tri des cartes dans chaque étagère.
+    pub bibliotheque_tri: TriBibliotheque,
+
+    /// Disposition de la bibliothèque : grille de couvertures ou liste compacte.
+    pub bibliotheque_affichage: AffichageBibliotheque,
+
+    /// Le champ de création d'étagère dans le rail latéral est-il déployé ?
+    pub bibliotheque_creation_etagere: bool,
+
+    /// Renommage en cours d'une étagère : `(ancien_nom, brouillon)`.
+    pub bibliotheque_renommage_etagere: Option<(String, String)>,
+
+    /// Carte de projet survolée dans la bibliothèque.
+    pub bibliotheque_survol_carte: Option<PathBuf>,
 
     /// La page des paramètres de l'application est-elle ouverte ?
     pub parametres_vue: bool,
@@ -632,6 +708,12 @@ pub struct State {
 
     /// Le menu d'insertion est-il dans la barre ?
     pub outils_insertion: bool,
+
+    /// Préférences personnalisées du compteur de mots (persistées en session).
+    pub comptage: crate::langage::volume::OptionsComptage,
+
+    /// Le panneau rapide de personnalisation du compteur de mots est-il ouvert ?
+    pub compteur_ouvert: bool,
 
     /// L'outil de tableau : ses rangs et ses colonnes, en attente.
     pub tableau: Option<TableauDialogue>,
@@ -694,6 +776,8 @@ pub struct State {
 
     /// Disposition des panneaux : visibilité, largeurs, position de l'aperçu.
     pub layout: LayoutState,
+    pub atelier: super::atelier::Atelier,
+    pub raccourcis: super::atelier::Raccourcis,
 
     /// Taille de la fenêtre, telle que la vue la rapporte.
     ///
@@ -839,6 +923,9 @@ pub struct DialogueMiseEnPage {
 
     /// Les réglages ont-ils changé depuis le chargement ?
     pub modifie: bool,
+
+    /// La requête de recherche live dans le panneau des normes et des plugins.
+    pub recherche: String,
 }
 
 /// Ce que l'application vient de dire.
@@ -1037,8 +1124,12 @@ impl LayoutState {
     /// mieux vaut le fermer.
     pub const MIN_PANEL_WIDTH: f32 = 160.0;
 
-    /// Largeur maximale d'un panneau, pour qu'un panneau ne puisse pas
-    /// avaler tout l'espace de rédaction.
+    /// Largeur maximale du panneau de gauche (sommaire, notices, projets),
+    /// afin qu'il ne puisse jamais écraser la zone de rédaction.
+    pub const MAX_SIDEBAR_WIDTH: f32 = 440.0;
+
+    /// Largeur maximale d'un panneau (notamment l'aperçu), pour qu'un panneau
+    /// ne puisse pas avaler tout l'espace de rédaction.
     pub const MAX_PANEL_WIDTH: f32 = 720.0;
 
     /// Part minimale de l'écran laissée à l'aperçu en disposition « en bas ».
@@ -1053,6 +1144,11 @@ impl LayoutState {
     /// Applique une largeur, bornée aux limites d'un panneau.
     pub const fn clamp_width(width: f32) -> f32 {
         width.clamp(Self::MIN_PANEL_WIDTH, Self::MAX_PANEL_WIDTH)
+    }
+
+    /// Applique une largeur au panneau de gauche, bornée à son plafond propre.
+    pub const fn clamp_sidebar_width(width: f32) -> f32 {
+        width.clamp(Self::MIN_PANEL_WIDTH, Self::MAX_SIDEBAR_WIDTH)
     }
 
     /// Applique une part de hauteur, bornée.
@@ -1082,7 +1178,7 @@ impl LayoutState {
         }
 
         match which {
-            Splitter::Sidebar => Self::clamp_width(extent + delta),
+            Splitter::Sidebar => Self::clamp_sidebar_width(extent + delta),
             // L'aperçu est de l'autre côté du séparateur : s'éloigner vers la
             // droite le rétrécit.
             Splitter::Preview => Self::clamp_width(extent - delta),
@@ -1509,10 +1605,36 @@ pub struct RenderState {
 
     /// Le contenu a changé depuis la dernière écriture sur le disque.
     pub save_pending: bool,
+
+    /// Cache du dernier comptage de sélection pour éviter de re-parser trois
+    /// fois le fragment à chaque rafraîchissement d'image.
+    pub selection_cache: std::cell::RefCell<
+        Option<(
+            String,
+            bool,
+            crate::langage::volume::ModeComptage,
+            crate::langage::volume::Volume,
+        )>,
+    >,
 }
 
 /// Ce que l'application sait montrer de son état, sans le modifier.
 impl State {
+    /// Réinitialise complètement l'état d'un glisser-déposer de projet dans la bibliothèque.
+    pub fn annuler_drag_projet(&mut self) {
+        self.drag_projet = None;
+        self.drag_projet_dir = None;
+        self.drag_projet_actif = false;
+        self.drag_etagere = None;
+    }
+
+    /// Nom du projet effectivement en cours de glisser-déposer (après dépassement du seuil de 6 px).
+    pub fn drag_projet_en_cours(&self) -> Option<&str> {
+        self.drag_projet
+            .as_deref()
+            .filter(|_| self.drag_projet_actif)
+    }
+
     /// Marque le compte de mots comme périmé, sans le recalculer.
     ///
     /// Toute frappe repousse le repos : le parseur de `.tw` ne sera rejoué
@@ -1521,10 +1643,11 @@ impl State {
         self.render.mots_a_recalculer();
     }
 
-    /// Le volume du contenu ouvert, selon son format.
+    /// Le volume du contenu ouvert, selon son format et le mode de comptage actif.
     ///
-    /// Le `.tw` passe par l'AST pour que les notes et les citations de bloc
-    /// soient distinguées ; un fichier brut se contente de ses mots.
+    /// Le `.tw` passe par l'AST pour distinguer prose, citations en bloc,
+    /// citations entre guillemets, titres, tableaux et notes ; un fichier brut
+    /// utilise le même mode de découpage.
     pub fn content_volume(&self, content: &str) -> crate::langage::volume::Volume {
         let is_intermediate = self
             .editor
@@ -1534,20 +1657,27 @@ impl State {
             .is_some_and(|extension| extension == "tw");
 
         if is_intermediate {
-            crate::langage::volume::mesurer(&crate::langage::parse(content))
+            crate::langage::volume::mesurer_avec(
+                &crate::langage::parse(content),
+                self.comptage.mode,
+            )
         } else {
-            crate::langage::volume::Volume {
-                mots: crate::project::count_words(content),
-                ..Default::default()
-            }
+            crate::langage::volume::mesurer_brut_avec(content, self.comptage.mode)
         }
     }
 
     /// Met à jour d'un seul geste le compte et le volume affichés.
     pub fn actualiser_le_volume(&mut self, content: &str) {
         let volume = self.content_volume(content);
-        self.render.words = Some(volume.mots);
+        self.render.words = Some(volume.total(&self.comptage));
         self.render.volume = Some(volume);
+    }
+
+    /// Recalcule le total affiché depuis le volume déjà analysé (O(1)).
+    pub fn synchroniser_total_compteur(&mut self) {
+        if let Some(volume) = self.render.volume {
+            self.render.words = Some(volume.total(&self.comptage));
+        }
     }
 
     /// Le volume du document affiché, ou des zéros avant la première mesure.
@@ -1555,29 +1685,76 @@ impl State {
         self.render.volume.unwrap_or_default()
     }
 
-    /// Le nombre de mots d'une sélection, notes exclues.
-    pub fn selection_word_count(&self) -> Option<usize> {
+    /// Le volume détaillé du texte actuellement sélectionné (dans l'éditeur
+    /// comme dans l'aperçu PDF), selon le mode de comptage actif.
+    pub fn selection_volume(&self) -> Option<crate::langage::volume::Volume> {
+        if self.mode == ModeVue::Rendu {
+            let selection = self.render.selection?;
+            if selection.ancre == selection.focus {
+                return None;
+            }
+            let texte = self.render.texte_affiche()?;
+            let extrait = texte.texte_selection(selection.ancre, selection.focus);
+            if extrait.trim().is_empty() {
+                return None;
+            }
+            return Some(crate::langage::volume::mesurer_brut_avec(
+                &extrait,
+                self.comptage.mode,
+            ));
+        }
+
         let texte = self.editor.editor.selected_text()?;
         if texte.trim().is_empty() {
             return None;
         }
-        Some(crate::langage::volume::mesurer_texte(&texte).mots)
+        let is_intermediate = self
+            .editor
+            .path
+            .as_deref()
+            .and_then(|path| path.extension())
+            .is_some_and(|extension| extension == "tw");
+        if let Some((ref cache_texte, cache_tw, cache_mode, volume)) =
+            *self.render.selection_cache.borrow()
+            && cache_tw == is_intermediate
+            && cache_mode == self.comptage.mode
+            && cache_texte == &texte
+        {
+            return Some(volume);
+        }
+        let volume = if is_intermediate {
+            crate::langage::volume::mesurer_texte_avec(&texte, self.comptage.mode)
+        } else {
+            crate::langage::volume::mesurer_brut_avec(&texte, self.comptage.mode)
+        };
+        *self.render.selection_cache.borrow_mut() =
+            Some((texte, is_intermediate, self.comptage.mode, volume));
+        Some(volume)
+    }
+
+    /// Le nombre de mots de la sélection courante, selon les options actives.
+    pub fn selection_word_count(&self) -> Option<usize> {
+        self.selection_volume()
+            .map(|volume| volume.total(&self.comptage))
     }
 
     /// Le nombre de mots à afficher pour la séance en cours.
     ///
     /// Le total du projet est relevé sur le disque, et daterait du dernier
-    /// scan ; le fichier ouvert, lui, est compté **en direct**. Une seule
-    /// définition, pour que la barre d'état et le panneau ne puissent pas
-    /// annoncer deux chiffres différents — ni, comme ils le faisaient, effacer
-    /// le leur le temps d'un tic.
+    /// scan ; le fichier ouvert, lui, est compté **en direct** selon les options
+    /// choisies par l'utilisateur.
     pub fn word_count(&self) -> usize {
+        let courant = self
+            .render
+            .volume
+            .map(|volume| volume.total(&self.comptage))
+            .or(self.render.words);
         let total = self.project.words();
 
         if let Some(document) = self.project.document.as_deref() {
             if self.editor.path.as_deref() == Some(document) {
                 return total.saturating_sub(self.project.document_words)
-                    + self.render.words.unwrap_or(self.project.document_words);
+                    + courant.unwrap_or(self.project.document_words);
             }
 
             return total;
@@ -1590,7 +1767,7 @@ impl State {
             .find(|chapter| Some(chapter.path.as_path()) == self.editor.path.as_deref());
 
         match open {
-            Some(chapter) => total - chapter.words + self.render.words.unwrap_or(chapter.words),
+            Some(chapter) => total.saturating_sub(chapter.words) + courant.unwrap_or(chapter.words),
             None => total,
         }
     }
@@ -2446,6 +2623,17 @@ mod tests {
         assert_eq!(
             LayoutState::dragged_extent(Splitter::Preview, false, start, -60.0),
             start + 60.0
+        );
+    }
+
+    /// Le panneau de gauche a un plafond propre (inférieur à celui de l'aperçu)
+    /// pour préserver l'espace d'écriture.
+    #[test]
+    fn le_panneau_de_gauche_respecte_sa_largeur_maximale() {
+        const _: () = assert!(LayoutState::MAX_SIDEBAR_WIDTH < LayoutState::MAX_PANEL_WIDTH);
+        assert_eq!(
+            LayoutState::dragged_extent(Splitter::Sidebar, false, 300.0, 500.0),
+            LayoutState::MAX_SIDEBAR_WIDTH
         );
     }
 

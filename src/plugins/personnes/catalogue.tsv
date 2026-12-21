@@ -1,0 +1,2001 @@
+# cle	nom	nom_simple	alias	tri	naissance	mort	dates	qualite	variantes
+abraham	Abraham							patriarche biblique	Abram
+isaac	Isaac							patriarche biblique	
+jacob	Jacob		Israël					patriarche biblique	
+joseph	Joseph fils de Jacob	Joseph		Joseph				patriarche biblique	
+moise	Moïse							libérateur d'Israël	Moshé;Moses
+aaron	Aaron							grand prêtre, frère de Moïse	
+josue	Josué							successeur de Moïse	
+samuel	Samuel							prophète et juge d'Israël	
+saul	Saül							premier roi d'Israël	Saul
+david	David							roi d'Israël	
+salomon	Salomon							roi d'Israël, bâtisseur du Temple	
+elie	Élie							prophète	Élie le Tishbite
+elisee	Élisée							prophète	
+isaie	Isaïe							prophète	Ésaïe
+jeremie	Jérémie							prophète	
+ezechiel	Ézéchiel							prophète	
+daniel	Daniel							prophète	Prophète Daniel
+osee	Osée							prophète	
+joel	Joël							prophète	
+amos	Amos							prophète	
+abdias	Abdias							prophète	
+jonas	Jonas							prophète	
+michee	Michée							prophète	
+nahum	Nahum							prophète	
+habacuc	Habacuc							prophète	
+sophonie	Sophonie							prophète	
+aggee	Aggée							prophète	
+zacharie-prophet	Zacharie							prophète	
+malachie	Malachie							prophète	
+job	Job							juste éprouvé	
+esdras	Esdras							scribe de la Loi	
+nehemie	Néhémie							gouverneur de Judée	
+esther	Esther							reine de Perse	
+ruth	Ruth							Moabite, aïeule de David	
+judith	Judith							héroïne biblique	
+tobie	Tobie							juste de la captivité	
+jean-baptiste	Jean-Baptiste		Saint Jean-Baptiste		v. 5 av. J.-C.	v. 30		précurseur	Jean le Baptiste;le Précurseur
+marie	Marie		Vierge Marie					mère de Jésus	Marie de Nazareth;Théotokos;Sainte Vierge
+joseph-epoux	Joseph	Joseph	Saint Joseph	Joseph				époux de Marie	Joseph de Nazareth
+pierre	Pierre		Saint Pierre			v. 64		apôtre, premier évêque de Rome	Simon-Pierre;Céphas
+paul	Paul de Tarse		Saint Paul		v. 5	v. 67		apôtre des nations	Saul de Tarse;l'Apôtre
+andre	André		Saint André					apôtre	André l'Apôtre
+jacques	Jacques le Majeur		Saint Jacques			44		apôtre	Jacques fils de Zébédée
+jean	Jean		Saint Jean		v. 6	v. 100		apôtre et évangéliste	Jean l'Évangéliste;Jean fils de Zébédée
+philippe	Philippe							apôtre	
+barthelemy	Barthélemy							apôtre	
+thomas-apotre	Thomas	Thomas	Saint Thomas	Thomas				apôtre	Thomas Didyme
+matthieu	Matthieu		Saint Matthieu					apôtre et évangéliste	Lévi;Matthieu l'Évangéliste
+simon-zelote	Simon le Zélote							apôtre	
+jude-thadee	Jude Thaddée							apôtre	
+judas-iscariote	Judas Iscariote					v. 30		apôtre qui livra Jésus	
+marie-madeleine	Marie Madeleine		Sainte Marie-Madeleine					disciple du Ressuscité	Marie de Magdala
+marthe	Marthe							sœur de Lazare	
+lazare	Lazare							ami de Jésus, ressuscité	
+etienne	Étienne		Saint Étienne			v. 35		premier martyr	Étienne le Protomartyr
+barnabe	Barnabé		Saint Barnabé					compagnon de Paul	Joseph Barnabé
+timothee	Timothée		Saint Timothée					disciple de Paul	Timothée d'Éphèse
+tite	Tite		Saint Tite					disciple de Paul	Tite de Crète
+luc	Luc		Saint Luc					évangéliste, compagnon de Paul	Luc l'Évangéliste
+marc	Marc		Saint Marc					évangéliste	Jean-Marc;Marc l'Évangéliste
+nicodeme	Nicodème							pharisien venu de nuit	
+simeon	Siméon							vieillard du Temple	
+zacharie-pretre	Zacharie							père de Jean-Baptiste	
+marcion	Marcion				v. 85	160		hérésiarque dualiste	
+valentin	Valentin				v. 100	160		maître gnostique	
+arius	Arius				v. 256	336		prêtre d'Alexandrie	
+pelage	Pélage				v. 354	418		moine, adversaire d'Augustin	
+clement-rome	Clément de Rome	Clément de Rome	Saint Clément			v. 100		évêque de Rome	Clément Ier;Clemens Romanus
+ignace-d-antioch	Ignace d'Antioche	Ignace d'Antioche	Saint Ignace d'Antioche		v. 35	107		évêque et martyr	Ignace Théophore
+polycarpe	Polycarpe de Smyrne	Polycarpe	Saint Polycarpe		v. 69	155		évêque et martyr	
+papias	Papias de Hiérapolis	Papias			v. 60	130		évêque, auteur des Logia	Papias d'Hiérapolis
+justin	Justin de Naplouse	Justin	Saint Justin		v. 100	165		philosophe et martyr	Justin Martyr
+irenee	Irénée de Lyon	Irénée	Saint Irénée		v. 130	202		évêque et théologien	Irenaeus
+tertullien	Tertullien				v. 155	220		apologète carthaginois	Quintus Septimius Florens Tertullianus
+clement-alexandrie	Clément d'Alexandrie				v. 150	215		didascale	Titus Flavius Clemens
+origine	Origène				v. 185	253		théologien d'Alexandrie	Origène d'Alexandrie;Origenes Adamantius
+cyprien	Cyprien de Carthage	Cyprien	Saint Cyprien		v. 200	258		évêque et martyr	Thascius Caecilius Cyprianus
+lactance	Lactance				v. 250	325		apologète latin	Lucius Caecilius Firmianus Lactantius
+athanase	Athanase d'Alexandrie	Athanase	Saint Athanase		v. 296	373		évêque, défenseur de Nicée	
+hilaire-poitiers	Hilaire de Poitiers	Hilaire	Saint Hilaire		v. 315	367		évêque et docteur	Docteur de l'Église
+basile	Basile de Césarée	Basile	Saint Basile		v. 329	379		évêque, père cappadocien	Basile le Grand
+gregoire-nazianze	Grégoire de Nazianze		Saint Grégoire de Nazianze		v. 329	390		évêque, père cappadocien	Grégoire le Théologien
+gregoire-nysse	Grégoire de Nysse		Saint Grégoire de Nysse		v. 335	395		évêque, père cappadocien	Cappadocien
+ambroise	Ambroise de Milan	Ambroise	Saint Ambroise		v. 340	397		évêque et docteur	
+jerome	Jérôme	Jérôme	Saint Jérôme		v. 347	420		traducteur de la Vulgate	Jérôme de Stridon;Eusebius Sophronius Hieronymus
+jean-chrysostome	Jean Chrysostome	Chrysostome	Saint Jean Chrysostome		v. 349	407		évêque, orateur	Bouche d'Or;Jean d'Antioche
+augustin	Augustin d'Hippone	Augustin	Saint Augustin	Augustin d'Hippone	354	430		évêque et docteur	Aurelius Augustinus;Docteur de la grâce
+cyrille-jerusalem	Cyrille de Jérusalem		Saint Cyrille de Jérusalem		v. 315	386		évêque et catéchète	Catéchèses
+cyrille-alexandrie	Cyrille d'Alexandrie		Saint Cyrille d'Alexandrie		v. 376	444		évêque et docteur	Docteur de l'Incarnation
+theodore-mopsueste	Théodore de Mopsueste	Théodore de Mopsueste			v. 350	428		évêque et exégète	École d'Antioche
+nestorius	Nestorius				v. 381	451		patriarche déposé	
+leon-grand	Léon le Grand		Saint Léon le Grand		v. 400	461		pape et docteur	Léon Ier
+gregoire-grand	Grégoire le Grand		Saint Grégoire le Grand		v. 540	604		pape et docteur	Grégoire Ier
+benoit-nursie	Benoît de Nursie	Benoît	Saint Benoît		v. 480	547		père du monachisme latin	Règle de saint Benoît
+boece	Boèce				v. 480	524		philosophe et théologien	Anicius Manlius Severinus Boethius
+denys-areopagite	Denys l'Aréopagite	Denys	Pseudo-Denys					auteur du corpus mystique	Pseudo-Denys l'Aréopagite;Denys le Pseudo-Aréopagite
+maxime-confesseur	Maxime le Confesseur	Maxime	Saint Maxime le Confesseur		v. 580	662		moine et théologien	Maxime de Chrysopolis
+jean-damascene	Jean Damascène		Saint Jean Damascène		v. 676	749		théologien byzantin	Jean de Damas;Mansour
+isidore-seville	Isidore de Séville	Isidore	Saint Isidore de Séville		v. 560	636		évêque et encyclopédiste	
+bede	Bède le Vénérable	Bède	Saint Bède le Vénérable		v. 673	735		moine et historien	
+jean-scot-erigene	Jean Scot Érigène	Scot Érigène	Érigène		v. 810	877		philosophe irlandais	Johannes Scotus Eriugena
+anselme	Anselme de Cantorbéry	Anselme	Saint Anselme		1033	1109		archevêque et théologien	Anselme du Bec;Anselme d'Aoste
+pierre-damien	Pierre Damien	Pierre Damien	Saint Pierre Damien		1007	1072		moine et cardinal	Petrus Damiani
+bernard-clairvaux	Bernard de Clairvaux	Bernard	Saint Bernard		1090	1153		abbé et docteur	Docteur melliflu
+abelard	Pierre Abélard	Abélard		Abélard, Pierre	1079	1142		théologien et logicien	Petrus Abaelardus
+hugues-saint-victor	Hugues de Saint-Victor	Hugues de Saint-Victor			v. 1096	1141		chanoine et théologien	École de Saint-Victor
+richard-saint-victor	Richard de Saint-Victor	Richard de Saint-Victor			v. 1123	1173		théologien mystique	École de Saint-Victor
+pierre-lombard	Pierre Lombard	Pierre Lombard	Maître des Sentences		v. 1096	1160		auteur des Sentences	Lombard;Sentences
+gratien	Gratien				v. 1100	1160		canoniste	
+joachim-de-fiore	Joachim de Fiore	Joachim de Flore			v. 1135	1202		abbé cistercien	Gioacchino da Fiore
+francois-assise	François d'Assise		Saint François d'Assise		1181	1226		fondateur des franciscains	Giovanni di Pietro Bernardone;Poverello
+dominique	Dominique de Guzmán	Dominique	Saint Dominique		v. 1170	1221		fondateur des dominicains	Domingo de Guzmán;Dominique de Guzman
+bonaventure	Bonaventure	Bonaventure	Saint Bonaventure		1221	1274		théologien franciscain	Giovanni di Fidanza;Docteur séraphique
+albert-grand	Albert le Grand	Albert le Grand	Saint Albert le Grand		v. 1200	1280		théologien dominicain	Albertus Magnus;Docteur universel
+thomas-aquin	Thomas d'Aquin		Saint Thomas d'Aquin	Thomas d'Aquin	1225	1274		théologien dominicain	Aquin;Docteur angélique;Thomas Aquinas
+duns-scot	Jean Duns Scot	Duns Scot	Bienheureux Jean Duns Scot	Duns Scot, Jean	v. 1266	1308		théologien franciscain	Docteur subtil;Johannes Duns Scotus
+ockham	Guillaume d'Ockham	Ockham		Ockham, Guillaume d'	v. 1285	1347		philosophe franciscain	Guillaume d'Occam;Occam;William of Ockham
+eckhart	Maître Eckhart	Eckhart	Maître Eckhart	Eckhart, Maître	v. 1260	1328		mystique rhénan	Johannes Eckhart;Meister Eckhart
+tauler	Jean Tauler	Tauler		Tauler, Jean	v. 1300	1361		prédicateur dominicain	Johannes Tauler
+suso	Henri Suso	Suso	Bienheureux Henri Suso	Suso, Henri	v. 1295	1366		mystique rhénan	Heinrich Seuse
+ruysbroeck	Jan van Ruysbroeck	Ruysbroeck	Bienheureux Jan van Ruusbroec	Ruysbroeck, Jan van	1293	1381		mystique flamand	Jean de Ruysbroeck;Ruusbroec
+catherine-sienne	Catherine de Sienne		Sainte Catherine de Sienne		1347	1380		tertiaire dominicaine	Caterina Benincasa
+julienne-norwich	Julienne de Norwich	Julienne de Norwich			1342	1416		mystique anglaise	Julian of Norwich
+wyclif	John Wyclif	Wyclif		Wyclif, John	v. 1324	1384		réformateur anglais	John Wycliffe;Jean Wyclif
+jan-hus	Jan Hus	Hus		Hus, Jan	v. 1369	1415		réformateur tchèque	Jean Hus
+thomas-kempis	Thomas a Kempis	Thomas a Kempis			1380	1471		auteur de l'Imitation	Thomas Hemerken;Imitation de Jésus-Christ
+nicolas-cues	Nicolas de Cues	Nicolas de Cues	Le Cusain		1401	1464		cardinal et philosophe	Nikolaus von Kues;Cusanus
+denys-le-chartreux	Denys le Chartreux				1402	1471		théologien chartreux	
+jean-gerson	Jean Gerson	Gerson		Gerson, Jean	1363	1429		chancelier de Paris	Jean Charlier de Gerson
+luther	Martin Luther	Luther		Luther, Martin	1483	1546		réformateur de Wittenberg	
+melanchthon	Philipp Melanchthon	Mélanchthon	Philipp Schwartzerdt	Mélanchthon, Philippe	1497	1560		humaniste et théologien	Melanchthon
+zwingli	Ulrich Zwingli	Zwingli		Zwingli, Ulrich	1484	1531		réformateur de Zurich	Huldrych Zwingli
+bucer	Martin Bucer	Bucer		Bucer, Martin	1491	1551		réformateur de Strasbourg	Martin Butzer
+calvin	Jean Calvin	Calvin		Calvin, Jean	1509	1564		réformateur de Genève	Jehan Cauvin;Johannes Calvinus
+beze	Théodore de Bèze	Bèze		Bèze, Théodore de	1519	1605		successeur de Calvin	Theodorus Beza
+knox	John Knox	Knox		Knox, John	v. 1514	1572		réformateur écossais	
+cranmer	Thomas Cranmer	Cranmer		Cranmer, Thomas	1489	1556		archevêque de Cantorbéry	
+tyndale	William Tyndale	Tyndale		Tyndale, William	v. 1494	1536		traducteur de la Bible	
+servet	Michel Servet	Servet		Servet, Michel	v. 1511	1553		théologien antitrinitaire	Miguel Servet
+menno-simons	Menno Simons	Menno Simons		Simons, Menno	1496	1561		anabatiste frison	Mennonites
+muntzer	Thomas Müntzer	Müntzer		Müntzer, Thomas	v. 1489	1525		prédicateur anabatiste	Thomas Munzer;Thomas Muntzer
+erasme	Érasme	Érasme	Desiderius Erasmus	Érasme de Rotterdam	v. 1466	1536		humaniste et philologue	Erasmus;Didier Érasme
+thomas-more	Thomas More	More	Saint Thomas More	More, Thomas	1478	1535		chancelier et martyr	Thomas Morus
+lefevre-d-etaples	Jacques Lefèvre d'Étaples	Lefèvre d'Étaples		Lefèvre d'Étaples, Jacques	v. 1455	1536		humaniste et exégète	Faber Stapulensis
+pico-della-mirandola	Pic de la Mirandole	Pic de la Mirandole		Pic de la Mirandole, Jean	1463	1494		humaniste	Giovanni Pico della Mirandola
+ficin	Marsile Ficin	Ficin		Ficin, Marsile	1433	1499		néoplatonicien	Marsilio Ficino
+valla	Lorenzo Valla	Valla		Valla, Lorenzo	1407	1457		philologue	Laurent Valla
+lipse	Juste Lipse	Juste Lipse		Lipse, Juste	1547	1606		humaniste	Justus Lipsius
+ignace-loyola	Ignace de Loyola	Ignace	Saint Ignace de Loyola	Loyola, Ignace de	1491	1556		fondateur des jésuites	Íñigo López de Loyola
+francois-xavier	François Xavier		Saint François Xavier	Xavier, François	1506	1552		missionnaire jésuite	Francisco de Jasso
+jean-d-avila	Jean d'Ávila		Saint Jean d'Ávila	Ávila, Jean d'	1500	1569		maître spirituel	Juan de Ávila;Jean d'Avila
+therese-avila	Thérèse d'Ávila		Sainte Thérèse d'Ávila	Ávila, Thérèse d'	1515	1582		réformatrice carmélitaine	Thérèse de Jésus;Teresa de Jesús;Therese d'Avila
+jean-de-la-croix	Jean de la Croix		Saint Jean de la Croix	Jean de la Croix	1542	1591		mystique carme	Juan de Yepes;Docteur mystique
+charles-borromee	Charles Borromée		Saint Charles Borromée	Borromée, Charles	1538	1584		évêque de Milan	Carlo Borromeo
+philippe-neri	Philippe Néri		Saint Philippe Néri	Néri, Philippe	1515	1595		fondateur de l'Oratoire	Filippo Neri
+robert-bellarmin	Robert Bellarmin	Bellarmin	Saint Robert Bellarmin	Bellarmin, Robert	1542	1621		cardinal et controversiste	Roberto Bellarmino
+cesar-baronius	César Baronius	Baronius		Baronius, César	1538	1607		cardinal et historien	Cesare Baronio
+jansenius	Cornélius Jansen	Jansénius	Cornelius Jansen	Jansénius	1585	1638		évêque d'Ypres	Cornelius Jansenius
+saint-cyran	Jean Duvergier de Hauranne	Saint-Cyran	Jean Duvergier de Hauranne	Saint-Cyran	1581	1643		abbé de Saint-Cyran	Abbé de Saint-Cyran
+antoine-arnaud	Antoine Arnauld	Arnauld		Arnauld, Antoine	1612	1694		théologien janséniste	
+pierre-nicole	Pierre Nicole	Nicole		Nicole, Pierre	1625	1695		moraliste janséniste	
+fenelon	Fénelon	Fénelon		Fénelon, François de Salignac de La Mothe-	1651	1715		archevêque de Cambrai	François Fénelon;Cygne de Cambrai
+bossuet	Bossuet	Bossuet	Aigle de Meaux	Bossuet, Jacques-Bénigne	1627	1704		évêque de Meaux	Jacques-Bénigne Bossuet
+bourdaloue	Louis Bourdaloue	Bourdaloue		Bourdaloue, Louis	1632	1704		prédicateur	
+richard-simon	Richard Simon	Simon		Simon, Richard	1638	1712		exégète critique	
+richard-baxter	Richard Baxter	Baxter		Baxter, Richard	1615	1691		pasteur puritain	
+john-bunyan	John Bunyan	Bunyan		Bunyan, John	1628	1688		auteur du Voyage du pèlerin	
+john-owen	John Owen	Owen		Owen, John	1616	1683		théologien puritain	
+george-fox	George Fox	Fox		Fox, George	1624	1691		fondateur des quakers	
+jacob-boehme	Jacob Böhme	Böhme		Böhme, Jacob	1575	1624		théosophe	Jacob Bohme
+johann-gerhard	Johann Gerhard	Gerhard		Gerhard, Johann	1582	1637		théologien luthérien	
+abraham-calov	Abraham Calov	Calov		Calov, Abraham	1612	1686		théologien luthérien	
+philipp-spener	Philipp Jakob Spener	Spener		Spener, Philipp Jakob	1635	1705		piétiste	
+francke	August Hermann Francke	Francke		Francke, August Hermann	1663	1727		piétiste	
+zinzendorf	Nicolaus Ludwig von Zinzendorf	Zinzendorf		Zinzendorf, Nicolaus Ludwig von	1700	1760		fondateur des frères moraves	
+john-wesley	John Wesley	Wesley		Wesley, John	1703	1791		fondateur du méthodisme	
+charles-wesley	Charles Wesley	Wesley		Wesley, Charles	1707	1788		hymnographe	
+whitefield	George Whitefield	Whitefield		Whitefield, George	1714	1770		prédicateur	
+jonathan-edwards	Jonathan Edwards	Edwards		Edwards, Jonathan	1703	1758		théologien américain	
+lessing	Gotthold Ephraim Lessing	Lessing		Lessing, Gotthold Ephraim	1729	1781		dramaturge et théologien	
+herder	Johann Gottfried Herder	Herder		Herder, Johann Gottfried	1744	1803		philosophe et théologien	
+reimarus	Hermann Samuel Reimarus	Reimarus		Reimarus, Hermann Samuel	1694	1768		déiste	
+schleiermacher	Friedrich Schleiermacher	Schleiermacher		Schleiermacher, Friedrich	1768	1834		théologien romantique	
+strauss	David Friedrich Strauss	Strauss		Strauss, David Friedrich	1808	1874		exégète	
+bultmann	Rudolf Bultmann	Bultmann		Bultmann, Rudolf	1884	1976		exégète et théologien	
+kierkegaard	Søren Kierkegaard	Kierkegaard		Kierkegaard, Søren	1813	1855		philosophe chrétien	Soren Kierkegaard
+newman	John Henry Newman	Newman	Saint John Henry Newman	Newman, John Henry	1801	1890		cardinal et théologien	Cardinal Newman
+pusey	Edward Bouverie Pusey	Pusey		Pusey, Edward Bouverie	1800	1882		tractarien	
+keble	John Keble	Keble		Keble, John	1792	1866		poète et tractarien	
+lacordaire	Henri Lacordaire	Lacordaire		Lacordaire, Henri	1802	1861		prédicateur dominicain	
+lammenais	Félicité de Lamennais	Lamennais		Lamennais, Félicité de	1782	1854		prêtre et écrivain	Hugues-Félicité Robert de Lamennais
+chateaubriand	François-René de Chateaubriand	Chateaubriand		Chateaubriand, François-René de	1768	1848		écrivain et apologète	Vicomte de Chateaubriand
+moehler	Johann Adam Möhler	Möhler		Möhler, Johann Adam	1796	1838		théologien de Tübingen	Johann Adam Mohler
+blondel	Maurice Blondel	Blondel		Blondel, Maurice	1861	1949		philosophe de l'action	
+garrigou-lagrange	Réginald Garrigou-Lagrange	Garrigou-Lagrange		Garrigou-Lagrange, Réginald	1877	1964		théologien dominicain	
+sertillanges	Antonin Sertillanges	Sertillanges		Sertillanges, Antonin	1863	1948		philosophe dominicain	
+lagrange	Marie-Joseph Lagrange	Lagrange		Lagrange, Marie-Joseph	1855	1938		exégète dominicain	
+chenu	Marie-Dominique Chenu	Chenu		Chenu, Marie-Dominique	1895	1990		théologien dominicain	
+congar	Yves Congar	Congar	Cardinal Congar	Congar, Yves	1904	1995		théologien dominicain	Yves Marie-Joseph Congar
+danielou	Jean Daniélou	Daniélou	Cardinal Daniélou	Daniélou, Jean	1905	1974		jésuite et cardinal	
+de-lubac	Henri de Lubac	Lubac	Cardinal de Lubac	Lubac, Henri de	1896	1991		jésuite et théologien	
+balthasar	Hans Urs von Balthasar	Balthasar		Balthasar, Hans Urs von	1905	1988		théologien suisse	
+karl-barth	Karl Barth	Barth		Barth, Karl	1886	1968		théologien protestant	
+karl-rahner	Karl Rahner	Rahner		Rahner, Karl	1904	1984		jésuite et théologien	
+kung	Hans Küng	Küng		Küng, Hans	1928	2021		théologien suisse	Hans Kung
+schillebeeckx	Edward Schillebeeckx	Schillebeeckx		Schillebeeckx, Edward	1914	2009		théologien flamand	
+metz	Johann Baptist Metz	Metz		Metz, Johann Baptist	1928	2019		théologien de l'espérance	
+moltmann	Jürgen Moltmann	Moltmann		Moltmann, Jürgen	1926	2024		théologien de l'espérance	Jurgen Moltmann
+bonhoeffer	Dietrich Bonhoeffer	Bonhoeffer		Bonhoeffer, Dietrich	1906	1945		théologien et résistant	
+tillich	Paul Tillich	Tillich		Tillich, Paul	1886	1965		théologien protestant	
+niebuhr	Reinhold Niebuhr	Niebuhr		Niebuhr, Reinhold	1892	1971		théologien américain	
+brunner	Emil Brunner	Brunner		Brunner, Emil	1889	1966		théologien suisse	
+gogarten	Friedrich Gogarten	Gogarten		Gogarten, Friedrich	1887	1967		théologien luthérien	
+von-rad	Gerhard von Rad	von Rad		Rad, Gerhard von	1901	1971		exégète de l'Ancien Testament	
+martin-noth	Martin Noth	Noth		Noth, Martin	1902	1968		exégète	
+kasper	Walter Kasper	Kasper	Cardinal Kasper	Kasper, Walter	1933			cardinal et théologien	
+ratzinger	Joseph Ratzinger	Ratzinger	Benoît XVI	Ratzinger, Joseph	1927	2022		Benoît XVI	Pape Benoît XVI
+wojtyla	Karol Wojtyla	Wojtyła	Jean-Paul II	Wojtyła, Karol	1920	2005		Jean-Paul II	Saint Jean-Paul II
+montini	Giovanni Battista Montini	Montini	Paul VI	Montini, Giovanni Battista	1897	1978		Paul VI	Saint Paul VI
+roncalli	Angelo Roncalli	Roncalli	Jean XXIII	Roncalli, Angelo Giuseppe	1881	1963		Jean XXIII	Saint Jean XXIII
+pacelli	Eugenio Pacelli	Pacelli	Pie XII	Pacelli, Eugenio	1876	1958		Pie XII	
+pius-xi	Achille Ratti	Pie XI	Achille Ratti	Pie XI	1857	1939		Pie XI	
+pius-x	Giuseppe Sarto	Pie X	Saint Pie X	Pie X	1835	1914		Pie X	
+leon-xiii	Gioacchino Pecci	Léon XIII	Gioacchino Pecci	Léon XIII	1810	1903		Léon XIII	
+pius-ix	Pie IX	Pie IX	Bienheureux Pie IX	Pie IX	1792	1878		pape	Giovanni Maria Mastai Ferretti
+pius-vii	Pie VII	Pie VII	Barnaba Chiaramonti	Pie VII	1742	1823		pape	
+therese-lisieux	Thérèse de Lisieux		Sainte Thérèse de l'Enfant-Jésus	Thérèse de Lisieux	1873	1897		carmélite et docteur	Thérèse Martin;Petite Thérèse
+charles-de-foucauld	Charles de Foucauld	Foucauld	Saint Charles de Foucauld	Foucauld, Charles de	1858	1916		ermite et missionnaire	Frère Charles de Jésus
+cure-d-ars	Jean-Marie Vianney	Curé d'Ars	Saint Jean-Marie Vianney	Vianney, Jean-Marie	1786	1859		curé d'Ars	
+don-bosco	Jean Bosco	Don Bosco	Saint Jean Bosco	Bosco, Jean	1815	1888		éducateur	Giovanni Bosco
+francois-pape	Jorge Mario Bergoglio	François	Pape François	François (pape)	1936	2025		pape François	Bergoglio
+photios	Photios	Photios	Saint Photios		v. 810	893		patriarche de Constantinople	Photius Ier de Constantinople
+michael-cerulaire	Michel Cérulaire				v. 1000	1058		patriarche de Constantinople	
+gregoire-palamas	Grégoire Palamas	Grégoire Palamas	Saint Grégoire Palamas	Palamas, Grégoire	1296	1359		théologien hésychaste	Palamas
+nicolas-cabasilas	Nicolas Cabasilas	Cabasilas	Saint Nicolas Cabasilas	Cabasilas, Nicolas	1322	1391		théologien byzantin	Chamaetos
+paissy-velitchkovski	Païssy Velitchkovski	Païssy	Saint Païssy Vélitchkovski	Vélitchkovski, Païssy	1722	1794		starets moldave	Païssios
+theophane-le-reclus	Théophane le Reclus	Théophane	Saint Théophane le Reclus		1815	1894		évêque et traducteur	Gueorgui Govorov
+boulgakov	Serge Boulgakov	Boulgakov	Père Serge Boulgakov	Boulgakov, Serge	1871	1944		théologien orthodoxe	Sergueï Boulgakov
+florensky	Pavel Florensky	Florensky	Père Pavel Florensky	Florensky, Pavel	1882	1937		théologien et savant	Paul Florensky
+lossky	Vladimir Lossky	Lossky		Lossky, Vladimir	1903	1958		théologien orthodoxe	Vladimir Nikolaïevitch Lossky
+schweitzer	Albert Schweitzer	Schweitzer	Docteur Schweitzer	Schweitzer, Albert	1875	1965		médecin et exégète	
+loisy	Alfred Loisy	Loisy		Loisy, Alfred	1857	1940		exégète moderniste	
+tyrrell	George Tyrrell	Tyrrell		Tyrrell, George	1861	1909		moderniste	
+harnack	Adolf von Harnack	Harnack		Harnack, Adolf von	1851	1930		historien du dogme	
+renan	Ernest Renan	Renan		Renan, Ernest	1823	1892		historien des origines	
+wellhausen	Julius Wellhausen	Wellhausen		Wellhausen, Julius	1844	1918		exégète	
+gunkel	Hermann Gunkel	Gunkel		Gunkel, Hermann	1862	1932		exégète	
+dibelius	Martin Dibelius	Dibelius		Dibelius, Martin	1883	1947		exégète	
+bornkamm	Günther Bornkamm	Bornkamm		Bornkamm, Günther	1905	1990		exégète	Gunther Bornkamm
+conzelmann	Hans Conzelmann	Conzelmann		Conzelmann, Hans	1915	1989		exégète	
+jeremias	Joachim Jeremias	Jeremias		Jeremias, Joachim	1900	1979		exégète	
+cullmann	Oscar Cullmann	Cullmann		Cullmann, Oscar	1902	1999		exégète	
+dodd	Charles Harold Dodd	Dodd		Dodd, C. H.	1884	1973		exégète	
+wright-nt	Nicholas Thomas Wright	Wright	Tom Wright	Wright, N. T.	1948			évêque et exégète	
+sanders-ep	Ed Parish Sanders	Sanders		Sanders, E. P.	1937	2022		exégète	
+dunn	James D. G. Dunn	Dunn		Dunn, James D. G.	1939	2020		exégète	Jimmy Dunn
+kasemann	Ernst Käsemann	Käsemann		Käsemann, Ernst	1906	1998		exégète	Ernst Kasemann
+stendahl	Krister Stendahl	Stendahl		Stendahl, Krister	1921	2008		exégète	
+soelle	Dorothee Sölle	Sölle		Sölle, Dorothee	1929	2003		théologienne	Dorothee Soelle;Dorothee Solle
+ruether	Rosemary Radford Ruether	Ruether		Ruether, Rosemary Radford	1936	2022		théologienne féministe	
+trible	Phyllis Trible	Trible		Trible, Phyllis	1935			exégète féministe	
+johnson-elizabeth	Elizabeth A. Johnson	Johnson		Johnson, Elizabeth A.	1941			théologienne	
+rowan-williams	Rowan Williams	Williams		Williams, Rowan	1950			archevêque et théologien	
+desmond-tutu	Desmond Tutu	Tutu		Tutu, Desmond	1931	2021		archevêque et prix Nobel	
+martin-luther-king	Martin Luther King	King	MLK	King, Martin Luther	1929	1968		pasteur et militant	Martin Luther King Jr.
+brueggemann	Walter Brueggemann	Brueggemann		Brueggemann, Walter	1933			exégète	
+hauerwas	Stanley Hauerwas	Hauerwas		Hauerwas, Stanley	1940			théologien méthodiste	
+yoder	John Howard Yoder	Yoder		Yoder, John Howard	1927	1997		théologien mennonite	
+christoph-blumhardt	Christoph Blumhardt	Blumhardt		Blumhardt, Christoph	1842	1919		pasteur wurtembergeois	
+johann-blumhardt	Johann Christoph Blumhardt	Blumhardt		Blumhardt, Johann Christoph	1805	1880		pasteur et guérisseur	
+guardini	Romano Guardini	Guardini		Guardini, Romano	1885	1968		théologien italien	
+pieper	Josef Pieper	Pieper		Pieper, Josef	1904	1997		philosophe chrétien	
+gilson	Étienne Gilson	Gilson		Gilson, Étienne	1882	1978		médiéviste	
+hillel	Hillel				v. 110 av. J.-C.	10		maître pharisien	
+shammai	Shammaï				v. 50 av. J.-C.	30		maître pharisien	
+rabbin-akiba	Rabbi Akiba				v. 50	135		rabbi et martyr	
+johanan-ben-zakkai	Yohanan ben Zakkai					v. 80		fondateur de l'académie de Yavné	
+gamaliel	Gamaliel						1er s.	maître de Paul	
+philon	Philon d'Alexandrie	Philon		Philon d'Alexandrie	v. 20 av. J.-C.	50		philosophe alexandrin	Philon le Juif
+josephe	Flavius Josèphe	Josèphe		Flavius Josèphe	37	v. 100		historien juif	Yosef ben Matityahou
+saadia-gaon	Saadia Gaon				882	942		gaon de Soura	
+rashi	Rachi de Troyes	Rachi	Rabbi Chlomo Itzhaki	Rachi	1040	1105		exégète	Rashi;Salomon de Troyes
+ibn-ezra	Abraham ibn Ezra				1089	1167		exégète et poète	
+ibn-gabirol	Salomon ibn Gabirol	Ibn Gabirol	Avicebron	Ibn Gabirol, Salomon	v. 1021	1058		poète et philosophe	Shlomo ibn Gabirol
+yehuda-halevi	Yehuda Halevi				v. 1075	1141		poète et philosophe	
+maimonide	Moïse Maïmonide	Maïmonide	Rambam	Maïmonide	1138	1204		philosophe et juriste	Moïse ben Maïmon;Maimonides
+nahmanide	Nahmanide	Nahmanide	Ramban	Nahmanide	1194	1270		exégète et kabbaliste	Moïse ben Nahman
+moshe-cordovero	Moïse Cordovero	Cordovero		Cordovero, Moïse	1522	1570		kabbaliste de Safed	
+isaac-luria	Isaac Luria	Luria		Luria, Isaac	1534	1572		kabbaliste de Safed	
+yehuda-loew	Juda Löw ben Bezalel	Maharal de Prague	Maharal	Loew, Juda	v. 1525	1609		rabbin de Prague	Juda Loew ben Bezalel;Juda Low ben Bezalel
+mendelssohn	Moïse Mendelssohn	Mendelssohn		Mendelssohn, Moïse	1729	1786		philosophe des Lumières juives	
+baal-shem-tov	Baal Shem Tov	Baal Shem Tov	Besht	Baal Shem Tov	1698	1760		fondateur du hassidisme	Israël ben Éliézer
+dov-ber	Dov Ber de Mezeritch	Mezeritch		Mezeritch, Dov Ber de	1704	1772		successeur du Baal Shem Tov	
+buber	Martin Buber	Buber		Buber, Martin	1878	1965		philosophe du dialogue	
+rosenzweig	Franz Rosenzweig	Rosenzweig		Rosenzweig, Franz	1886	1929		philosophe juif	
+levinas	Emmanuel Levinas	Levinas		Levinas, Emmanuel	1906	1995		philosophe de l'altérité	Emmanuel Lévinas
+soloveitchik	Joseph B. Soloveitchik	Soloveitchik		Soloveitchik, Joseph B.	1903	1993		rabbin et philosophe	
+heschel	Abraham Joshua Heschel	Heschel		Heschel, Abraham Joshua	1907	1972		théologien juif	
+leibowitz	Yeshayahou Leibowitz	Leibowitz		Leibowitz, Yeshayahou	1903	1994		penseur et chimiste	
+mahomet	Mahomet		Prophète de l'islam		v. 570	632		prophète de l'islam	Muhammad;Mohammed
+khadija	Khadija				v. 555	619		première épouse du Prophète	
+aisha	Aïcha				v. 613	678		épouse du Prophète	
+fatima	Fatima				v. 605	632		fille du Prophète	
+ali	Ali ibn Abi Talib				v. 601	661		quatrième calife	
+abou-bakr	Abou Bakr				v. 573	634		premier calife	
+umar	Umar ibn al-Khattab				v. 584	644		deuxième calife	
+uthman	Uthman ibn Affan				v. 576	656		troisième calife	
+hasan	Al-Hasan				624	670		petit-fils du Prophète	
+husayn	Al-Husayn				626	680		petit-fils du Prophète	
+al-hasan-al-basri	Al-Hasan al-Basri				642	728		prédicateur de Basra	
+ja-far-al-sadiq	Ja'far al-Sadiq				702	765		sixième imam	
+abu-hanifa	Abou Hanifa				699	767		fondateur du hanafisme	
+malik-ibn-anas	Malik ibn Anas				711	795		fondateur du malikisme	
+al-shafii	Al-Shafi'i				767	820		fondateur du chaféisme	
+ibn-hanbal	Ahmad ibn Hanbal				780	855		fondateur du hanbalisme	
+al-bukhari	Al-Bukhari				810	870		compilateur de hadiths	
+muslim-ibn-al-hajjaj	Muslim ibn al-Hajjaj				821	875		compilateur de hadiths	
+al-tabari	Al-Tabari				839	923		historien et exégète	
+al-ashari	Al-Ash'ari				873	935		théologien	
+al-maturidi	Al-Maturidi					944		théologien	
+ibn-sina	Avicenne	Ibn Sina	Avicenne	Ibn Sina	980	1037		philosophe et médecin	Abū ʿAlī al-Ḥusayn ibn Sīnā
+al-ghazali	Al-Ghazali	Al-Ghazali	Algazel	Ghazali, Al-	1058	1111		théologien	Abû Hâmid al-Ghazâlî
+ibn-rushd	Averroès	Ibn Rushd	Averroès	Ibn Rushd	1126	1198		philosophe	Abū l-Walīd ibn Rušd
+ibn-arabi	Ibn Arabi	Ibn Arabi	Cheikh al-Akbar	Ibn Arabi	1165	1240		mystique andalou	Muhyiddin Ibn Arabi
+al-razi	Fakhr al-Din al-Razi				1149	1209		théologien	
+ibn-taymiyya	Ibn Taymiyya				1263	1328		juriste	
+ibn-khaldoun	Ibn Khaldoun				1332	1406		historien et sociologue	
+rumi	Djalâl ad-Dîn Rûmî	Rûmî	Mevlânâ	Rûmî, Djalâl ad-Dîn	1207	1273		poète mystique	Jalal ad-Din Rumi;Mawlana
+al-hallaj	Al-Hallaj				858	922		mystique	
+rabia-al-adawiyya	Rabia al-Adawiyya				v. 714	801		mystique	
+al-biruni	Al-Biruni				973	1048		savant	
+muhammad-abduh	Mohamed Abduh	Abduh		Abduh, Mohamed	1849	1905		réformiste	
+rashid-rida	Rachid Rida	Rida		Rida, Rachid	1865	1935		réformiste	
+iqbal	Muhammad Iqbal	Iqbal		Iqbal, Muhammad	1877	1938		poète et philosophe	
+said-nursi	Said Nursi	Nursi		Nursi, Said	1877	1960		théologien kurde	
+shariati	Ali Shariati	Shariati		Shariati, Ali	1933	1977		penseur iranien	
+khomeini	Rouhollah Khomeini	Khomeini		Khomeini, Rouhollah	1902	1989		ayatollah	
+gulen	Fethullah Gülen	Gülen		Gülen, Fethullah	1941	2024		prédicateur	Fethullah Gulen
+tariq-ramadan	Tariq Ramadan	Ramadan		Ramadan, Tariq	1962			penseur suisse	
+nasr	Seyyed Hossein Nasr	Nasr		Nasr, Seyyed Hossein	1933			philosophe	
+bouddha	Siddhartha Gautama	Bouddha	Shakyamuni		v. 563 av. J.-C.	483 av. J.-C.		fondateur du bouddhisme	Gautama
+nagarjuna	Nagarjuna				v. 150	250		philosophe bouddhiste	
+asanga	Asanga				v. 300	390		philosophe yogācāra	
+vasubandhu	Vasubandhu				v. 316	396		philosophe yogācāra	
+shantideva	Shantideva				v. 685	763		poète bouddhiste	
+padmasambhava	Padmasambhava				v. 700	760		maître tantrique	
+bodhidharma	Bodhidharma				v. 470	543		patriarche du chan	
+huineng	Huineng				638	713		sixième patriarche chan	
+dogen	Dōgen				1200	1253		maître zen	Dogen
+hakuin	Hakuin Ekaku	Ekaku		Ekaku, Hakuin	1686	1769		maître zen	
+milarepa	Milarépa				1052	1135		poète tibétain	
+tsongkhapa	Tsongkhapa				1357	1419		réformateur tibétain	
+dalai-lama	Tenzin Gyatso	Dalaï-lama	Tenzin Gyatso		1935			quatorzième dalaï-lama	XIVe dalaï-lama
+thich-nhat-hanh	Thich Nhat Hanh	Thich			1926	2022		moine vietnamien	
+confucius	Confucius		Kongzi		551 av. J.-C.	479 av. J.-C.		maître chinois	Kong Fuzi
+mencius	Mencius				v. 372 av. J.-C.	289 av. J.-C.		philosophe confucéen	
+xunzi	Xunzi				v. 310 av. J.-C.	235 av. J.-C.		philosophe confucéen	
+laozi	Laozi		Lao-Tseu					auteur du Dao de jing	Lao-tseu;Lao Tse
+zhuangzi	Zhuangzi		Tchouang-tseu		v. 369 av. J.-C.	286 av. J.-C.		philosophe taoïste	
+zhu-xi	Zhu Xi	Zhu			1130	1200		philosophe néoconfucéen	
+wang-yangming	Wang Yangming	Wang			1472	1529		philosophe néoconfucéen	
+shankara	Shankara				v. 788	820		philosophe védantin	
+kabir	Kabir				1440	1518		poète mystique	
+mirabai	Mirabai				1498	1547		poétesse	
+tukaram	Tukaram				1608	1649		poète marathe	
+guru-nanak	Guru Nanak	Nanak		Nanak, Guru	1469	1539		fondateur du sikhisme	
+ramakrishna	Ramakrishna				1836	1886		mystique bengali	
+vivekananda	Vivekananda				1863	1902		philosophe indien	
+aurobindo	Sri Aurobindo	Aurobindo		Aurobindo, Sri	1872	1950		philosophe indien	
+radhakrishnan	Sarvepalli Radhakrishnan	Radhakrishnan		Radhakrishnan, Sarvepalli	1888	1975		philosophe et président	
+zarathoustra	Zarathoustra		Zoroastre					prophète perse	
+manes	Mani	Mani	Manès		216	274		fondateur du manichéisme	Manichée
+thales	Thalès				v. 625 av. J.-C.	547 av. J.-C.		philosophe présocratique	
+anaximandre	Anaximandre				v. 610 av. J.-C.	546 av. J.-C.		philosophe présocratique	
+anaximene	Anaximène				v. 585 av. J.-C.	525 av. J.-C.		philosophe présocratique	
+pythagore	Pythagore				v. 570 av. J.-C.	495 av. J.-C.		philosophe et mathématicien	
+heraclite	Héraclite				v. 540 av. J.-C.	480 av. J.-C.		philosophe d'Éphèse	
+parmenide	Parménide				v. 515 av. J.-C.	450 av. J.-C.		philosophe d'Élée	
+zenon-elee	Zénon d'Élée				v. 490 av. J.-C.	430 av. J.-C.		philosophe d'Élée	
+democrite	Démocrite				v. 460 av. J.-C.	370 av. J.-C.		philosophe atomiste	
+empedocle	Empédocle				v. 490 av. J.-C.	435 av. J.-C.		philosophe d'Agrigente	
+anaxagore	Anaxagore				v. 500 av. J.-C.	428 av. J.-C.		philosophe d'Athènes	
+protagoras	Protagoras				v. 490 av. J.-C.	420 av. J.-C.		sophiste	
+gorgias	Gorgias				v. 485 av. J.-C.	380 av. J.-C.		sophiste	
+socrate	Socrate				v. 470 av. J.-C.	399 av. J.-C.		philosophe athénien	
+platon	Platon				v. 427 av. J.-C.	347 av. J.-C.		philosophe athénien	Aristoclès
+aristote	Aristote		Le Stagirite		384 av. J.-C.	322 av. J.-C.		philosophe et naturaliste	Aristote de Stagire
+epicure	Épicure				341 av. J.-C.	270 av. J.-C.		philosophe	
+zenon-cition	Zénon de Citium				v. 334 av. J.-C.	262 av. J.-C.		fondateur du stoïcisme	
+chrysippe	Chrysippe				v. 281 av. J.-C.	208 av. J.-C.		stoïcien	
+pyrrhon	Pyrrhon				v. 360 av. J.-C.	270 av. J.-C.		sceptique	
+sextus-empiricus	Sextus Empiricus				v. 160	210		sceptique	
+plotin	Plotin				v. 204	270		néoplatonicien	
+porphyre	Porphyre				v. 234	305		néoplatonicien	
+jamblique	Jamblique				v. 245	325		néoplatonicien	
+proclus	Proclus				412	485		néoplatonicien	
+ciceron	Cicéron				106 av. J.-C.	43 av. J.-C.		orateur et philosophe	
+seneque	Sénèque				v. 4 av. J.-C.	65		stoïcien romain	
+epictete	Épictète				v. 50	135		stoïcien	
+marc-aurele	Marc Aurèle				121	180		empereur stoïcien	Marcus Aurelius Antoninus
+lucrece	Lucrèce				v. 98 av. J.-C.	55 av. J.-C.		poète épicurien	
+diogene	Diogène de Sinope	Diogène			v. 413 av. J.-C.	327 av. J.-C.		cynique	
+alcuin	Alcuin				v. 735	804		conseiller de Charlemagne	
+robert-grosseteste	Robert Grosseteste	Grosseteste		Grosseteste, Robert	v. 1175	1253		évêque et savant	
+roger-bacon	Roger Bacon			Bacon, Roger	v. 1214	1292		franciscain et savant	
+thomas-bradwardine	Thomas Bradwardine	Bradwardine		Bradwardine, Thomas	v. 1290	1349		théologien et mathématicien	
+jean-buridan	Jean Buridan	Buridan		Buridan, Jean	v. 1300	1361		logicien	
+nicole-oresme	Nicole Oresme	Oresme		Oresme, Nicole	v. 1320	1382		évêque et savant	
+machiavel	Nicolas Machiavel	Machiavel		Machiavel, Nicolas	1469	1527		penseur politique	Niccolò Machiavelli
+montaigne	Michel de Montaigne	Montaigne		Montaigne, Michel de	1533	1592		moraliste	Michel Eyquem de Montaigne
+descartes	René Descartes	Descartes		Descartes, René	1596	1650		philosophe et mathématicien	Renatus Cartesius
+pascal	Blaise Pascal	Pascal		Pascal, Blaise	1623	1662		philosophe et apologète	Louis de Montalte
+gassendi	Pierre Gassendi	Gassendi		Gassendi, Pierre	1592	1655		philosophe et astronome	
+hobbes	Thomas Hobbes	Hobbes		Hobbes, Thomas	1588	1679		philosophe politique	
+spinoza	Baruch Spinoza	Spinoza		Spinoza, Baruch	1632	1677		philosophe	Bento de Espinosa;Benedictus de Spinoza
+leibniz	Gottfried Wilhelm Leibniz	Leibniz		Leibniz, Gottfried Wilhelm	1646	1716		philosophe et mathématicien	G. W. Leibniz
+locke	John Locke	Locke		Locke, John	1632	1704		philosophe empiriste	
+berkeley	George Berkeley	Berkeley		Berkeley, George	1685	1753		évêque et philosophe	
+hume	David Hume	Hume		Hume, David	1711	1776		philosophe écossais	
+voltaire	Voltaire	Voltaire	François-Marie Arouet	Voltaire	1694	1778		écrivain et philosophe	
+montesquieu	Montesquieu	Montesquieu	Charles-Louis de Secondat	Montesquieu	1689	1755		philosophe politique	Baron de Montesquieu
+diderot	Denis Diderot	Diderot		Diderot, Denis	1713	1784		encyclopédiste	
+rousseau	Jean-Jacques Rousseau	Rousseau		Rousseau, Jean-Jacques	1712	1778		philosophe genevois	
+condorcet	Nicolas de Condorcet	Condorcet		Condorcet, Nicolas de	1743	1794		mathématicien et philosophe	
+kant	Emmanuel Kant	Kant		Kant, Emmanuel	1724	1804		philosophe de Königsberg	Immanuel Kant
+fichte	Johann Gottlieb Fichte	Fichte		Fichte, Johann Gottlieb	1762	1814		idéaliste allemand	
+schelling	Friedrich Schelling	Schelling		Schelling, Friedrich	1775	1854		idéaliste allemand	
+hegel	Georg Wilhelm Friedrich Hegel	Hegel		Hegel, Georg Wilhelm Friedrich	1770	1831		idéaliste allemand	G. W. F. Hegel
+schopenhauer	Arthur Schopenhauer	Schopenhauer		Schopenhauer, Arthur	1788	1860		philosophe pessimiste	
+feuerbach	Ludwig Feuerbach	Feuerbach		Feuerbach, Ludwig	1804	1872		philosophe athée	
+marx	Karl Marx	Marx		Marx, Karl	1818	1883		philosophe et économiste	
+engels	Friedrich Engels	Engels		Engels, Friedrich	1820	1895		philosophe et industriel	
+comte	Auguste Comte	Comte		Comte, Auguste	1798	1857		fondateur du positivisme	
+mill	John Stuart Mill	Mill		Mill, John Stuart	1806	1873		philosophe libéral	
+bentham	Jeremy Bentham	Bentham		Bentham, Jeremy	1748	1832		utilitariste	
+tocqueville	Alexis de Tocqueville	Tocqueville		Tocqueville, Alexis de	1805	1859		penseur politique	
+stirner	Max Stirner	Stirner		Stirner, Max	1806	1856		philosophe individualiste	
+bakunin	Mikhaïl Bakounine	Bakounine		Bakounine, Mikhaïl	1814	1876		anarchiste	
+proudhon	Pierre-Joseph Proudhon	Proudhon		Proudhon, Pierre-Joseph	1809	1865		anarchiste	
+nietzsche	Friedrich Nietzsche	Nietzsche		Nietzsche, Friedrich	1844	1900		philosophe	
+dilthey	Wilhelm Dilthey	Dilthey		Dilthey, Wilhelm	1833	1911		historien et philosophe	
+brentano	Franz Brentano	Brentano		Brentano, Franz	1838	1917		philosophe autrichien	
+frege	Gottlob Frege	Frege		Frege, Gottlob	1848	1925		logicien	
+peirce	Charles Sanders Peirce	Peirce		Peirce, Charles Sanders	1839	1914		pragmatiste	
+james	William James	James		James, William	1842	1910		pragmatiste	
+dewey	John Dewey	Dewey		Dewey, John	1859	1952		pragmatiste	
+bergson	Henri Bergson	Bergson		Bergson, Henri	1859	1941		philosophe vitaliste	
+husserl	Edmund Husserl	Husserl		Husserl, Edmund	1859	1938		fondateur de la phénoménologie	
+scheler	Max Scheler	Scheler		Scheler, Max	1874	1928		phénoménologue	
+heidegger	Martin Heidegger	Heidegger		Heidegger, Martin	1889	1976		philosophe allemand	
+jaspers	Karl Jaspers	Jaspers		Jaspers, Karl	1883	1969		philosophe existentialiste	
+sartre	Jean-Paul Sartre	Sartre		Sartre, Jean-Paul	1905	1980		philosophe existentialiste	
+merleau-ponty	Maurice Merleau-Ponty	Merleau-Ponty		Merleau-Ponty, Maurice	1908	1961		phénoménologue	
+de-beauvoir	Simone de Beauvoir	Beauvoir		Beauvoir, Simone de	1908	1986		philosophe et écrivaine	
+camus	Albert Camus	Camus		Camus, Albert	1913	1960		écrivain et philosophe	
+ricoeur	Paul Ricœur	Ricœur		Ricœur, Paul	1913	2005		philosophe de l'interprétation	Paul Ricoeur
+simone-weil	Simone Weil	Weil		Weil, Simone	1909	1943		philosophe et mystique	
+wittgenstein	Ludwig Wittgenstein	Wittgenstein		Wittgenstein, Ludwig	1889	1951		philosophe du langage	
+carnap	Rudolf Carnap	Carnap		Carnap, Rudolf	1891	1970		positiviste logique	
+popper	Karl Popper	Popper		Popper, Karl	1902	1994		philosophe des sciences	
+kuhn	Thomas Kuhn	Kuhn		Kuhn, Thomas	1922	1996		historien des sciences	
+lakatos	Imre Lakatos	Lakatos		Lakatos, Imre	1922	1974		philosophe des sciences	
+feyerabend	Paul Feyerabend	Feyerabend		Feyerabend, Paul	1924	1994		philosophe des sciences	
+quine	Willard Van Orman Quine	Quine		Quine, Willard Van Orman	1908	2000		naturaliste	
+davidson	Donald Davidson	Davidson		Davidson, Donald	1917	2003		philosophe du langage	
+rawls	John Rawls	Rawls		Rawls, John	1921	2002		philosophe politique	
+nozick	Robert Nozick	Nozick		Nozick, Robert	1938	2002		philosophe libertarien	
+habermas	Jürgen Habermas	Habermas		Habermas, Jürgen	1929			philosophe et sociologue	Jurgen Habermas
+apel	Karl-Otto Apel	Apel		Apel, Karl-Otto	1922	2017		pragmatique transcendantale	
+gadamer	Hans-Georg Gadamer	Gadamer		Gadamer, Hans-Georg	1900	2002		herméneute	
+adorno	Theodor W. Adorno	Adorno		Adorno, Theodor W.	1903	1969		théoricien critique	
+horkheimer	Max Horkheimer	Horkheimer		Horkheimer, Max	1895	1973		théoricien critique	
+marcuse	Herbert Marcuse	Marcuse		Marcuse, Herbert	1898	1979		théoricien critique	
+benjamin-walter	Walter Benjamin	Benjamin		Benjamin, Walter	1892	1940		philosophe de la culture	
+bloch-ernst	Ernst Bloch	Bloch		Bloch, Ernst	1885	1977		philosophe de l'utopie	
+lukacs	Georg Lukács	Lukács		Lukács, Georg	1885	1971		philosophe marxiste	Georg Lukacs
+gramsci	Antonio Gramsci	Gramsci		Gramsci, Antonio	1891	1937		penseur marxiste	
+althusser	Louis Althusser	Althusser		Althusser, Louis	1918	1990		philosophe marxiste	
+foucault	Michel Foucault	Foucault		Foucault, Michel	1926	1984		philosophe et historien	
+derrida	Jacques Derrida	Derrida		Derrida, Jacques	1930	2004		philosophe de la déconstruction	
+deleuze	Gilles Deleuze	Deleuze		Deleuze, Gilles	1925	1995		philosophe	
+lyotard	Jean-François Lyotard	Lyotard		Lyotard, Jean-François	1924	1998		philosophe postmoderne	
+baudrillard	Jean Baudrillard	Baudrillard		Baudrillard, Jean	1929	2007		sociologue et philosophe	
+badiou	Alain Badiou	Badiou		Badiou, Alain	1937			philosophe	
+zizek	Slavoj Žižek	Žižek		Žižek, Slavoj	1949			philosophe slovène	Slavoj Zizek
+agamben	Giorgio Agamben	Agamben		Agamben, Giorgio	1942			philosophe italien	
+sloterdijk	Peter Sloterdijk	Sloterdijk		Sloterdijk, Peter	1947			philosophe allemand	
+taylor-charles	Charles Taylor	Taylor		Taylor, Charles	1931			philosophe canadien	
+macintyre	Alasdair MacIntyre	MacIntyre		MacIntyre, Alasdair	1929			philosophe écossais	
+sandel	Michael Sandel	Sandel		Sandel, Michael	1953			philosophe politique	
+walzer	Michael Walzer	Walzer		Walzer, Michael	1935			philosophe politique	
+nussbaum	Martha Nussbaum	Nussbaum		Nussbaum, Martha	1947			philosophe américaine	
+sen-amartya	Amartya Sen	Sen		Sen, Amartya	1933			économiste et philosophe	
+williams-bernard	Bernard Williams	Williams		Williams, Bernard	1929	2003		philosophe moral	
+parfit	Derek Parfit	Parfit		Parfit, Derek	1942	2017		philosophe moral	
+kripke	Saul Kripke	Kripke		Kripke, Saul	1940			logicien	
+putnam	Hilary Putnam	Putnam		Putnam, Hilary	1926	2016		philosophe du langage	
+searle	John Searle	Searle		Searle, John	1932			philosophe du langage	
+dennett	Daniel Dennett	Dennett		Dennett, Daniel	1942	2024		philosophe de l'esprit	
+chalmers	David Chalmers	Chalmers		Chalmers, David	1966			philosophe de l'esprit	
+nagel	Thomas Nagel	Nagel		Nagel, Thomas	1937			philosophe de l'esprit	
+churchland	Paul Churchland	Churchland		Churchland, Paul	1942			philosophe de l'esprit	
+fodor	Jerry Fodor	Fodor		Fodor, Jerry	1935	2017		philosophe de l'esprit	
+rorty	Richard Rorty	Rorty		Rorty, Richard	1931	2007		pragmatiste	
+sellars	Wilfrid Sellars	Sellars		Sellars, Wilfrid	1912	1989		philosophe américain	
+mcdowell	John McDowell	McDowell		McDowell, John	1942			philosophe analytique	
+brandom	Robert Brandom	Brandom		Brandom, Robert	1950			philosophe analytique	
+bachelard	Gaston Bachelard	Bachelard		Bachelard, Gaston	1884	1962		épistémologue	
+canguilhem	Georges Canguilhem	Canguilhem		Canguilhem, Georges	1904	1995		épistémologue	
+duhem	Pierre Duhem	Duhem		Duhem, Pierre	1861	1916		physicien et historien	
+koyre	Alexandre Koyré	Koyré		Koyré, Alexandre	1892	1964		historien des sciences	
+marion	Jean-Luc Marion	Marion		Marion, Jean-Luc	1946			philosophe et théologien	
+henry-michel	Michel Henry	Henry		Henry, Michel	1922	2002		phénoménologue	
+chretien	Jean-Louis Chrétien	Chrétien		Chrétien, Jean-Louis	1952	2019		philosophe	Jean-Louis Chretien
+lacoste	Jean-Yves Lacoste	Lacoste		Lacoste, Jean-Yves	1953			philosophe	
+homer	Homère						v. VIIIe s. av. J.-C.	poète grec	
+hesiode	Hésiode						v. VIIIe-VIIe s. av. J.-C.	poète grec	
+sappho	Sappho				v. 630 av. J.-C.	570 av. J.-C.		poétesse grecque	
+eschyle	Eschyle				525 av. J.-C.	456 av. J.-C.		tragique grec	
+sophocle	Sophocle				496 av. J.-C.	406 av. J.-C.		tragique grec	
+euripide	Euripide				480 av. J.-C.	406 av. J.-C.		tragique grec	
+aristophane	Aristophane				v. 445 av. J.-C.	385 av. J.-C.		comique grec	
+virgile	Virgile				70 av. J.-C.	19 av. J.-C.		poète latin	
+horace	Horace				65 av. J.-C.	8 av. J.-C.		poète latin	
+ovide	Ovide				43 av. J.-C.	17		poète latin	
+dante	Dante Alighieri	Dante		Dante Alighieri	1265	1321		poète italien	Alighieri
+petrarque	Pétrarque				1304	1374		poète italien	
+boccace	Boccace				1313	1375		conteur italien	
+chaucer	Geoffrey Chaucer	Chaucer		Chaucer, Geoffrey	v. 1343	1400		poète anglais	
+villona	François Villon	Villon	François de Montcorbier	Villon, François	v. 1431	v. 1463		poète français	
+rabelais	François Rabelais	Rabelais		Rabelais, François	v. 1483	1553		écrivain français	
+shakespeare	William Shakespeare	Shakespeare		Shakespeare, William	1564	1616		dramaturge anglais	
+cervantes	Miguel de Cervantès	Cervantès		Cervantès, Miguel de	1547	1616		romancier espagnol	
+corneille	Pierre Corneille	Corneille		Corneille, Pierre	1606	1684		dramaturge	
+racine	Jean Racine	Racine		Racine, Jean	1639	1699		dramaturge	
+moliere	Molière	Molière	Jean-Baptiste Poquelin	Molière	1622	1673		dramaturge	
+lafontaine	Jean de La Fontaine	La Fontaine		La Fontaine, Jean de	1621	1695		fabuliste	
+la-bruyere	La Bruyère	La Bruyère		La Bruyère, Jean de	1645	1696		moraliste	Jean de La Bruyere
+madame-de-lafayette	Madame de La Fayette	Madame de La Fayette		La Fayette, Marie-Madeleine de	1634	1693		romancière	Comtesse de La Fayette
+milton	John Milton	Milton		Milton, John	1608	1674		poète anglais	
+defoe	Daniel Defoe	Defoe		Defoe, Daniel	v. 1660	1731		romancier anglais	
+swift	Jonathan Swift	Swift		Swift, Jonathan	1667	1745		satiriste irlandais	
+marivaux	Marivaux	Marivaux	Pierre Carlet de Chamblain	Marivaux	1688	1763		dramaturge	Pierre de Marivaux
+beaumarchais	Beaumarchais	Beaumarchais	Pierre-Augustin Caron	Beaumarchais, Pierre-Augustin Caron de	1732	1799		dramaturge	Caron de Beaumarchais
+laclos	Choderlos de Laclos	Laclos		Choderlos de Laclos, Pierre	1741	1803		romancier	Pierre Choderlos de Laclos
+sade	Marquis de Sade	Sade	Marquis de Sade	Sade, Donatien Alphonse François de	1740	1814		écrivain	
+goethe	Johann Wolfgang von Goethe	Goethe		Goethe, Johann Wolfgang von	1749	1832		écrivain allemand	
+schiller	Friedrich Schiller	Schiller		Schiller, Friedrich	1759	1805		dramaturge allemand	
+holderlin	Friedrich Hölderlin	Hölderlin		Hölderlin, Friedrich	1770	1843		poète allemand	Friedrich Holderlin
+novalis	Novalis	Novalis	Friedrich von Hardenberg	Novalis	1772	1801		poète romantique	Georg Philipp Friedrich von Hardenberg
+hugo	Victor Hugo	Hugo		Hugo, Victor	1802	1885		poète et romancier	
+lamartine	Alphonse de Lamartine	Lamartine		Lamartine, Alphonse de	1790	1869		poète	
+vigny	Alfred de Vigny	Vigny		Vigny, Alfred de	1797	1863		poète	
+musset	Alfred de Musset	Musset		Musset, Alfred de	1810	1857		poète	
+george-sand	George Sand	George Sand	Aurore Dupin	Sand, George	1804	1876		romancière	Amantine Aurore Lucile Dupin
+balzac	Honoré de Balzac	Balzac		Balzac, Honoré de	1799	1850		romancier	
+stendhal	Stendhal	Stendhal	Henri Beyle	Stendhal	1783	1842		romancier	Marie-Henri Beyle
+flaubert	Gustave Flaubert	Flaubert		Flaubert, Gustave	1821	1880		romancier	
+baudelaire	Charles Baudelaire	Baudelaire		Baudelaire, Charles	1821	1867		poète	
+rimbaud	Arthur Rimbaud	Rimbaud		Rimbaud, Arthur	1854	1891		poète	
+verlaine	Paul Verlaine	Verlaine		Verlaine, Paul	1844	1896		poète	
+mallarme	Stéphane Mallarmé	Mallarmé		Mallarmé, Stéphane	1842	1898		poète	
+zola	Émile Zola	Zola		Zola, Émile	1840	1902		romancier	
+maupassant	Guy de Maupassant	Maupassant		Maupassant, Guy de	1850	1893		conteur	
+huysmans	Joris-Karl Huysmans	Huysmans		Huysmans, Joris-Karl	1848	1907		romancier	
+barbey-d-aurevilly	Barbey d'Aurevilly	Barbey d'Aurevilly		Barbey d'Aurevilly, Jules	1808	1889		écrivain	Jules Barbey d'Aurevilly
+bloy	Léon Bloy	Bloy		Bloy, Léon	1846	1917		écrivain catholique	
+peguy	Charles Péguy	Péguy		Péguy, Charles	1873	1914		poète et chrétien	Charles Peguy
+claudel	Paul Claudel	Claudel		Claudel, Paul	1868	1955		poète et dramaturge	
+gide	André Gide	Gide		Gide, André	1869	1951		écrivain	
+proust	Marcel Proust	Proust		Proust, Marcel	1871	1922		romancier	
+valery	Paul Valéry	Valéry		Valéry, Paul	1871	1945		poète	
+bernanos	Georges Bernanos	Bernanos		Bernanos, Georges	1888	1948		romancier	
+mauriac	François Mauriac	Mauriac		Mauriac, François	1885	1970		romancier	Francois Mauriac
+malraux	André Malraux	Malraux		Malraux, André	1901	1976		écrivain	
+saint-exupery	Antoine de Saint-Exupéry	Saint-Exupéry		Saint-Exupéry, Antoine de	1900	1944		aviateur et écrivain	Antoine de Saint-Exupery
+cesaire	Aimé Césaire	Césaire		Césaire, Aimé	1913	2008		poète martiniquais	
+senghor	Léopold Sédar Senghor	Senghor		Senghor, Léopold Sédar	1906	2001		poète sénégalais	
+celine	Louis-Ferdinand Céline	Céline	Louis Ferdinand Destouches	Céline, Louis-Ferdinand	1894	1961		romancier	Louis-Ferdinand Destouches
+queneau	Raymond Queneau	Queneau		Queneau, Raymond	1903	1976		écrivain	
+beckett	Samuel Beckett	Beckett		Beckett, Samuel	1906	1989		dramaturge irlandais	
+ionesco	Eugène Ionesco	Ionesco		Ionesco, Eugène	1909	1994		dramaturge	
+genet	Jean Genet	Genet		Genet, Jean	1910	1986		dramaturge	
+duras	Marguerite Duras	Duras		Duras, Marguerite	1914	1996		romancière	
+sarraute	Nathalie Sarraute	Sarraute		Sarraute, Nathalie	1900	1999		romancière	
+grillet	Alain Robbe-Grillet	Robbe-Grillet		Robbe-Grillet, Alain	1922	2008		romancier	
+le-clezio	Jean-Marie Gustave Le Clézio	Le Clézio		Le Clézio, Jean-Marie Gustave	1940			écrivain	J. M. G. Le Clezio
+modiano	Patrick Modiano	Modiano		Modiano, Patrick	1945			romancier	
+ernaux	Annie Ernaux	Ernaux		Ernaux, Annie	1940			écrivaine	
+houellebecq	Michel Houellebecq	Houellebecq		Houellebecq, Michel	1956			romancier	
+dickens	Charles Dickens	Dickens		Dickens, Charles	1812	1870		romancier anglais	
+austen	Jane Austen	Austen		Austen, Jane	1775	1817		romancière anglaise	
+bronte-charlotte	Charlotte Brontë	Brontë		Brontë, Charlotte	1816	1855		romancière	
+bronte-emily	Emily Brontë	Brontë		Brontë, Emily	1818	1848		romancière	
+eliot-george	George Eliot	George Eliot	Mary Ann Evans	Eliot, George	1819	1880		romancière	
+hardy	Thomas Hardy	Hardy		Hardy, Thomas	1840	1928		romancier	
+wilde	Oscar Wilde	Wilde		Wilde, Oscar	1854	1900		écrivain irlandais	
+conrad	Joseph Conrad	Conrad		Conrad, Joseph	1857	1924		romancier	
+kipling	Rudyard Kipling	Kipling		Kipling, Rudyard	1865	1936		écrivain	
+woolf	Virginia Woolf	Woolf		Woolf, Virginia	1882	1941		romancière	
+joyce	James Joyce	Joyce		Joyce, James	1882	1941		romancier irlandais	
+lawrence	D. H. Lawrence	D. H. Lawrence		Lawrence, D. H.	1885	1930		romancier	David Herbert Lawrence
+orwell	George Orwell	Orwell	Eric Arthur Blair	Orwell, George	1903	1950		écrivain	
+huxley	Aldous Huxley	Huxley		Huxley, Aldous	1894	1963		écrivain	
+greene	Graham Greene	Greene		Greene, Graham	1904	1991		romancier	
+waugh	Evelyn Waugh	Waugh		Waugh, Evelyn	1903	1966		romancier	
+murdoch	Iris Murdoch	Murdoch		Murdoch, Iris	1919	1999		romancière	
+tolkien	J. R. R. Tolkien	Tolkien		Tolkien, J. R. R.	1892	1973		écrivain et philologue	John Ronald Reuel Tolkien
+lewis-cs	C. S. Lewis	C. S. Lewis	Jack Lewis	Lewis, C. S.	1898	1963		écrivain et apologète	Clive Staples Lewis
+rowling	J. K. Rowling	Rowling		Rowling, J. K.	1965			romancière	
+dostoievski	Fiodor Dostoïevski	Dostoïevski		Dostoïevski, Fiodor	1821	1881		romancier russe	Fedor Dostoievski;Dostoevsky
+tolstoi	Léon Tolstoï	Tolstoï		Tolstoï, Léon	1828	1910		romancier russe	Lev Tolstoi;Tolstoy
+gogol	Nicolas Gogol	Gogol		Gogol, Nicolas	1809	1852		écrivain russe	
+tourgueniev	Ivan Tourgueniev	Tourgueniev		Tourgueniev, Ivan	1818	1883		romancier	
+tchekhov	Anton Tchekhov	Tchekhov		Tchekhov, Anton	1860	1904		nouvelliste et dramaturge	
+bounine	Ivan Bounine	Bounine		Bounine, Ivan	1870	1953		écrivain	
+nabokov	Vladimir Nabokov	Nabokov		Nabokov, Vladimir	1899	1977		écrivain	
+pasternak	Boris Pasternak	Pasternak		Pasternak, Boris	1890	1960		poète et romancier	
+soljenitsyne	Alexandre Soljenitsyne	Soljenitsyne		Soljenitsyne, Alexandre	1918	2008		écrivain	Aleksandr Solzhenitsyn
+gorki	Maxime Gorki	Gorki		Gorki, Maxime	1868	1936		écrivain	
+maiakovski	Vladimir Maïakovski	Maïakovski		Maïakovski, Vladimir	1893	1930		poète	
+akhmatova	Anna Akhmatova	Akhmatova		Akhmatova, Anna	1889	1966		poétesse	
+tzvetaeva	Marina Tsvetaïeva	Tsvetaïeva		Tsvetaïeva, Marina	1892	1941		poétesse	
+mandelstam	Ossip Mandelstam	Mandelstam		Mandelstam, Ossip	1891	1938		poète	
+brodsky	Joseph Brodsky	Brodsky		Brodsky, Joseph	1940	1996		poète	
+kafka	Franz Kafka	Kafka		Kafka, Franz	1883	1924		écrivain pragois	
+musil	Robert Musil	Musil		Musil, Robert	1880	1942		écrivain autrichien	
+mann-thomas	Thomas Mann	Mann		Mann, Thomas	1875	1955		écrivain allemand	
+hesse	Hermann Hesse	Hesse		Hesse, Hermann	1877	1962		écrivain	
+zweig	Stefan Zweig	Zweig		Zweig, Stefan	1881	1942		écrivain autrichien	
+boll	Heinrich Böll	Böll		Böll, Heinrich	1917	1985		écrivain allemand	Heinrich Boll
+grass	Günter Grass	Grass		Grass, Günter	1927	2015		écrivain allemand	Gunter Grass
+kundera	Milan Kundera	Kundera		Kundera, Milan	1929	2023		écrivain tchèque	
+borges	Jorge Luis Borges	Borges		Borges, Jorge Luis	1899	1986		écrivain argentin	
+cortazar	Julio Cortázar	Cortázar		Cortázar, Julio	1914	1984		écrivain argentin	Julio Cortazar
+garcia-marquez	Gabriel García Márquez	García Márquez		García Márquez, Gabriel	1927	2014		romancier colombien	Gabo;Gabriel Garcia Marquez
+vargas-llosa	Mario Vargas Llosa	Vargas Llosa		Vargas Llosa, Mario	1936			écrivain péruvien	
+fuentes	Carlos Fuentes	Fuentes		Fuentes, Carlos	1928	2012		écrivain mexicain	
+paz	Octavio Paz	Paz		Paz, Octavio	1914	1998		poète mexicain	
+neruda	Pablo Neruda	Neruda		Neruda, Pablo	1904	1973		poète chilien	
+machado	Antonio Machado	Machado		Machado, Antonio	1875	1939		poète espagnol	
+lorca	Federico García Lorca	Lorca		Lorca, Federico García	1898	1936		poète espagnol	Federico Garcia Lorca
+pessoa	Fernando Pessoa	Pessoa		Pessoa, Fernando	1888	1935		poète portugais	
+saramago	José Saramago	Saramago		Saramago, José	1922	2010		écrivain portugais	
+calvino	Italo Calvino	Calvino		Calvino, Italo	1923	1985		écrivain italien	
+eco	Umberto Eco	Eco		Eco, Umberto	1932	2016		écrivain et sémiologue	
+pirandello	Luigi Pirandello	Pirandello		Pirandello, Luigi	1867	1936		dramaturge italien	
+montale	Eugenio Montale	Montale		Montale, Eugenio	1896	1981		poète italien	
+ungaretti	Giuseppe Ungaretti	Ungaretti		Ungaretti, Giuseppe	1888	1970		poète italien	
+manzoni	Alessandro Manzoni	Manzoni		Manzoni, Alessandro	1785	1873		romancier italien	
+leopardi	Giacomo Leopardi	Leopardi		Leopardi, Giacomo	1798	1837		poète italien	
+rilke	Rainer Maria Rilke	Rilke		Rilke, Rainer Maria	1875	1926		poète autrichien	
+trakl	Georg Trakl	Trakl		Trakl, Georg	1887	1914		poète autrichien	
+celan	Paul Celan	Celan		Celan, Paul	1920	1970		poète	
+brech	Bertolt Brecht	Brecht		Brecht, Bertolt	1898	1956		dramaturge allemand	
+hasek	Jaroslav Hašek	Hašek		Hašek, Jaroslav	1883	1923		écrivain tchèque	Jaroslav Hasek
+ibsen	Henrik Ibsen	Ibsen		Ibsen, Henrik	1828	1906		dramaturge norvégien	
+strindberg	August Strindberg	Strindberg		Strindberg, August	1849	1912		dramaturge suédois	
+hamsun	Knut Hamsun	Hamsun		Hamsun, Knut	1859	1952		écrivain norvégien	
+andersen	Hans Christian Andersen	Andersen		Andersen, Hans Christian	1805	1875		conteur danois	
+whitman	Walt Whitman	Whitman		Whitman, Walt	1819	1892		poète américain	
+dickinson	Emily Dickinson	Dickinson		Dickinson, Emily	1830	1886		poétesse américaine	
+melville	Herman Melville	Melville		Melville, Herman	1819	1891		romancier américain	
+hawthorne	Nathaniel Hawthorne	Hawthorne		Hawthorne, Nathaniel	1804	1864		romancier américain	
+twain	Mark Twain	Mark Twain	Samuel Langhorne Clemens	Twain, Mark	1835	1910		écrivain américain	Samuel Clemens
+james-henry	Henry James	James		James, Henry	1843	1916		romancier américain	
+fitzgerald	F. Scott Fitzgerald	Fitzgerald		Fitzgerald, F. Scott	1896	1940		romancier américain	
+hemingway	Ernest Hemingway	Hemingway		Hemingway, Ernest	1899	1961		romancier américain	
+faulkner	William Faulkner	Faulkner		Faulkner, William	1897	1962		romancier américain	
+steinbeck	John Steinbeck	Steinbeck		Steinbeck, John	1902	1968		romancier américain	
+salinger	J. D. Salinger	Salinger		Salinger, J. D.	1919	2010		romancier américain	
+roth-philip	Philip Roth	Roth		Roth, Philip	1933	2018		romancier américain	
+morrison	Toni Morrison	Morrison		Morrison, Toni	1931	2019		romancière américaine	
+pynchon	Thomas Pynchon	Pynchon		Pynchon, Thomas	1937			romancier américain	
+mccarthy	Cormac McCarthy	McCarthy		McCarthy, Cormac	1933	2023		romancier américain	
+poe	Edgar Allan Poe	Poe		Poe, Edgar Allan	1809	1849		poète et conteur	
+frost	Robert Frost	Frost		Frost, Robert	1874	1963		poète américain	
+eliot-ts	T. S. Eliot	T. S. Eliot		Eliot, T. S.	1888	1965		poète et critique	Thomas Stearns Eliot
+pound	Ezra Pound	Pound		Pound, Ezra	1885	1972		poète américain	
+stevens	Wallace Stevens	Stevens		Stevens, Wallace	1879	1955		poète américain	
+plath	Sylvia Plath	Plath		Plath, Sylvia	1932	1963		poétesse	
+baldwin	James Baldwin	Baldwin		Baldwin, James	1924	1987		écrivain américain	
+angelou	Maya Angelou	Angelou		Angelou, Maya	1928	2014		poétesse américaine	
+achebe	Chinua Achebe	Achebe		Achebe, Chinua	1930	2013		romancier nigérian	
+soyinka	Wole Soyinka	Soyinka		Soyinka, Wole	1934			écrivain nigérian	
+coetzee	J. M. Coetzee	Coetzee		Coetzee, J. M.	1940			écrivain sud-africain	
+mahfouz	Naguib Mahfouz	Mahfouz		Mahfouz, Naguib	1911	2006		romancier égyptien	
+pamuk	Orhan Pamuk	Pamuk		Pamuk, Orhan	1952			écrivain turc	
+kawabata	Yasunari Kawabata	Kawabata		Kawabata, Yasunari	1899	1972		écrivain japonais	
+tanizaki	Jun'ichirō Tanizaki	Tanizaki		Tanizaki, Jun'ichirō	1886	1965		écrivain japonais	Jun'ichiro Tanizaki
+mishima	Yukio Mishima	Mishima		Mishima, Yukio	1925	1970		écrivain japonais	
+soseki	Natsume Sōseki	Sōseki		Sōseki, Natsume	1867	1916		écrivain japonais	Natsume Soseki
+tagore	Rabindranath Tagore	Tagore		Tagore, Rabindranath	1861	1941		poète bengali	
+naipaul	V. S. Naipaul				1932	2018		écrivain	
+rushdie	Salman Rushdie	Rushdie		Rushdie, Salman	1947			écrivain	
+lahiri	Jhumpa Lahiri	Lahiri		Lahiri, Jhumpa	1967			écrivaine américaine	
+euclide	Euclide				v. 325 av. J.-C.	265 av. J.-C.		mathématicien grec	
+archimede	Archimède				287 av. J.-C.	212 av. J.-C.		mathématicien et ingénieur	
+ptolemee	Ptolémée				v. 100	170		astronome alexandrin	
+hippocrate	Hippocrate				v. 460 av. J.-C.	370 av. J.-C.		médecin grec	
+galien	Galien				129	v. 216		médecin grec	
+hero-d-alexandrie	Héron d'Alexandrie	Héron			v. 10	70		ingénieur grec	
+diophante	Diophante				v. 200	284		mathématicien grec	
+brahmagupta	Brahmagupta				598	668		mathématicien indien	
+al-khwarizmi	Al-Khwarizmi				v. 780	850		mathématicien perse	
+al-haytham	Ibn al-Haytham				965	1040		opticien	
+fibonacci	Leonard de Pise	Fibonacci	Léonard de Pise	Fibonacci	v. 1170	1250		mathématicien	Leonardo Pisano
+copernic	Nicolas Copernic	Copernic	Mikołaj Kopernik	Copernic, Nicolas	1473	1543		astronome	Nicolaus Copernicus
+tycho-brahe	Tycho Brahe	Brahe		Brahe, Tycho	1546	1601		astronome danois	
+kepler	Johannes Kepler	Kepler		Kepler, Johannes	1571	1630		astronome	
+galilee	Galilée	Galilée	Galileo Galilei	Galilée	1564	1642		physicien et astronome	
+newton	Isaac Newton	Newton		Newton, Isaac	1643	1727		physicien et mathématicien	
+huygens	Christiaan Huygens	Huygens		Huygens, Christiaan	1629	1695		physicien	
+boyle	Robert Boyle	Boyle		Boyle, Robert	1627	1691		chimiste	
+hooke	Robert Hooke	Hooke		Hooke, Robert	1635	1703		physicien	
+leeuwenhoek	Antoni van Leeuwenhoek	Leeuwenhoek		Leeuwenhoek, Antoni van	1632	1723		microscopiste	Antonie van Leeuwenhoek
+linne	Carl von Linné	Linné		Linné, Carl von	1707	1778		naturaliste	
+euler	Leonhard Euler	Euler		Euler, Leonhard	1707	1783		mathématicien	
+d-alembert	Jean Le Rond d'Alembert	d'Alembert		Alembert, Jean Le Rond d'	1717	1783		mathématicien	
+lagrange-joseph	Joseph-Louis Lagrange	Lagrange		Lagrange, Joseph-Louis	1736	1813		mathématicien	
+laplace	Pierre-Simon de Laplace	Laplace		Laplace, Pierre-Simon de	1749	1827		mathématicien	
+lavoisier	Antoine Lavoisier	Lavoisier		Lavoisier, Antoine	1743	1794		chimiste	
+franklin	Benjamin Franklin	Franklin		Franklin, Benjamin	1706	1790		savant et homme d'État	
+galvani	Luigi Galvani	Galvani		Galvani, Luigi	1737	1798		médecin	
+volta	Alessandro Volta	Volta		Volta, Alessandro	1745	1827		physicien	
+coulomb	Charles de Coulomb	Coulomb		Coulomb, Charles de	1736	1806		physicien	
+ampere	André-Marie Ampère	Ampère		Ampère, André-Marie	1775	1836		physicien	
+faraday	Michael Faraday	Faraday		Faraday, Michael	1791	1867		physicien	
+maxwell	James Clerk Maxwell	Maxwell		Maxwell, James Clerk	1831	1879		physicien	
+kelvin	Lord Kelvin	Kelvin		Kelvin, Lord	1824	1907		physicien	
+joule	James Prescott Joule	Joule		Joule, James Prescott	1818	1889		physicien	
+carnot	Sadi Carnot	Carnot		Carnot, Sadi	1796	1832		thermodynamicien	
+mayer	Julius von Mayer	Mayer		Mayer, Julius von	1814	1878		médecin et physicien	
+helmholtz	Hermann von Helmholtz	Helmholtz		Helmholtz, Hermann von	1821	1894		physiologiste	
+gauss	Carl Friedrich Gauss	Gauss		Gauss, Carl Friedrich	1777	1855		mathématicien	
+riemann	Bernhard Riemann	Riemann		Riemann, Bernhard	1826	1866		mathématicien	
+cantor	Georg Cantor	Cantor		Cantor, Georg	1845	1918		mathématicien	
+poincare	Henri Poincaré	Poincaré		Poincaré, Henri	1854	1912		mathématicien	
+hilbert	David Hilbert	Hilbert		Hilbert, David	1862	1943		mathématicien	
+noether	Emmy Noether	Noether		Noether, Emmy	1882	1935		mathématicienne	
+godel	Kurt Gödel	Gödel		Gödel, Kurt	1906	1978		logicien	Kurt Godel
+turing	Alan Turing	Turing		Turing, Alan	1912	1954		mathématicien	
+von-neumann	John von Neumann	Neumann		Neumann, John von	1903	1957		mathématicien	
+shannon	Claude Shannon	Shannon		Shannon, Claude	1916	2001		ingénieur	
+kolmogorov	Andreï Kolmogorov	Kolmogorov		Kolmogorov, Andreï	1903	1987		mathématicien	
+erdos	Paul Erdős	Erdős		Erdős, Paul	1913	1996		mathématicien	Paul Erdos
+grothendieck	Alexandre Grothendieck	Grothendieck		Grothendieck, Alexandre	1928	2014		mathématicien	
+connes	Alain Connes	Connes		Connes, Alain	1947			mathématicien	
+darwin	Charles Darwin	Darwin		Darwin, Charles	1809	1882		naturaliste	
+wallace	Alfred Russel Wallace	Wallace		Wallace, Alfred Russel	1823	1913		naturaliste	
+lamarck	Jean-Baptiste de Lamarck	Lamarck		Lamarck, Jean-Baptiste de	1744	1829		naturaliste	
+mendel	Gregor Mendel	Mendel		Mendel, Gregor	1822	1884		généticien	
+pasteur	Louis Pasteur	Pasteur		Pasteur, Louis	1822	1895		chimiste	
+koch	Robert Koch	Koch		Koch, Robert	1843	1910		médecin	
+lister	Joseph Lister	Lister		Lister, Joseph	1827	1912		chirurgien	
+claude-bernard	Claude Bernard	Bernard		Bernard, Claude	1813	1878		physiologiste	
+harvey	William Harvey	Harvey		Harvey, William	1578	1657		médecin	
+vesale	André Vésale	Vésale		Vésale, André	1514	1564		anatomiste	
+paracelse	Paracelse	Paracelse	Theophrastus von Hohenheim	Paracelse	1493	1541		médecin	Philippus Aureolus Theophrastus
+freud	Sigmund Freud	Freud		Freud, Sigmund	1856	1939		fondateur de la psychanalyse	
+jung	Carl Gustav Jung	Jung		Jung, Carl Gustav	1875	1961		psychiatre	
+adler	Alfred Adler	Adler		Adler, Alfred	1870	1937		psychologue	
+pavlov	Ivan Pavlov	Pavlov		Pavlov, Ivan	1849	1936		physiologiste	
+skinner	B. F. Skinner	Skinner		Skinner, B. F.	1904	1990		psychologue	
+piaget	Jean Piaget	Piaget		Piaget, Jean	1896	1980		psychologue	
+montessori	Maria Montessori	Montessori		Montessori, Maria	1870	1952		pédagogue	
+curie-marie	Marie Curie	Curie		Curie, Marie	1867	1934		physicienne	
+curie-pierre	Pierre Curie	Curie		Curie, Pierre	1859	1906		physicien	
+becquerel	Henri Becquerel	Becquerel		Becquerel, Henri	1852	1908		physicien	
+rutherford	Ernest Rutherford	Rutherford		Rutherford, Ernest	1871	1937		physicien	
+bohr	Niels Bohr	Bohr		Bohr, Niels	1885	1962		physicien	
+planck	Max Planck	Planck		Planck, Max	1858	1947		physicien	
+einstein	Albert Einstein	Einstein		Einstein, Albert	1879	1955		physicien	
+heisenberg	Werner Heisenberg	Heisenberg		Heisenberg, Werner	1901	1976		physicien	
+schrodinger	Erwin Schrödinger	Schrödinger		Schrödinger, Erwin	1887	1961		physicien	Erwin Schrodinger
+dirac	Paul Dirac	Dirac		Dirac, Paul	1902	1984		physicien	
+pauli	Wolfgang Pauli	Pauli		Pauli, Wolfgang	1900	1958		physicien	
+born	Max Born	Born		Born, Max	1882	1970		physicien	
+fermi	Enrico Fermi	Fermi		Fermi, Enrico	1901	1954		physicien	
+feynman	Richard Feynman	Feynman		Feynman, Richard	1918	1988		physicien	
+oppenheimer	Robert Oppenheimer	Oppenheimer		Oppenheimer, Robert	1904	1967		physicien	
+hubble	Edwin Hubble	Hubble		Hubble, Edwin	1889	1953		astronome	
+lemaitre	Georges Lemaître	Lemaître	Abbé Lemaître	Lemaître, Georges	1894	1966		chanoine et astronome	Georges Lemaitre
+hawking	Stephen Hawking	Hawking		Hawking, Stephen	1942	2018		cosmologiste	
+penrose	Roger Penrose	Penrose		Penrose, Roger	1931			mathématicien et physicien	
+witten	Edward Witten	Witten		Witten, Edward	1951			physicien	
+weinberg	Steven Weinberg	Weinberg		Weinberg, Steven	1933	2021		physicien	
+salam	Abdus Salam				1926	1996		physicien	
+higgs	Peter Higgs	Higgs		Higgs, Peter	1929	2024		physicien	
+perrin	Jean Perrin	Perrin		Perrin, Jean	1870	1942		chimiste	
+mendeleiev	Dmitri Mendeleïev	Mendeleïev		Mendeleïev, Dmitri	1834	1907		chimiste	
+dalton	John Dalton	Dalton		Dalton, John	1766	1844		chimiste	
+berzelius	Jöns Jacob Berzelius	Berzelius		Berzelius, Jöns Jacob	1779	1848		chimiste	Jons Jacob Berzelius
+avogadro	Amedeo Avogadro	Avogadro		Avogadro, Amedeo	1776	1856		chimiste	
+fischer-emil	Emil Fischer	Fischer		Fischer, Emil	1852	1919		chimiste	
+haber	Fritz Haber	Haber		Haber, Fritz	1868	1934		chimiste	
+pauling	Linus Pauling	Pauling		Pauling, Linus	1901	1994		chimiste	
+crick	Francis Crick	Crick		Crick, Francis	1916	2004		biologiste	
+watson	James Watson	Watson		Watson, James	1928			biologiste	
+franklin-rosalind	Rosalind Franklin	Franklin		Franklin, Rosalind	1920	1958		cristallographe	
+monod	Jacques Monod	Monod		Monod, Jacques	1910	1976		biologiste	
+jacob-francois	François Jacob	Jacob		Jacob, François	1920	2013		biologiste	
+goodall	Jane Goodall	Goodall		Goodall, Jane	1934			primatologue	
+carson-rachel	Rachel Carson	Carson		Carson, Rachel	1907	1964		biologiste	
+lovelock	James Lovelock	Lovelock		Lovelock, James	1919	2022		chimiste	
+dawkins	Richard Dawkins	Dawkins		Dawkins, Richard	1941			biologiste	
+gould	Stephen Jay Gould	Gould		Gould, Stephen Jay	1941	2002		paléontologue	
+wiener	Norbert Wiener	Wiener		Wiener, Norbert	1894	1964		fondateur de la cybernétique	
+mccarthy-john	John McCarthy	McCarthy		McCarthy, John	1927	2011		informaticien	
+dijkstra	Edsger Dijkstra	Dijkstra		Dijkstra, Edsger	1930	2002		informaticien	
+knuth	Donald Knuth	Knuth		Knuth, Donald	1938			informaticien	
+hoare	Tony Hoare	Hoare		Hoare, Tony	1934			informaticien	
+torvalds	Linus Torvalds	Torvalds		Torvalds, Linus	1969			informaticien	
+stallman	Richard Stallman	Stallman		Stallman, Richard	1953			informaticien	
+berners-lee	Tim Berners-Lee	Berners-Lee		Berners-Lee, Tim	1955			inventeur du Web	
+hinton	Geoffrey Hinton	Hinton		Hinton, Geoffrey	1947			informaticien	
+lecun	Yann LeCun	LeCun		LeCun, Yann	1960			informaticien	
+bengio	Yoshua Bengio	Bengio		Bengio, Yoshua	1964			informaticien	
+alexandre	Alexandre le Grand	Alexandre le Grand	Alexandre III de Macédoine		356 av. J.-C.	323 av. J.-C.		roi de Macédoine	Alexandre de Macédoine
+cesar	Jules César	Jules César	César	César, Jules	100 av. J.-C.	44 av. J.-C.		consul et dictateur	Caius Julius Caesar
+auguste	Auguste	Auguste	Octave		63 av. J.-C.	14		premier empereur romain	Gaius Julius Caesar Octavianus
+constantin	Constantin	Constantin	Constantin le Grand		272	337		empereur romain	Constantin Ier;Flavius Valerius Constantinus
+theodose	Théodose	Théodose	Théodose le Grand		347	395		empereur romain	Théodose Ier
+justinien	Justinien	Justinien			482	565		empereur byzantin	Justinien Ier
+charlemagne	Charlemagne	Charlemagne	Charles le Grand		742	814		empereur d'Occident	Charles Ier;Carolus Magnus
+hugues-capet	Hugues Capet				v. 941	996		roi de France	
+philippe-auguste	Philippe Auguste	Philippe Auguste	Philippe II		1165	1223		roi de France	Philippe II de France
+saint-louis	Louis IX	Saint Louis	Louis IX		1214	1270		roi de France	
+philippe-le-bel	Philippe le Bel	Philippe le Bel	Philippe IV		1268	1314		roi de France	Philippe IV de France
+jeanne-d-arc	Jeanne d'Arc	Jeanne d'Arc	Sainte Jeanne d'Arc		1412	1431		libératrice d'Orléans	La Pucelle d'Orléans
+louis-xi	Louis XI				1423	1483		roi de France	
+francois-ier	François Ier				1494	1547		roi de France	
+henri-iv	Henri IV				1553	1610		roi de France	
+richelieu	Richelieu	Richelieu	Cardinal de Richelieu	Richelieu, Armand Jean du Plessis de	1585	1642		cardinal et ministre	Armand Jean du Plessis
+louis-xiv	Louis XIV				1638	1715		roi de France	
+colbert	Colbert				1619	1683		ministre de Louis XIV	
+napoleon	Napoléon Bonaparte	Napoléon	Napoléon Ier	Napoléon Ier	1769	1821		empereur des Français	Bonaparte
+talleyrand	Talleyrand				1754	1838		diplomate	
+metternich	Metternich				1773	1859		chancelier autrichien	
+bismarck	Otto von Bismarck	Bismarck		Bismarck, Otto von	1815	1898		chancelier allemand	
+victoria	Victoria				1819	1901		reine du Royaume-Uni	
+lincoln	Abraham Lincoln	Lincoln		Lincoln, Abraham	1809	1865		président américain	
+washington	George Washington	Washington		Washington, George	1732	1799		premier président américain	
+jefferson	Thomas Jefferson	Jefferson		Jefferson, Thomas	1743	1826		président américain	
+lenine	Lénine	Lénine	Vladimir Ilitch Oulianov	Lénine	1870	1924		révolutionnaire russe	Vladimir Oulianov
+trotsky	Léon Trotski	Trotski	Lev Bronstein	Trotski, Léon	1879	1940		révolutionnaire russe	Léon Trotsky
+staline	Joseph Staline	Staline	Joseph Djougachvili	Staline	1878	1953		dirigeant soviétique	Iossif Djougachvili
+hitler	Adolf Hitler	Hitler		Hitler, Adolf	1889	1945		dirigeant nazi	
+mussolini	Benito Mussolini	Mussolini		Mussolini, Benito	1883	1945		dirigeant fasciste	
+churchill	Winston Churchill	Churchill		Churchill, Winston	1874	1965		Premier ministre britannique	
+de-gaulle	Charles de Gaulle	de Gaulle	Général de Gaulle	Gaulle, Charles de	1890	1970		homme d'État français	
+roosevelt-fdr	Franklin D. Roosevelt	Roosevelt	FDR	Roosevelt, Franklin Delano	1882	1945		président américain	
+kennedy	John F. Kennedy	Kennedy	JFK	Kennedy, John Fitzgerald	1917	1963		président américain	
+mandela	Nelson Mandela	Mandela		Mandela, Nelson	1918	2013		président sud-africain	
+gandhi	Mohandas Gandhi	Gandhi	Mahatma Gandhi	Gandhi, Mohandas Karamchand	1869	1948		dirigeant de l'indépendance indienne	
+nehru	Jawaharlal Nehru	Nehru		Nehru, Jawaharlal	1889	1964		Premier ministre indien	
+mao	Mao Zedong	Mao	Mao Tsé-toung	Mao Zedong	1893	1976		dirigeant chinois	
+sun-yat-sen	Sun Yat-sen	Sun			1866	1925		révolutionnaire chinois	
+ho-chi-minh	Hô Chi Minh	Hô Chi Minh	Nguyễn Sinh Cung	Hô Chi Minh	1890	1969		dirigeant vietnamien	Ho Chi Minh
+pol-pot	Pol Pot	Pol			1925	1998		dirigeant khmer rouge	
+castro	Fidel Castro	Castro		Castro, Fidel	1926	2016		dirigeant cubain	
+guevara	Ernesto Che Guevara	Che Guevara	El Che	Guevara, Ernesto	1928	1967		révolutionnaire	Ernesto Guevara
+allende	Salvador Allende	Allende		Allende, Salvador	1908	1973		président chilien	
+pinochet	Augusto Pinochet	Pinochet		Pinochet, Augusto	1915	2006		général chilien	
+peron	Juan Perón	Perón		Perón, Juan	1895	1974		président argentin	Juan Peron
+nasser	Gamal Abdel Nasser	Nasser		Nasser, Gamal Abdel	1918	1970		président égyptien	
+sadat	Anouar el-Sadate	Sadate		Sadate, Anouar el-	1918	1981		président égyptien	Anwar el-Sadat
+ben-gurion	David Ben-Gourion	Ben Gourion		Ben Gourion, David	1886	1973		Premier ministre israélien	David Ben-Gurion
+rabin	Yitzhak Rabin	Rabin		Rabin, Yitzhak	1922	1995		Premier ministre israélien	
+arafat	Yasser Arafat	Arafat		Arafat, Yasser	1929	2004		dirigeant palestinien	
+gorbatchev	Mikhaïl Gorbatchev	Gorbatchev		Gorbatchev, Mikhaïl	1931	2022		dirigeant soviétique	
+walesa	Lech Wałęsa	Wałęsa		Wałęsa, Lech	1943			président polonais	Lech Wałesa
+havel	Václav Havel	Havel		Havel, Václav	1936	2011		président tchèque	Vaclav Havel
+thatcher	Margaret Thatcher	Thatcher		Thatcher, Margaret	1925	2013		Première ministre britannique	
+reagan	Ronald Reagan	Reagan		Reagan, Ronald	1911	2004		président américain	
+merkel	Angela Merkel	Merkel		Merkel, Angela	1954			chancelière allemande	
+trump	Donald Trump	Trump		Trump, Donald	1946			président américain	
+putin	Vladimir Poutine	Poutine		Poutine, Vladimir	1952			président russe	
+obama	Barack Obama	Obama		Obama, Barack	1961			président américain	
+macron	Emmanuel Macron	Macron		Macron, Emmanuel	1977			président français	
+xi-jinping	Xi Jinping	Xi Jinping		Xi Jinping	1953			président chinois	Xi
+bach	Jean-Sébastien Bach	Bach		Bach, Jean-Sébastien	1685	1750		compositeur	
+haendel	Georg Friedrich Haendel	Haendel		Haendel, Georg Friedrich	1685	1759		compositeur	Händel;George Frideric Handel
+vivaldi	Antonio Vivaldi	Vivaldi		Vivaldi, Antonio	1678	1741		compositeur	
+mozart	Wolfgang Amadeus Mozart	Mozart		Mozart, Wolfgang Amadeus	1756	1791		compositeur	
+haydn	Joseph Haydn	Haydn		Haydn, Joseph	1732	1809		compositeur	
+beethoven	Ludwig van Beethoven	Beethoven		Beethoven, Ludwig van	1770	1827		compositeur	
+schubert	Franz Schubert	Schubert		Schubert, Franz	1797	1828		compositeur	
+chopin	Frédéric Chopin	Chopin		Chopin, Frédéric	1810	1849		compositeur	
+liszt	Franz Liszt	Liszt		Liszt, Franz	1811	1886		compositeur	
+schumann	Robert Schumann	Schumann		Schumann, Robert	1810	1856		compositeur	
+brahms	Johannes Brahms	Brahms		Brahms, Johannes	1833	1897		compositeur	
+wagner	Richard Wagner	Wagner		Wagner, Richard	1813	1883		compositeur	
+verdi	Giuseppe Verdi	Verdi		Verdi, Giuseppe	1813	1901		compositeur	
+bizet	Georges Bizet	Bizet		Bizet, Georges	1838	1875		compositeur	
+moussorgski	Modeste Moussorgski	Moussorgski		Moussorgski, Modeste	1839	1881		compositeur	
+tchaikovski	Piotr Ilitch Tchaïkovski	Tchaïkovski		Tchaïkovski, Piotr Ilitch	1840	1893		compositeur	Tchaikovsky
+dvorak	Antonín Dvořák	Dvořák		Dvořák, Antonín	1841	1904		compositeur	Antonin Dvorak
+mahler	Gustav Mahler	Mahler		Mahler, Gustav	1860	1911		compositeur	
+debussy	Claude Debussy	Debussy		Debussy, Claude	1862	1918		compositeur	
+ravel	Maurice Ravel	Ravel		Ravel, Maurice	1875	1937		compositeur	
+satie	Erik Satie	Satie		Satie, Erik	1866	1925		compositeur	
+stravinsky	Igor Stravinski	Stravinski		Stravinski, Igor	1882	1971		compositeur	
+schoenberg	Arnold Schönberg	Schönberg		Schönberg, Arnold	1874	1951		compositeur	Arnold Schoenberg;Arnold Schonberg
+berg-alban	Alban Berg	Berg		Berg, Alban	1885	1935		compositeur	
+webern	Anton Webern	Webern		Webern, Anton	1883	1945		compositeur	
+bartok	Béla Bartók	Bartók		Bartók, Béla	1881	1945		compositeur	Bela Bartok
+prokofiev	Sergueï Prokofiev	Prokofiev		Prokofiev, Sergueï	1891	1953		compositeur	
+chostakovitch	Dmitri Chostakovitch	Chostakovitch		Chostakovitch, Dmitri	1906	1975		compositeur	Shostakovich
+rachmaninov	Sergueï Rachmaninov	Rachmaninov		Rachmaninov, Sergueï	1873	1943		compositeur	
+messiaen	Olivier Messiaen	Messiaen		Messiaen, Olivier	1908	1992		compositeur	
+boulez	Pierre Boulez	Boulez		Boulez, Pierre	1925	2016		compositeur	
+stockhausen	Karlheinz Stockhausen	Stockhausen		Stockhausen, Karlheinz	1928	2007		compositeur	
+berio	Luciano Berio	Berio		Berio, Luciano	1925	2003		compositeur	
+ligeti	György Ligeti	Ligeti		Ligeti, György	1923	2006		compositeur	Gyorgy Ligeti
+penderecki	Krzysztof Penderecki	Penderecki		Penderecki, Krzysztof	1933	2020		compositeur	
+part-arvo	Arvo Pärt	Pärt		Pärt, Arvo	1935			compositeur	Arvo Part
+glass	Philip Glass	Glass		Glass, Philip	1937			compositeur	
+reich-steve	Steve Reich	Reich		Reich, Steve	1936			compositeur	
+armstrong	Louis Armstrong	Armstrong		Armstrong, Louis	1901	1971		rompettiste de jazz	
+ellington	Duke Ellington	Ellington		Ellington, Duke	1899	1974		pianiste et chef d'orchestre	
+parker-charlie	Charlie Parker	Parker		Parker, Charlie	1920	1955		saxophoniste	
+monk-thelonious	Thelonious Monk	Monk		Monk, Thelonious	1917	1982		pianiste de jazz	
+miles-davis	Miles Davis	Davis		Davis, Miles	1926	1991		rompettiste	
+coltrane	John Coltrane	Coltrane		Coltrane, John	1926	1967		saxophoniste	
+holiday	Billie Holiday	Holiday		Holiday, Billie	1915	1959		chanteuse de jazz	
+dylan	Bob Dylan	Dylan		Dylan, Bob	1941			auteur-compositeur	
+lennon	John Lennon	Lennon		Lennon, John	1940	1980		musicien	
+mccartney	Paul McCartney	McCartney		McCartney, Paul	1942			musicien	
+bowie	David Bowie	Bowie		Bowie, David	1947	2016		musicien	
+piaf	Édith Piaf	Édith Piaf	La Môme	Piaf, Édith	1915	1963		chanteuse	Édith Giovanna Gassion
+brassens	Georges Brassens	Brassens		Brassens, Georges	1921	1981		auteur-compositeur	
+ferre	Léo Ferré	Ferré		Ferré, Léo	1916	1993		auteur-compositeur	
+barbara	Barbara	Barbara	Monique Serf	Barbara	1930	1997		chanteuse	Monique Andrée Serf
+brel	Jacques Brel	Brel		Brel, Jacques	1929	1978		auteur-compositeur	
+da-vinci	Léonard de Vinci	Léonard de Vinci	Léonard	Léonard de Vinci	1452	1519		peintre et savant	Leonardo da Vinci
+michel-ange	Michel-Ange	Michel-Ange	Michelangelo Buonarroti	Michel-Ange	1475	1564		peintre et sculpteur	Michelangelo
+raphael	Raphaël	Raphaël	Raffaello Sanzio	Raphaël	1483	1520		peintre	
+botticelli	Sandro Botticelli	Botticelli		Botticelli, Sandro	1445	1510		peintre	
+van-eyck	Jan van Eyck	Van Eyck		Van Eyck, Jan	v. 1390	1441		peintre flamand	
+bosch	Jérôme Bosch	Bosch		Bosch, Jérôme	v. 1450	1516		peintre flamand	
+bruegel	Pieter Bruegel	Bruegel		Bruegel, Pieter	v. 1525	1569		peintre flamand	
+durer	Albrecht Dürer	Dürer		Dürer, Albrecht	1471	1528		peintre et graveur	Albrecht Durer
+titian	Titien	Le Titien	Tiziano Vecellio	Titien, Le	v. 1488	1576		peintre vénitien	
+velazquez	Diego Vélasquez	Vélasquez		Vélasquez, Diego	1599	1660		peintre espagnol	
+el-greco	Le Greco	El Greco	Domínikos Theotokópoulos	Greco, El	1541	1614		peintre crétois	
+caravage	Le Caravage	Le Caravage	Michelangelo Merisi	Caravage, Le	1571	1610		peintre italien	Caravaggio
+rubens	Pierre Paul Rubens	Rubens		Rubens, Pierre Paul	1577	1640		peintre flamand	
+rembrandt	Rembrandt	Rembrandt	Rembrandt van Rijn	Rembrandt	1606	1669		peintre hollandais	Rembrandt Harmenszoon van Rijn
+vermeer	Johannes Vermeer	Vermeer		Vermeer, Johannes	1632	1675		peintre hollandais	
+poussin	Nicolas Poussin	Poussin		Poussin, Nicolas	1594	1665		peintre français	
+david-jacques	Jacques-Louis David	David		David, Jacques-Louis	1748	1825		peintre	
+ingres	Jean-Auguste-Dominique Ingres	Ingres		Ingres, Jean-Auguste-Dominique	1780	1867		peintre	
+delacroix	Eugène Delacroix	Delacroix		Delacroix, Eugène	1798	1863		peintre	
+gericault	Théodore Géricault	Géricault		Géricault, Théodore	1791	1824		peintre	
+courbet	Gustave Courbet	Courbet		Courbet, Gustave	1819	1877		peintre	
+manet	Édouard Manet	Manet		Manet, Édouard	1832	1883		peintre	
+monet	Claude Monet	Monet		Monet, Claude	1840	1926		peintre	
+renoir	Auguste Renoir	Renoir		Renoir, Auguste	1841	1919		peintre	
+degas	Edgar Degas	Degas		Degas, Edgar	1834	1917		peintre	
+cezanne	Paul Cézanne	Cézanne		Cézanne, Paul	1839	1906		peintre	
+van-gogh	Vincent van Gogh	Van Gogh		Van Gogh, Vincent	1853	1890		peintre	
+gauguin	Paul Gauguin	Gauguin		Gauguin, Paul	1848	1903		peintre	
+toulouse-lautrec	Henri de Toulouse-Lautrec	Toulouse-Lautrec		Toulouse-Lautrec, Henri de	1864	1901		peintre	
+rodin	Auguste Rodin	Rodin		Rodin, Auguste	1840	1917		sculpteur	
+matisse	Henri Matisse	Matisse		Matisse, Henri	1869	1954		peintre	
+picasso	Pablo Picasso	Picasso		Picasso, Pablo	1881	1973		peintre	
+braque	Georges Braque	Braque		Braque, Georges	1882	1963		peintre	
+kandinsky	Vassily Kandinsky	Kandinsky		Kandinsky, Vassily	1866	1944		peintre	
+klee	Paul Klee	Klee		Klee, Paul	1879	1940		peintre	
+mondrian	Piet Mondrian	Mondrian		Mondrian, Piet	1872	1944		peintre	
+magritte	René Magritte	Magritte		Magritte, René	1898	1967		peintre belge	
+dali	Salvador Dalí	Dalí		Dalí, Salvador	1904	1989		peintre	Salvador Dali
+miro	Joan Miró	Miró		Miró, Joan	1893	1983		peintre catalan	Joan Miro
+chagall	Marc Chagall	Chagall		Chagall, Marc	1887	1985		peintre	
+giacometti	Alberto Giacometti	Giacometti		Giacometti, Alberto	1901	1966		sculpteur	
+bacon-francis	Francis Bacon	Bacon		Bacon, Francis	1909	1992		peintre britannique	
+warhol	Andy Warhol	Warhol		Warhol, Andy	1928	1987		artiste américain	
+pollock	Jackson Pollock	Pollock		Pollock, Jackson	1912	1956		peintre américain	
+rothko	Mark Rothko	Rothko		Rothko, Mark	1903	1970		peintre américain	
+hockney	David Hockney	Hockney		Hockney, David	1937			peintre britannique	
+chaplin	Charlie Chaplin	Chaplin		Chaplin, Charlie	1889	1977		réalisateur et acteur	
+eisenstein	Sergueï Eisenstein	Eisenstein		Eisenstein, Sergueï	1898	1948		réalisateur soviétique	
+hitchcock	Alfred Hitchcock	Hitchcock		Hitchcock, Alfred	1899	1980		réalisateur britannique	
+fellini	Federico Fellini	Fellini		Fellini, Federico	1920	1993		réalisateur italien	
+bergman-ingmar	Ingmar Bergman	Bergman		Bergman, Ingmar	1918	2007		réalisateur suédois	
+kurosawa	Akira Kurosawa	Kurosawa		Kurosawa, Akira	1910	1998		réalisateur japonais	
+ozu	Yasujirō Ozu	Ozu		Ozu, Yasujirō	1903	1963		réalisateur japonais	Yasujiro Ozu
+bresson	Robert Bresson	Bresson		Bresson, Robert	1901	1999		réalisateur français	
+tarkovski	Andreï Tarkovski	Tarkovski		Tarkovski, Andreï	1932	1986		réalisateur soviétique	
+godard	Jean-Luc Godard	Godard		Godard, Jean-Luc	1930	2022		réalisateur français	
+truffaut	François Truffaut	Truffaut		Truffaut, François	1932	1984		réalisateur français	
+kubrick	Stanley Kubrick	Kubrick		Kubrick, Stanley	1928	1999		réalisateur américain	
+welles	Orson Welles	Welles		Welles, Orson	1915	1985		réalisateur américain	
+ford-john	John Ford	Ford		Ford, John	1894	1973		réalisateur américain	
+spielberg	Steven Spielberg	Spielberg		Spielberg, Steven	1946			réalisateur américain	
+scorsese	Martin Scorsese	Scorsese		Scorsese, Martin	1942			réalisateur américain	
+lynch-david	David Lynch	Lynch		Lynch, David	1946	2025		réalisateur américain	
+coppola	Francis Ford Coppola	Coppola		Coppola, Francis Ford	1939			réalisateur américain	
+miyazaki	Hayao Miyazaki	Miyazaki		Miyazaki, Hayao	1941			réalisateur japonais	
+noe	Noé							patriarche biblique du Déluge	
+melchisedech	Melchisédech							roi de Salem et prêtre	
+sara	Sara							matriarche biblique, épouse d'Abraham	
+agar	Agar							servante d'Abraham, mère d'Ismaël	
+ismael	Ismaël							fils d'Abraham et d'Agar	
+rebecca	Rébecca							matriarche biblique, épouse d'Isaac	
+esau	Ésaü							fils d'Isaac, frère de Jacob	Esau
+rachel	Rachel							matriarche biblique, épouse de Jacob	
+lea	Léa							matriarche biblique, épouse de Jacob	
+myriam	Myriam							prophétesse, sœur de Moïse	
+caleb	Caleb							compagnon de Josué	
+debora	Débora							prophétesse et juge d'Israël	
+gedeon	Gédéon							juge d'Israël	
+jephte	Jephté							juge d'Israël	
+samson	Samson							juge d'Israël	
+anne-mere-samuel	Anne							mère du prophète Samuel	Hannah
+jonathan	Jonathan							fils de Saül, ami de David	
+bethsabee	Bethsabée							épouse de David, mère de Salomon	
+nathan	Nathan							prophète à la cour de David	
+absalom	Absalom							fils révolté du roi David	
+roboam	Roboam							premier roi de Juda	
+jeroboam-ier	Jéroboam Ier							premier roi d'Israël du Nord	
+achab	Achab							roi d'Israël	
+jezabel	Jézabel							reine d'Israël, épouse d'Achab	
+jehu	Jéhu							roi d'Israël	
+ezechias	Ézéchias							roi réformateur de Juda	
+manasse-roi	Manassé							roi de Juda	
+josias	Josias							roi réformateur de Juda	
+sedecias	Sédécias							dernier roi de Juda	
+zorobabel	Zorobabel							gouverneur de Juda après l'Exil	
+baruch	Baruch							scribe et disciple de Jérémie	
+ben-sira	Jésus Ben Sira	Ben Sira	Siracide	Ben Sira	v. 250 av. J.-C.	175 av. J.-C.		sage juif, auteur du Siracide	Ecclésiastique;Jésus fils de Sira
+mattathias	Mattathias					166 av. J.-C.		prêtre, initiateur de la révolte maccabéenne	
+elisabeth-biblique	Élisabeth							mère de Jean-Baptiste	
+anne-proph	Anne la Prophétesse							prophétesse du Temple de Jérusalem	
+caiphe	Caïphe				v. 14 av. J.-C.	46		grand prêtre de Jérusalem	Joseph Caïphe
+anne-grand-pretre	Hanne				v. 23 av. J.-C.	40		ancien grand prêtre de Jérusalem	Annas;Anne le grand prêtre
+barabbas	Barabbas							prisonnier gracié par Pilate	
+simon-cyrene	Simon de Cyrène							porteur de la croix de Jésus	
+joseph-arimathie	Joseph d'Arimathie							membre du Sanhédrin	
+corneille-centurion	Corneille							centurion romain baptisé par Pierre	
+philippe-diacre	Philippe le Diacre							diacre et évangélisateur	
+priscille	Priscille							collaboratrice de l'apôtre Paul	
+aquilas	Aquilas							collaborateur de l'apôtre Paul	
+apollos	Apollos							prédicateur d'Alexandrie	
+lydie-philippes	Lydie de Philippes	Lydie						marchande de pourpre, disciple de Paul	
+silas	Silas							compagnon missionnaire de Paul	
+onesime	Onésime							esclave chrétien recommandé par Paul	
+philemon	Philémon							chrétien de Colosses	
+epaphras	Épaphras							fondateur de l'Église de Colosses	
+phoebe-cenchrees	Phœbé de Cenchrées							diaconesse recommandée par Paul	
+jacques-le-juste	Jacques le Juste	Jacques le Juste	Saint Jacques			62		dirigeant de l'Église de Jérusalem	Jacques frère du Seigneur
+simon-le-magicien	Simon le Magicien						Ier s.	figure samaritaine des Actes	
+hermas	Hermas						IIe s.	auteur du Pasteur d'Hermas	
+quadratus	Quadratus d'Athènes	Quadratus					IIe s.	premier apologiste chrétien	
+aristide-athenes	Aristide d'Athènes	Aristide					IIe s.	philosophe et apologiste chrétien	
+meliton-sardes	Méliton de Sardes	Méliton				v. 180		évêque de Sardes et apologiste	
+athenagore	Athénagore d'Athènes	Athénagore			v. 133	190		apologiste chrétien	
+theophile-antioche	Théophile d'Antioche	Théophile				v. 185		évêque d'Antioche et apologiste	
+tatien	Tatien le Syrien	Tatien			v. 120	180		apologiste, auteur du Diatessaron	
+hegesippe	Hégésippe				v. 110	180		chroniqueur chrétien	
+pantene	Pantène d'Alexandrie	Pantène				v. 200		fondateur du Didascalée d'Alexandrie	
+hippolyte-rome	Hippolyte de Rome	Hippolyte			v. 170	235		théologien et martyr romain	
+minucius-felix	Minucius Félix						IIe-IIIe s.	apologiste latin	
+novatien	Novatien				v. 200	258		théologien romain et schismatique	
+denys-alexandrie	Denys d'Alexandrie				v. 190	265		évêque d'Alexandrie	
+gregoire-thaumaturge	Grégoire le Thaumaturge				v. 213	270		évêque de Néocésarée, disciple d'Origène	
+jules-africain	Jules l'Africain				v. 160	240		chronographe chrétien	
+methode-olympe	Méthode d'Olympe	Méthode			v. 260	311		évêque et critique d'Origène	
+pamphile-cesaree	Pamphile de Césarée	Pamphile			v. 240	309		prêtre, défenseur d'Origène	
+arnobe	Arnobe de Sicca	Arnobe			v. 255	330		rhéteur et apologiste africain	
+eusebe-cesaree	Eusèbe de Césarée	Eusèbe			v. 265	339		évêque et père de l'histoire ecclésiastique	Eusèbe Pamphile
+eusebe-nicomedie	Eusèbe de Nicomédie					341		évêque arien	
+eusebe-verceil	Eusèbe de Verceil				v. 283	371		évêque nicéen	
+hosius-cordoue	Osius de Cordoue	Osius			v. 256	359		évêque, conseiller de Constantin	
+alexandre-alexandrie	Alexandre d'Alexandrie					328		évêque d'Alexandrie, adversaire d'Arius	
+marcel-ancyre	Marcel d'Ancyre				v. 285	374		évêque nicéen	
+lucifer-cagliari	Lucifer de Cagliari	Lucifer				370		évêque nicéen intransigeant	
+marius-victorinus	Marius Victorinus				v. 290	364		rhéteur néoplatonicien et théologien	
+optat-mileve	Optat de Milève	Optat					IVe s.	évêque africain, adversaire du donatisme	
+epiphane-salamine	Épiphane de Salamine	Épiphane			v. 315	403		évêque et hérésiologue	
+didyme-aveugle	Didyme l'Aveugle	Didyme			v. 313	398		maître du Didascalée d'Alexandrie	
+evagre-pontique	Évagre le Pontique	Évagre			v. 345	399		moine et théologien mystique	
+diodore-tarse	Diodore de Tarse	Diodore			v. 330	390		évêque, maître de l'école d'Antioche	
+ephrem-syrien	Éphrem le Syrien	Éphrem	Saint Éphrem		v. 306	373		diacre, poète et docteur de l'Église	Harpe de l'Esprit
+aphraate	Aphraate le Sage	Aphraate			v. 280	345		écrivain chrétien syriaque	
+gregoire-illuminateur	Grégoire l'Illuminateur	Grégoire l'Illuminateur	Saint Grégoire l'Illuminateur		v. 257	331		évangélisateur de l'Arménie	Grigor Lousavoritch
+mesrop-machtots	Mesrop Machtots				v. 361	440		moine, créateur de l'alphabet arménien	
+ulfilas	Ulfilas				v. 311	383		évêque arien, traducteur de la Bible en gotique	
+antoine-le-grand	Antoine le Grand	Antoine	Saint Antoine le Grand		v. 251	356		père du monachisme érémitique	Antoine d'Égypte;Antoine du désert
+pacome	Pacôme de Tabennèse	Pacôme	Saint Pacôme		v. 292	348		fondateur du cénobitisme chrétien	Pacôme le Grand
+macaire-egypte	Macaire d'Égypte	Macaire			v. 300	391		père du désert	
+arsene-le-grand	Arsène le Grand	Arsène			v. 354	445		père du désert de Scété	
+poemen	Poemen				v. 340	450		père du désert	
+chenoute	Chénouté d'Atripé	Chénouté			v. 348	466		archimandrite et écrivain copte	
+simeon-stylite	Syméon le Stylite	Syméon			v. 390	459		ascète syrien	
+martin-de-tours	Martin de Tours	Martin de Tours	Saint Martin		v. 316	397		évêque et fondateur du monachisme en Gaule	Martin de Sabaria
+sulpice-severe	Sulpice Sévère				v. 363	425		biographe de saint Martin	
+rufin-aquilee	Rufin d'Aquilée	Rufin			v. 345	410		moine et traducteur d'Origène	
+paulin-nole	Paulin de Nole	Paulin			v. 353	431		évêque et poète chrétien	
+prudence-poete	Prudence				348	v. 410		poète chrétien latin	
+ambrosiaster	Ambrosiaster						IVe s.	commentateur latin des épîtres de Paul	
+egerie	Égérie						IVe s.	pèlerine et auteure d'un journal en Terre sainte	
+macrine-jeune	Macrine la Jeune	Macrine	Sainte Macrine		v. 327	379		ascète, sœur de Basile et Grégoire de Nysse	
+monique-hippone	Monique	Monique	Sainte Monique		v. 331	387		mère d'Augustin d'Hippone	Monique de Thagaste
+paule-de-rome	Paule de Rome	Paule			347	404		ascète, collaboratrice de Jérôme	
+melanie-jeune	Mélanie la Jeune	Mélanie			v. 383	439		ascète et bienfaitrice monastique	
+olympias	Olympias de Constantinople	Olympias			v. 361	408		diaconesse, amie de Jean Chrysostome	
+pallade-helenopolis	Pallade d'Hélénopolis	Pallade			v. 363	431		évêque, auteur de l'Histoire lausiaque	
+jean-cassien	Jean Cassien	Cassien	Saint Jean Cassien		v. 360	435		moine, introducteur du monachisme oriental en Occident	Johannes Cassianus
+honorat-lerins	Honorat d'Arles	Honorat			v. 365	429		fondateur de l'abbaye de Lérins	
+vincent-lerins	Vincent de Lérins		Saint Vincent de Lérins			v. 445		moine, auteur du Commonitorium	Commonitorium
+eucher-lyon	Eucher de Lyon	Eucher			v. 380	449		évêque de Lyon et écrivain ascétique	
+prosper-aquitaine	Prosper d'Aquitaine	Prosper			v. 390	463		disciple d'Augustin et chroniqueur	
+orose	Paul Orose				v. 380	420		prêtre et historien, disciple d'Augustin	
+salvien-marseille	Salvien de Marseille	Salvien			v. 400	480		prêtre et moraliste chrétien	
+fauste-riez	Fauste de Riez	Fauste			v. 405	490		évêque et théologien de la grâce	
+cesaire-arles	Césaire d'Arles	Césaire d'Arles	Saint Césaire		v. 470	542		évêque et prédicateur provençal	Césaire
+fulgence-ruspe	Fulgence de Ruspe	Fulgence			v. 468	533		évêque africain augustinien	
+pierre-chrysologue	Pierre Chrysologue		Saint Pierre Chrysologue		v. 380	450		évêque de Ravenne, docteur de l'Église	Parole d'Or
+maxime-turin	Maxime de Turin				v. 380	465		évêque et prédicateur	
+theodoret-cyr	Théodoret de Cyr	Théodoret			v. 393	466		évêque, exégète et historien ecclésiastique	
+socrate-scolastique	Socrate le Scolastique	Socrate			v. 380	440		historien de l'Église	
+sozomene	Sozomène				v. 400	450		historien de l'Église	
+synesios-cyrene	Synésios de Cyrène	Synésios			v. 370	413		évêque de Ptolémaïs et philosophe néoplatonicien	
+isidore-peluse	Isidore de Péluse	Isidore			v. 360	435		moine et épistolier exégète	
+proclus-constantinople	Proclus de Constantinople					446		patriarche et prédicateur marial	
+basile-seleucie	Basile de Séleucie					v. 468		évêque et homéliste	
+diadoque-photice	Diadoque de Photicé	Diadoque			v. 400	486		évêque et auteur mystique	
+severe-antioche	Sévère d'Antioche				v. 465	538		patriarche miaphysite et théologien	
+philoxene-mabboug	Philoxène de Mabboug	Philoxène			v. 440	523		évêque et théologien syriaque	
+jacques-saroug	Jacques de Saroug				v. 451	521		évêque et poète syriaque	
+jacques-baradee	Jacques Baradée				v. 500	578		organisateur de l'Église syriaque orthodoxe	
+leonce-byzance	Léonce de Byzance	Léonce			v. 485	543		moine et théologien chalcédonien	
+romain-melode	Romain le Mélode		Saint Romain le Mélode		v. 485	556		diacre et hymnographe byzantin	Kontakia
+dorothee-gaza	Dorothée de Gaza	Dorothée			v. 505	565		moine et maître spirituel	
+jean-climaque	Jean Climaque		Saint Jean Climaque		v. 579	649		higoumène du Sinaï, auteur de l'Échelle sainte	Jean du Sinaï;Échelle sainte
+sophrone-jerusalem	Sophrone de Jérusalem				v. 560	638		patriarche de Jérusalem, défenseur de Chalcédoine	
+isaac-ninive	Isaac de Ninive	Isaac le Syrien	Saint Isaac de Ninive		v. 640	700		évêque et mystique syriaque oriental	
+andre-crete	André de Crète				v. 660	740		archevêque et hymnographe byzantin	
+germain-constantinople	Germain Ier de Constantinople	Germain Ier			v. 634	733		patriarche, défenseur des icônes	
+theodore-studite	Théodore Studite		Saint Théodore Studite		759	826		moine réformateur et théologien des icônes	Théodore du Stoudion
+nicephore-constantinople	Nicéphore Ier de Constantinople	Nicéphore Ier			v. 758	828		patriarche et théologien iconodule	
+symeon-nouveau-theologien	Syméon le Nouveau Théologien	Syméon	Saint Syméon le Nouveau Théologien		949	1022		moine et mystique byzantin	
+nicetas-stethatos	Nicétas Stéthatos				v. 1005	1090		disciple de Syméon et polémiste	
+cyrille-thessalonique	Cyrille de Thessalonique	Cyrille	Saint Cyrille		827	869		apôtre des Slaves	Constantin le Philosophe
+methode-thessalonique	Méthode de Thessalonique	Méthode	Saint Méthode		v. 815	885		archevêque, apôtre des Slaves	Apôtre des Slaves
+cassiodore	Cassiodore				v. 485	585		homme d'État et fondateur du Vivarium	
+gregoire-tours	Grégoire de Tours	Grégoire de Tours	Saint Grégoire de Tours		538	594		évêque et historien des Francs	Georgius Florentius
+venance-fortunat	Venance Fortunat				v. 530	609		évêque de Poitiers et poète liturgique	
+patrick-irlande	Patrick d'Irlande	Patrick	Saint Patrick		v. 385	461		évêque, évangélisateur de l'Irlande	Patrice d'Irlande
+colomba-iona	Colomba d'Iona	Colomba	Saint Colomba		521	597		abbé missionnaire irlandais	Colum Cille
+colomban-luxeuil	Colomban de Luxeuil	Colomban	Saint Colomban		v. 543	615		moine irlandais, fondateur de monastères	Colomban de Bobbio
+augustin-cantorbery	Augustin de Cantorbéry	Augustin de Cantorbéry	Saint Augustin de Cantorbéry			604		premier archevêque de Cantorbéry	Apôtre des Angles
+boniface-mayence	Boniface de Mayence	Boniface	Saint Boniface		v. 675	754		moine anglo-saxon, apôtre de la Germanie	Winfrid;Apôtre de la Germanie
+benoit-aniane	Benoît d'Aniane	Benoît d'Aniane	Saint Benoît d'Aniane		v. 750	821		réformateur du monachisme carolingien	Witiza
+raban-maur	Raban Maur				v. 780	856		abbé de Fulda et encyclopédiste	
+paschase-radbert	Paschase Radbert				v. 785	865		abbé de Corbie, théologien de l'Eucharistie	
+ratramne-corbie	Ratramne de Corbie	Ratramne				v. 868		moine, théologien eucharistique	
+gottschalk-orbais	Gottschalk d'Orbais	Gottschalk			v. 808	868		moine, théologien de la prédestination	
+hincmar-reims	Hincmar de Reims	Hincmar			v. 806	882		archevêque de Reims et canoniste	
+basilide	Basilide						IIe s.	maître gnostique d'Alexandrie	
+montan	Montan						IIe s.	fondateur du montanisme	
+sabellius	Sabellius						IIIe s.	théologien modaliste	
+paul-samosate	Paul de Samosate				v. 200	275		évêque d'Antioche, adoptioniste	
+eunome-cyzique	Eunome de Cyzique	Eunome				v. 393		évêque et théologien anoméen	
+apollinaire-laodicee	Apollinaire de Laodicée	Apollinaire			v. 310	390		évêque, auteur de l'apollinarisme	
+donat-carthage	Donat de Carthage	Donat				v. 355		évêque, chef du mouvement donatiste	
+priscillien	Priscillien d'Ávila	Priscillien			v. 340	385		évêque ascète exécuté pour hérésie	Priscillien d'Avila
+celestius	Célestius						IVe-Ve s.	disciple et propagateur de Pélage	
+julien-eclane	Julien d'Éclane				v. 386	455		évêque pélagien, adversaire d'Augustin	
+eutyches	Eutychès				v. 378	454		archimandrite, promoteur du monophysisme	
+dioscore-alexandrie	Dioscore d'Alexandrie					454		patriarche d'Alexandrie déposé à Chalcédoine	
+berenger-tours	Bérenger de Tours	Bérenger			v. 1000	1088		écolâtre, adversaire de la transsubstantiation	
+lanfranc	Lanfranc du Bec	Lanfranc			v. 1005	1089		archevêque de Cantorbéry et théologien	
+anselme-laon	Anselme de Laon	Anselme			v. 1050	1117		maître biblique, initiateur de la Glose ordinaire	
+guillaume-champeaux	Guillaume de Champeaux				v. 1070	1121		évêque de Châlons, maître d'Abélard	
+roscelin	Roscelin de Compiègne	Roscelin			v. 1050	1125		philosophe nominaliste	
+guillaume-conches	Guillaume de Conches				v. 1085	1154		philosophe de l'école de Chartres	
+bernard-chartres	Bernard de Chartres					v. 1130		chancelier de l'école de Chartres	
+thierry-chartres	Thierry de Chartres	Thierry				v. 1155		chancelier de Chartres et philosophe	
+gilbert-porree	Gilbert de la Porrée				v. 1080	1154		évêque de Poitiers et théologien	
+jean-salisbury	Jean de Salisbury				v. 1115	1180		évêque de Chartres et humaniste médiéval	
+alain-de-lille	Alain de Lille				v. 1128	1202		théologien et poète scolastique	
+guillaume-saint-thierry	Guillaume de Saint-Thierry				v. 1085	1148		abbé cistercien et théologien mystique	
+aelred-rievaulx	Aelred de Rievaulx	Aelred			1110	1167		abbé cistercien, théologien de l'amitié	
+hildegarde-bingen	Hildegarde de Bingen	Hildegarde	Sainte Hildegarde		1098	1179		abbesse bénédictine, mystique et docteure de l'Église	Sibylle du Rhin
+rupert-deutz	Rupert de Deutz	Rupert			v. 1075	1129		abbé bénédictin et exégète	
+pierre-venerable	Pierre le Vénérable				v. 1092	1156		abbé de Cluny	
+suger-saint-denis	Suger de Saint-Denis	Suger			v. 1081	1151		abbé de Saint-Denis, conseiller royal	
+bruno-cologne	Bruno de Cologne	Bruno	Saint Bruno		v. 1030	1101		fondateur de l'ordre des Chartreux	Bruno le Chartreux
+robert-molesme	Robert de Molesme				v. 1028	1111		fondateur de Cîteaux	
+etienne-harding	Étienne Harding				v. 1059	1134		abbé de Cîteaux, auteur de la Charte de charité	
+norbert-xanten	Norbert de Xanten	Norbert			v. 1080	1134		fondateur des Prémontrés	
+pierre-valdes	Pierre Valdès				v. 1140	1206		fondateur du mouvement vaudois	
+etienne-langton	Étienne Langton				v. 1150	1228		archevêque de Cantorbéry et exégète	
+pierre-mangeur	Pierre le Mangeur				v. 1100	1179		auteur de l'Historia scholastica	
+guillaume-auvergne	Guillaume d'Auvergne				v. 1180	1249		évêque de Paris et théologien	
+alexandre-hales	Alexandre de Halès				v. 1185	1245		premier maître franciscain de Paris	
+philippe-chancelier	Philippe le Chancelier				v. 1160	1236		chancelier de Paris et théologien	
+claire-assise	Claire d'Assise		Sainte Claire		1194	1253		fondatrice des Clarisses	Chiara Offreduccio
+antoine-padoue	Antoine de Padoue		Saint Antoine de Padoue		1195	1231		prédicateur franciscain et docteur de l'Église	Fernando Martins de Bulhões
+siger-brabant	Siger de Brabant	Siger			v. 1240	1284		philosophe averroïste latin	
+boece-dacie	Boèce de Dacie	Boèce					XIIIe s.	philosophe de la faculté des arts de Paris	
+robert-kilwardby	Robert Kilwardby	Kilwardby		Kilwardby, Robert	v. 1215	1279		archevêque dominicain de Cantorbéry	
+jean-peckham	Jean Peckham	Peckham		Peckham, Jean	v. 1230	1292		archevêque franciscain, critique du thomisme	
+etienne-tempier	Étienne Tempier	Tempier		Tempier, Étienne		1279		évêque de Paris, auteur des condamnations de 1277	
+gilles-de-rome	Gilles de Rome				v. 1243	1316		théologien augustin et théoricien politique	
+henri-de-gand	Henri de Gand				v. 1217	1293		maître séculier de théologie à Paris	
+godefroid-fontaines	Godefroid de Fontaines	Godefroid			v. 1250	1309		théologien scolastique parisien	
+matthieu-aquasparta	Matthieu d'Aquasparta				v. 1240	1302		cardinal franciscain augustinien	
+pierre-jean-olivi	Pierre de Jean Olivi				1248	1298		théologien franciscain spirituel	
+raymond-lulle	Raymond Lulle	Lulle	Bienheureux Raymond Lulle	Lulle, Raymond	v. 1232	1316		philosophe, mystique et missionnaire majorquin	Ramon Llull
+guillaume-saint-amour	Guillaume de Saint-Amour				v. 1200	1272		maître séculier, adversaire des Mendiants	
+raymond-penafort	Raymond de Peñafort				v. 1175	1275		dominicain et canoniste	Raymond de Penafort
+jacques-voragine	Jacques de Voragine				v. 1228	1298		archevêque de Gênes, auteur de la Légende dorée	
+durand-saint-pourcain	Durand de Saint-Pourçain	Durand			v. 1275	1334		théologien dominicain indépendant	
+pierre-auriol	Pierre Auriol	Auriol		Auriol, Pierre	v. 1280	1322		théologien franciscain conceptualiste	
+gregoire-rimini	Grégoire de Rimini				v. 1300	1358		théologien augustin nominaliste	
+marsile-padoue	Marsile de Padoue	Marsile			v. 1275	1342		théoricien politique, auteur du Defensor pacis	
+nicolas-lyre	Nicolas de Lyre				v. 1270	1349		exégète franciscain, auteur des Postilles	
+pierre-d-ailly	Pierre d'Ailly	Pierre d'Ailly	Cardinal d'Ailly		1351	1420		cardinal et théologien conciliariste	Petrus de Alliaco
+gabriel-biel	Gabriel Biel	Biel		Biel, Gabriel	v. 1420	1495		théologien nominaliste allemand	
+jean-wessel-gansfort	Wessel Gansfort	Gansfort		Gansfort, Wessel	1419	1489		théologien pré-réformateur néerlandais	
+geert-groote	Geert Groote	Groote		Groote, Geert	1340	1384		fondateur de la Devotio moderna	
+angele-foligno	Angèle de Foligno	Angèle de Foligno	Sainte Angèle de Foligno		1248	1309		mystique franciscaine	Angela da Foligno
+mechtilde-magdebourg	Mechtilde de Magdebourg	Mechtilde			v. 1207	1282		béguine et mystique allemande	
+gertrude-helfta	Gertrude d'Helfta	Gertrude d'Helfta	Sainte Gertrude		1256	1302		moniale bénédictine et mystique	Gertrude la Grande
+marguerite-porete	Marguerite Porete	Porete		Porete, Marguerite	v. 1250	1310		béguine, auteure du Miroir des âmes simples	
+hadewijch-anvers	Hadewijch d'Anvers	Hadewijch					XIIIe s.	béguine et poétesse mystique flamande	
+brigitte-suede	Brigitte de Suède		Sainte Brigitte		1303	1373		mystique et fondatrice d'ordre	Birgitta Birgersdotter
+catherine-genes	Catherine de Gênes				1447	1510		mystique italienne	
+ludolphe-chartreux	Ludolphe le Chartreux	Ludolphe			v. 1300	1378		auteur de la Vie du Christ	
+henri-harphius	Henri Harphius	Harphius		Harphius, Henri	v. 1410	1477		mystique franciscain rhéno-flamand	
+vincent-ferrier	Vincent Ferrier		Saint Vincent Ferrier		1350	1419		prédicateur dominicain	Vicent Ferrer
+bernardin-sienne	Bernardin de Sienne		Saint Bernardin		1380	1444		prédicateur franciscain	Bernardino degli Albizzeschi
+savonarole	Jérôme Savonarole	Savonarole		Savonarole, Jérôme	1452	1498		prédicateur dominicain à Florence	Girolamo Savonarola
+richard-rolle	Richard Rolle	Rolle		Rolle, Richard	v. 1300	1349		ermite et mystique anglais	
+walter-hilton	Walter Hilton	Hilton		Hilton, Walter	v. 1340	1396		mystique anglais	
+margery-kempe	Margery Kempe	Kempe		Kempe, Margery	v. 1373	1438		mystique et autobiographe anglaise	
+thomas-cajetan	Thomas Cajetan	Cajetan	Cardinal Cajetan	Cajetan, Thomas	1469	1534		cardinal dominicain, commentateur de Thomas d'Aquin	Tommaso de Vio;Gaetano
+francisco-vitoria	Francisco de Vitoria	Vitoria		Vitoria, Francisco de	v. 1483	1546		théologien dominicain, fondateur du droit international	
+domingo-soto	Domingo de Soto				1494	1560		théologien dominicain de l'école de Salamanque	
+melchor-cano	Melchor Cano	Cano		Cano, Melchor	1509	1560		théologien dominicain, auteur des Lieux théologiques	
+francisco-suarez	Francisco Suárez	Suárez		Suárez, Francisco	1548	1617		jésuite, théologien et métaphysicien	Francisco Suarez
+luis-molina	Luis de Molina	Molina		Molina, Luis de	1535	1600		jésuite, théologien de la grâce et du libre arbitre	
+domingo-banez	Domingo Báñez				1528	1604		théologien dominicain thomiste	Domingo Banez
+gabriel-vasquez	Gabriel Vásquez	Vásquez		Vásquez, Gabriel	1549	1604		théologien jésuite espagnol	Gabriel Vasquez
+juan-mariana	Juan de Mariana	Mariana		Mariana, Juan de	1536	1624		jésuite, historien et théoricien politique	
+jean-saint-thomas	Jean de Saint-Thomas	Saint-Thomas		Saint-Thomas, Jean de	1589	1644		théologien et logicien dominicain	
+pierre-favre	Pierre Favre	Favre		Favre, Pierre	1506	1546		cofondateur de la Compagnie de Jésus	
+pierre-canisius	Pierre Canisius	Canisius	Saint Pierre Canisius	Canisius, Pierre	1521	1597		jésuite, docteur de l'Église et catéchiste	Pieter Kanis
+francois-sales	François de Sales		Saint François de Sales	Sales, François de	1567	1622		évêque de Genève, docteur de l'Église	Docteur de l'amour
+jeanne-chantal	Jeanne de Chantal		Sainte Jeanne de Chantal	Chantal, Jeanne de	1572	1641		cofondatrice de la Visitation	Jeanne-Françoise Frémyot
+vincent-de-paul	Vincent de Paul		Saint Vincent de Paul	Vincent de Paul	1581	1660		prêtre, fondateur des Lazaristes	Monsieur Vincent
+louise-marillac	Louise de Marillac		Sainte Louise de Marillac	Marillac, Louise de	1591	1660		cofondatrice des Filles de la Charité	Mademoiselle Le Gras
+pierre-berulle	Pierre de Bérulle	Bérulle	Cardinal de Bérulle	Bérulle, Pierre de	1575	1629		cardinal, fondateur de l'Oratoire de France	École française de spiritualité
+charles-condren	Charles de Condren	Condren		Condren, Charles de	1588	1641		supérieur de l'Oratoire, maître spirituel	
+jean-jacques-olier	Jean-Jacques Olier	Olier		Olier, Jean-Jacques	1608	1657		fondateur de Saint-Sulpice	
+jean-eudes	Jean Eudes		Saint Jean Eudes	Eudes, Jean	1601	1680		prêtre, fondateur des Eudistes	Eudistes
+grignion-montfort	Louis-Marie Grignion de Montfort	Grignion de Montfort	Saint Louis-Marie Grignion de Montfort	Grignion de Montfort, Louis-Marie	1673	1716		missionnaire et auteur spirituel	Montfort
+alphonse-liguori	Alphonse de Liguori		Saint Alphonse de Liguori	Liguori, Alphonse de	1696	1787		évêque, théologien moral et docteur de l'Église	Alfonso Maria de' Liguori
+marie-incarnation	Marie de l'Incarnation		Sainte Marie de l'Incarnation		1599	1672		ursuline, mystique et missionnaire en Nouvelle-France	Marie Guyart
+marguerite-marie-alacoque	Marguerite-Marie Alacoque	Alacoque		Alacoque, Marguerite-Marie	1647	1690		visitandine, mystique du Sacré-Cœur	
+jean-baptiste-la-salle	Jean-Baptiste de La Salle	La Salle	Saint Jean-Baptiste de La Salle	La Salle, Jean-Baptiste de	1651	1719		fondateur des Frères des écoles chrétiennes	Frères des écoles chrétiennes
+karlstadt	Andreas Karlstadt	Karlstadt		Karlstadt, Andreas	1486	1541		réformateur allemand	
+oecolampade	Jean Œcolampade	Œcolampade	Johannes Huszgen	Œcolampade, Jean	1482	1531		réformateur de Bâle	Oecolampadius
+bullinger	Heinrich Bullinger	Bullinger		Bullinger, Heinrich	1504	1575		réformateur de Zurich	
+vermigli	Pierre Martyr Vermigli	Vermigli		Vermigli, Pierre Martyr	1499	1562		théologien réformé italien	
+capiton	Wolfgang Capiton	Capiton		Capiton, Wolfgang	1478	1541		réformateur de Strasbourg	
+schwenckfeld	Caspar Schwenckfeld	Schwenckfeld		Schwenckfeld, Caspar	1489	1561		réformateur spiritualiste	
+sebastien-franck	Sébastien Franck	Franck		Franck, Sébastien	1499	1542		humaniste et spiritualiste	
+conrad-grebel	Conrad Grebel	Grebel		Grebel, Conrad	v. 1498	1526		cofondateur de l'anabaptisme suisse	
+balthasar-hubmaier	Balthasar Hubmaier	Hubmaier		Hubmaier, Balthasar	v. 1480	1528		théologien anabaptiste	
+jakob-hutter	Jakob Hutter	Hutter		Hutter, Jakob	v. 1500	1536		chef anabaptiste, fondateur des huttérites	
+guillaume-farel	Guillaume Farel	Farel		Farel, Guillaume	1489	1565		réformateur de la Suisse romande	
+pierre-viret	Pierre Viret	Viret		Viret, Pierre	1511	1571		réformateur vaudois	
+sebastien-castellion	Sébastien Castellion	Castellion		Castellion, Sébastien	1515	1563		humaniste et défenseur de la tolérance religieuse	
+pierre-robert-olivetan	Pierre Robert Olivétan	Olivétan		Olivétan, Pierre Robert	v. 1506	1538		traducteur de la Bible en français	
+moise-amyraut	Moïse Amyraut	Amyraut		Amyraut, Moïse	1596	1664		théologien réformé de l'académie de Saumur	
+jean-daille	Jean Daillé	Daillé		Daillé, Jean	1594	1670		pasteur et controversiste réformé	
+pierre-jurieu	Pierre Jurieu	Jurieu		Jurieu, Pierre	1637	1713		théologien réformé du Refuge	
+antoine-court	Antoine Court	Court		Court, Antoine	1695	1760		restaurateur du protestantisme français au Désert	
+paul-rabaut	Paul Rabaut	Rabaut		Rabaut, Paul	1718	1794		pasteur du Désert	
+marie-durand	Marie Durand	Durand		Durand, Marie	1711	1776		prisonnière huguenote de la tour de Constance	
+john-hooper	John Hooper	Hooper		Hooper, John	v. 1495	1555		évêque et martyr réformateur anglais	
+hugh-latimer	Hugh Latimer	Latimer		Latimer, Hugh	v. 1487	1555		évêque et prédicateur réformateur anglais	
+nicholas-ridley	Nicholas Ridley	Ridley		Ridley, Nicholas	v. 1500	1555		évêque de Londres, martyr protestant	
+matthew-parker	Matthew Parker	Parker		Parker, Matthew	1504	1575		archevêque de Cantorbéry élisabéthain	
+john-jewel	John Jewel	Jewel		Jewel, John	1522	1571		évêque et apologiste de l'anglicanisme	
+richard-hooker	Richard Hooker	Hooker		Hooker, Richard	1554	1600		théologien fondateur de la voie moyenne anglicane	
+lancelot-andrewes	Lancelot Andrewes	Andrewes		Andrewes, Lancelot	1555	1626		évêque anglican, traducteur de la King James	
+william-laud	William Laud	Laud		Laud, William	1573	1645		archevêque de Cantorbéry	
+miles-coverdale	Miles Coverdale	Coverdale		Coverdale, Miles	1488	1569		traducteur de la Bible en anglais	
+john-foxe	John Foxe	Foxe		Foxe, John	1516	1587		auteur du Livre des martyrs	
+william-perkins	William Perkins	Perkins		Perkins, William	1558	1602		théologien puritain anglais	
+william-ames	William Ames	Ames		Ames, William	1576	1633		théologien puritain en Hollande	
+thomas-goodwin	Thomas Goodwin	Goodwin		Goodwin, Thomas	1600	1680		théologien puritain indépendant	
+jeremiah-burroughs	Jeremiah Burroughs	Burroughs		Burroughs, Jeremiah	v. 1599	1646		pasteur puritain	
+thomas-watson	Thomas Watson	Watson		Watson, Thomas	v. 1620	1686		prédicateur et auteur puritain	
+stephen-charnock	Stephen Charnock	Charnock		Charnock, Stephen	1628	1680		théologien puritain	
+matthew-henry	Matthew Henry	Henry		Henry, Matthew	1662	1714		commentateur biblique presbytérien	
+john-flavel	John Flavel	Flavel		Flavel, John	v. 1627	1691		pasteur puritain	
+samuel-rutherford	Samuel Rutherford	Rutherford		Rutherford, Samuel	v. 1600	1661		théologien presbytérien écossais	
+thomas-boston	Thomas Boston	Boston		Boston, Thomas	1676	1732		théologien écossais	
+arminius	Jacobus Arminius	Arminius		Arminius, Jacobus	1560	1609		théologien néerlandais, fondateur de l'arminianisme	
+episcopius	Simon Episcopius	Episcopius		Episcopius, Simon	1583	1643		théologien remontrant néerlandais	
+grotius	Hugo Grotius	Grotius		Grotius, Hugo	1583	1645		juriste, théologien et apologiste néerlandais	
+voetius	Gisbertus Voetius	Voetius		Voetius, Gisbertus	1589	1676		théologien réformé orthodoxe néerlandais	
+cocceius	Johannes Cocceius	Cocceius		Cocceius, Johannes	1603	1669		théologien fédéral néerlandais	
+turrettini	François Turrettini	Turrettini		Turrettini, François	1623	1687		théologien scolastique réformé genevois	
+witsius	Herman Witsius	Witsius		Witsius, Herman	1636	1708		théologien réformé néerlandais	
+chemnitz	Martin Chemnitz	Chemnitz		Chemnitz, Martin	1522	1586		théologien luthérien, coauteur de la Formule de Concorde	
+flacius	Matthias Flacius Illyricus	Illyricus		Illyricus, Matthias Flacius	1520	1575		théologien et historien luthérien	
+amsdorf	Nikolaus von Amsdorf	Amsdorf		Amsdorf, Nikolaus von	1483	1565		réformateur luthérien	
+bugenhagen	Johannes Bugenhagen	Bugenhagen		Bugenhagen, Johannes	1485	1558		réformateur luthérien de Poméranie	
+brenz	Johannes Brenz	Brenz		Brenz, Johannes	1499	1570		réformateur luthérien du Wurtemberg	
+osiander	Andreas Osiander	Osiander		Osiander, Andreas	1498	1552		théologien luthérien de Nuremberg	
+johann-arndt	Johann Arndt	Arndt		Arndt, Johann	1555	1621		théologien luthérien, auteur du Vrai Christianisme	
+paul-gerhardt	Paul Gerhardt	Gerhardt		Gerhardt, Paul	1607	1676		pasteur et hymnologue luthérien	
+bengel	Johann Albrecht Bengel	Bengel		Bengel, Johann Albrecht	1687	1752		exégète et critique textuel piétiste	
+oetinger	Friedrich Christoph Oetinger	Oetinger		Oetinger, Friedrich Christoph	1702	1782		théologien et théosophe piétiste	
+hamann	Johann Georg Hamann	Hamann		Hamann, Johann Georg	1730	1788		penseur luthérien, critique des Lumières	
+semler	Johann Salomo Semler	Semler		Semler, Johann Salomo	1725	1791		théologien des Lumières, critique biblique	
+griesbach	Johann Jakob Griesbach	Griesbach		Griesbach, Johann Jakob	1745	1812		critique textuel du Nouveau Testament	
+tischendorf	Konstantin von Tischendorf	Tischendorf		Tischendorf, Konstantin von	1815	1874		bibliste, découvreur du Codex Sinaiticus	
+baur-fc	Ferdinand Christian Baur	Baur		Baur, Ferdinand Christian	1792	1860		fondateur de l'école de Tubingue	F. C. Baur
+ritschl	Albrecht Ritschl	Ritschl		Ritschl, Albrecht	1822	1889		théologien protestant libéral	
+herrmann	Wilhelm Herrmann	Herrmann		Herrmann, Wilhelm	1846	1922		théologien systématique luthérien	
+troeltsch	Ernst Troeltsch	Troeltsch		Troeltsch, Ernst	1865	1923		théologien et sociologue des religions	
+overbeck	Franz Overbeck	Overbeck		Overbeck, Franz	1837	1905		historien du christianisme antique	
+kahler	Martin Kähler	Kähler		Kähler, Martin	1835	1912		théologien luthérien, critique de la quête du Jésus historique	Martin Kahler
+schlatter	Adolf Schlatter	Schlatter		Schlatter, Adolf	1852	1938		bibliste et théologien suisse	
+wrede	William Wrede	Wrede		Wrede, William	1859	1906		exégète du Nouveau Testament	
+weiss-johannes	Johannes Weiss	Weiss		Weiss, Johannes	1863	1914		exégète, redécouvreur de l'eschatologie de Jésus	
+kuyper	Abraham Kuyper	Kuyper		Kuyper, Abraham	1837	1920		théologien néo-calviniste et Premier ministre néerlandais	
+bavinck	Herman Bavinck	Bavinck		Bavinck, Herman	1854	1921		théologien dogmatique réformé néerlandais	
+hodge-charles	Charles Hodge	Hodge		Hodge, Charles	1797	1878		théologien presbytérien de Princeton	
+warfield	Benjamin Breckinridge Warfield	Warfield		Warfield, Benjamin Breckinridge	1851	1921		théologien presbytérien de Princeton	B. B. Warfield
+machen	J. Gresham Machen	Machen		Machen, J. Gresham	1881	1937		bibliste et théologien presbytérien	John Gresham Machen
+spurgeon	Charles Haddon Spurgeon	Spurgeon		Spurgeon, Charles Haddon	1834	1892		prédicateur baptiste londonien	
+lloyd-jones	Martyn Lloyd-Jones	Lloyd-Jones		Lloyd-Jones, Martyn	1899	1981		prédicateur évangélique gallois	
+john-stott	John Stott	Stott		Stott, John	1921	2011		théologien anglican évangélique	
+packer	J. I. Packer	Packer		Packer, J. I.	1926	2020		théologien anglican évangélique	James Innell Packer
+schaeffer	Francis Schaeffer	Schaeffer		Schaeffer, Francis	1912	1984		théologien et apologiste évangélique	
+grundtvig	Nikolai Frederik Severin Grundtvig	Grundtvig		Grundtvig, Nikolai Frederik Severin	1783	1872		pasteur, poète et théologien danois	N. F. S. Grundtvig
+vinet	Alexandre Vinet	Vinet		Vinet, Alexandre	1797	1847		théologien et critique littéraire suisse	
+adolphe-monod	Adolphe Monod	Monod		Monod, Adolphe	1802	1856		pasteur et prédicateur du Réveil français	
+sabatier-auguste	Auguste Sabatier	Sabatier		Sabatier, Auguste	1839	1901		théologien protestant libéral français	
+goguel	Maurice Goguel	Goguel		Goguel, Maurice	1880	1955		historien du christianisme primitif	
+ozanam	Frédéric Ozanam	Ozanam	Bienheureux Frédéric Ozanam	Ozanam, Frédéric	1813	1853		historien, fondateur de la Société Saint-Vincent-de-Paul	
+gueranger	Prosper Guéranger	Guéranger		Guéranger, Prosper	1805	1875		abbé de Solesmes, restaurateur du chant grégorien	
+rosmini	Antonio Rosmini	Rosmini		Rosmini, Antonio	1797	1855		philosophe et théologien italien	
+scheeben	Matthias Joseph Scheeben	Scheeben		Scheeben, Matthias Joseph	1835	1888		théologien dogmatique catholique allemand	
+drey	Johann Sebastian von Drey	Drey		Drey, Johann Sebastian von	1777	1853		fondateur de l'école catholique de Tubingue	
+dollinger	Ignaz von Döllinger	Döllinger		Döllinger, Ignaz von	1799	1890		historien ecclésiastique allemand	Ignaz von Dollinger
+manning	Henry Edward Manning	Manning	Cardinal Manning	Manning, Henry Edward	1808	1892		cardinal archevêque de Westminster	
+maurice-fd	Frederick Denison Maurice	Maurice		Maurice, Frederick Denison	1805	1872		théologien anglican social	F. D. Maurice
+westcott	Brooke Foss Westcott	Westcott		Westcott, Brooke Foss	1825	1901		évêque et critique textuel du Nouveau Testament	
+hort	Fenton John Anthony Hort	Hort		Hort, Fenton John Anthony	1828	1892		théologien et critique textuel britannique	
+lightfoot	Joseph Barber Lightfoot	Lightfoot		Lightfoot, Joseph Barber	1828	1889		évêque et spécialiste des Pères apostoliques	
+temple-william	William Temple	Temple		Temple, William	1881	1944		archevêque de Cantorbéry et théologien	
+soloviev	Vladimir Soloviev	Soloviev		Soloviev, Vladimir	1853	1900		philosophe et théologien russe	
+khomiakov	Alexeï Khomiakov	Khomiakov		Khomiakov, Alexeï	1804	1860		théologien orthodoxe slavophile	
+kireievski	Ivan Kireïevski	Kireïevski		Kireïevski, Ivan	1806	1856		penseur orthodoxe russe	
+berdiaev	Nicolas Berdiaev	Berdiaev		Berdiaev, Nicolas	1874	1948		philosophe chrétien russe	
+chestov	Léon Chestov	Chestov		Chestov, Léon	1866	1938		philosophe existentialiste russe	
+florovsky	Georges Florovsky	Florovsky		Florovsky, Georges	1893	1979		théologien orthodoxe néo-patristique	
+afanassieff	Nicolas Afanassieff	Afanassieff		Afanassieff, Nicolas	1893	1966		théologien de l'ecclésiologie eucharistique	
+schmemann	Alexandre Schmemann	Schmemann		Schmemann, Alexandre	1921	1983		théologien liturgique orthodoxe	
+meyendorff	Jean Meyendorff	Meyendorff		Meyendorff, Jean	1926	1992		byzantiniste et théologien orthodoxe	
+staniloae	Dumitru Stăniloae	Stăniloae		Stăniloae, Dumitru	1903	1993		théologien dogmatique orthodoxe roumain	Dumitru Staniloae
+justin-popovic	Justin Popović	Popović	Saint Justin Popović	Popović, Justin	1894	1979		théologien orthodoxe serbe	Justin Popovic
+zizioulas	Jean Zizioulas	Zizioulas	Métropolite Jean de Pergame	Zizioulas, Jean	1931	2023		métropolite de Pergame, théologien orthodoxe	Ioannis Zizioulas
+yannaras	Christos Yannaras	Yannaras		Yannaras, Christos	1935	2024		philosophe et théologien orthodoxe grec	
+olivier-clement	Olivier Clément	Clément		Clément, Olivier	1921	2009		théologien orthodoxe français	
+evdokimov	Paul Evdokimov	Evdokimov		Evdokimov, Paul	1901	1970		théologien orthodoxe en France	
+behr-sigel	Élisabeth Behr-Sigel	Behr-Sigel		Behr-Sigel, Élisabeth	1907	2005		théologienne orthodoxe française	
+kallistos-ware	Kallistos Ware	Kallistos Ware	Timothy Ware	Ware, Kallistos	1934	2022		évêque et théologien orthodoxe britannique	
+john-behr	John Behr	Behr		Behr, John	1966			patrologue et théologien orthodoxe	
+david-bentley-hart	David Bentley Hart	Hart		Hart, David Bentley	1965			théologien et philosophe orthodoxe américain	
+roland-de-vaux	Roland de Vaux	de Vaux		Vaux, Roland de	1903	1971		dominicain, bibliste et archéologue de Qumrân	Père de Vaux
+pierre-benoit	Pierre Benoit	Benoit		Benoit, Pierre	1906	1987		dominicain, directeur de l'École biblique de Jérusalem	
+leon-dufour	Xavier Léon-Dufour	Léon-Dufour		Léon-Dufour, Xavier	1912	2007		jésuite, exégète du Nouveau Testament	
+vanhoye	Albert Vanhoye	Vanhoye	Cardinal Vanhoye	Vanhoye, Albert	1923	2021		cardinal jésuite, exégète de l'épître aux Hébreux	
+aletti	Jean-Noël Aletti	Aletti		Aletti, Jean-Noël	1942			jésuite, exégète paulinien	
+focant	Camille Focant	Focant		Focant, Camille	1946			exégète belge des évangiles synoptiques	
+marguerat	Daniel Marguerat	Marguerat		Marguerat, Daniel	1943			bibliste suisse, spécialiste de Luc-Actes	
+dettwiler	Andreas Dettwiler	Dettwiler		Dettwiler, Andreas	1960			exégète suisse du Nouveau Testament	
+thomas-romer	Thomas Römer	Römer		Römer, Thomas	1955			bibliste suisse, professeur au Collège de France	Thomas Romer
+jean-louis-ska	Jean-Louis Ska	Ska		Ska, Jean-Louis	1946			jésuite, exégète du Pentateuque	
+andre-wenin	André Wénin	Wénin		Wénin, André	1953			exégète belge de l'Ancien Testament	
+vermeylen	Jacques Vermeylen	Vermeylen		Vermeylen, Jacques	1942	2014		exégète belge de l'Ancien Testament	
+paul-beauchamp	Paul Beauchamp	Beauchamp		Beauchamp, Paul	1924	2001		jésuite, exégète de l'Ancien Testament	
+marc-philonenko	Marc Philonenko	Philonenko		Philonenko, Marc	1930			historien des religions et spécialiste des écrits intertestamentaires	
+andre-caquot	André Caquot	Caquot		Caquot, André	1923	2004		sémitisant et spécialiste de l'Ancien Testament	
+emile-puech	Émile Puech	Puech		Puech, Émile	1941			épigraphiste et spécialiste de Qumrân	
+garcia-martinez	Florentino García Martínez	García Martínez		García Martínez, Florentino	1942			spécialiste des manuscrits de la mer Morte	Florentino Garcia Martinez
+geza-vermes	Geza Vermes	Vermes		Vermes, Geza	1924	2013		historien des religions et spécialiste de Qumrân	
+raymond-brown	Raymond E. Brown	Brown		Brown, Raymond E.	1928	1998		exégète sulpicien américain	
+fitzmyer	Joseph A. Fitzmyer	Fitzmyer		Fitzmyer, Joseph A.	1920	2016		jésuite, bibliste et spécialiste de l'araméen	
+bruce-metzger	Bruce M. Metzger	Metzger		Metzger, Bruce M.	1914	2007		critique textuel du Nouveau Testament	
+kurt-aland	Kurt Aland	Aland		Aland, Kurt	1915	1994		bibliste, coéditeur du Novum Testamentum Graece	
+eberhard-nestle	Eberhard Nestle	Nestle		Nestle, Eberhard	1851	1913		bibliste, fondateur du texte critique du Nouveau Testament	
+bart-ehrman	Bart D. Ehrman	Ehrman		Ehrman, Bart D.	1955			critique textuel et historien du christianisme antique	
+bauckham	Richard Bauckham	Bauckham		Bauckham, Richard	1946			bibliste et théologien britannique	
+hurtado	Larry W. Hurtado	Hurtado		Hurtado, Larry W.	1943	2019		historien du christianisme primitif	
+charlesworth	James H. Charlesworth	Charlesworth		Charlesworth, James H.	1940			spécialiste des pseudépigraphes et de Qumrân	
+john-collins	John J. Collins	Collins		Collins, John J.	1946			bibliste, spécialiste de l'apocalyptique	
+john-meier	John P. Meier	Meier		Meier, John P.	1942	2022		bibliste américain, historien de Jésus	
+dale-allison	Dale C. Allison	Allison		Allison, Dale C.	1955			exégète américain du Nouveau Testament	
+richard-hays	Richard B. Hays	Hays		Hays, Richard B.	1948	2025		bibliste et éthicien du Nouveau Testament	
+gordon-fee	Gordon D. Fee	Fee		Fee, Gordon D.	1934	2022		bibliste pentecôtiste américain	
+craig-keener	Craig S. Keener	Keener		Keener, Craig S.	1960			exégète du Nouveau Testament	
+ben-witherington	Ben Witherington III	Witherington		Witherington, Ben	1951			bibliste méthodiste américain	Ben Witherington
+amy-jill-levine	Amy-Jill Levine	Levine		Levine, Amy-Jill	1956			bibliste juive du Nouveau Testament	A.-J. Levine
+robert-alter	Robert Alter	Alter		Alter, Robert	1935			bibliste et traducteur de la Bible hébraïque	
+brevard-childs	Brevard S. Childs	Childs		Childs, Brevard S.	1923	2007		fondateur de l'exégèse canonique	
+gerhard-ebeling	Gerhard Ebeling	Ebeling		Ebeling, Gerhard	1912	2001		théologien herméneutique luthérien	
+eberhard-jungel	Eberhard Jüngel	Jüngel		Jüngel, Eberhard	1934	2021		théologien systématique luthérien	Eberhard Jungel
+pannenberg	Wolfhart Pannenberg	Pannenberg		Pannenberg, Wolfhart	1928	2014		théologien systématique luthérien	
+ernst-fuchs	Ernst Fuchs	Fuchs		Fuchs, Ernst	1903	1983		exégète et théologien herméneutique	
+helmut-thielicke	Helmut Thielicke	Thielicke		Thielicke, Helmut	1908	1986		théologien protestant allemand	
+jacques-ellul	Jacques Ellul	Ellul		Ellul, Jacques	1912	1994		sociologue et théologien protestant français	
+andre-dumas	André Dumas	Dumas		Dumas, André	1918	1996		théologien protestant et éthicien	
+gerard-siegwalt	Gérard Siegwalt	Siegwalt		Siegwalt, Gérard	1932			théologien systématique luthérien français	
+pierre-gisel	Pierre Gisel	Gisel		Gisel, Pierre	1947			théologien protestant suisse	
+marc-lienhard	Marc Lienhard	Lienhard		Lienhard, Marc	1935			historien luthérien, spécialiste de Luther	
+matthieu-arnold	Matthieu Arnold	Arnold		Arnold, Matthieu	1965			historien du christianisme, spécialiste de Luther	
+bernard-sesboue	Bernard Sesboüé	Sesboüé		Sesboüé, Bernard	1929	2021		jésuite, théologien dogmatique et œcuméniste	Bernard Sesboue
+joseph-moingt	Joseph Moingt	Moingt		Moingt, Joseph	1915	2020		jésuite, théologien systématique	
+christoph-theobald	Christoph Theobald	Theobald		Theobald, Christoph	1946			jésuite, théologien fondamental	
+adolphe-gesche	Adolphe Gesché	Gesché		Gesché, Adolphe	1928	2003		théologien belge, auteur de Dieu pour penser	
+ghislain-lafont	Ghislain Lafont	Lafont		Lafont, Ghislain	1928	2021		moine bénédictin et théologien	
+jean-herve-nicolas	Jean-Hervé Nicolas	Nicolas		Nicolas, Jean-Hervé	1910	2001		théologien dominicain thomiste	
+gilles-emery	Gilles Emery	Emery		Emery, Gilles	1962			théologien dominicain suisse, spécialiste de la Trinité	
+serge-thomas-bonino	Serge-Thomas Bonino	Bonino		Bonino, Serge-Thomas	1961			théologien dominicain thomiste	
+emmanuel-durand	Emmanuel Durand	Durand		Durand, Emmanuel	1972			théologien dominicain français	
+vincent-holzer	Vincent Holzer	Holzer		Holzer, Vincent	1960			théologien fondamental français	
+louis-bouyer	Louis Bouyer	Bouyer		Bouyer, Louis	1913	2004		oratorien, théologien liturgique et œcuménique	
+michel-de-certeau	Michel de Certeau	Certeau		Certeau, Michel de	1925	1986		jésuite, historien de la mystique et anthropologue	
+maurice-zundel	Maurice Zundel	Zundel		Zundel, Maurice	1897	1975		prêtre suisse et penseur spirituel	
+claude-geffre	Claude Geffré	Geffré		Geffré, Claude	1926	2017		théologien dominicain, herméneute	
+jean-marie-tillard	Jean-Marie Tillard	Tillard		Tillard, Jean-Marie	1927	2000		dominicain, théologien œcuméniste	
+bernard-lonergan	Bernard Lonergan	Lonergan		Lonergan, Bernard	1904	1984		jésuite canadien, théologien et philosophe	
+avery-dulles	Avery Dulles	Dulles	Cardinal Dulles	Dulles, Avery	1918	2008		cardinal jésuite, ecclésiologue américain	
+david-tracy	David Tracy	Tracy		Tracy, David	1939	2025		théologien fondamental américain	
+gustavo-gutierrez	Gustavo Gutiérrez	Gutiérrez		Gutiérrez, Gustavo	1928	2024		prêtre péruvien, père de la théologie de la libération	
+leonardo-boff	Leonardo Boff	Boff		Boff, Leonardo	1938			théologien brésilien de la libération	
+jon-sobrino	Jon Sobrino	Sobrino		Sobrino, Jon	1938			jésuite, théologien de la libération	
+ignacio-ellacuria	Ignacio Ellacuría	Ellacuría		Ellacuría, Ignacio	1930	1989		jésuite, théologien et martyr au Salvador	Ignacio Ellacuria
+juan-luis-segundo	Juan Luis Segundo	Segundo		Segundo, Juan Luis	1925	1996		jésuite uruguayen, théologien de la libération	
+james-cone	James H. Cone	Cone		Cone, James H.	1938	2018		fondateur de la théologie noire américaine	
+howard-thurman	Howard Thurman	Thurman		Thurman, Howard	1899	1981		théologien et mystique afro-américain	
+cornel-west	Cornel West	West		West, Cornel	1953			philosophe et théologien public américain	
+miroslav-volf	Miroslav Volf	Volf		Volf, Miroslav	1956			théologien croate-américain de la réconciliation	
+robert-jenson	Robert W. Jenson	Jenson		Jenson, Robert W.	1930	2017		théologien systématique luthérien	
+george-lindbeck	George Lindbeck	Lindbeck		Lindbeck, George	1923	2018		théologien postlibéral luthérien	
+hans-frei	Hans W. Frei	Frei		Frei, Hans W.	1922	1988		théologien herméneutique de Yale	
+john-milbank	John Milbank	Milbank		Milbank, John	1952			théologien anglican, initiateur de la Radical Orthodoxy	
+catherine-pickstock	Catherine Pickstock	Pickstock		Pickstock, Catherine	1970			théologienne anglicane de Cambridge	
+graham-ward	Graham Ward	Ward		Ward, Graham	1955			théologien anglican d'Oxford	
+alister-mcgrath	Alister McGrath	McGrath		McGrath, Alister	1953			théologien anglican, science et théologie	
+colin-gunton	Colin Gunton	Gunton		Gunton, Colin	1941	2003		théologien trinitaire britannique	
+thomas-torrance	Thomas F. Torrance	Torrance		Torrance, Thomas F.	1913	2007		théologien réformé écossais	
+sarah-coakley	Sarah Coakley	Coakley		Coakley, Sarah	1951			théologienne anglicane systématique	
+kathryn-tanner	Kathryn Tanner	Tanner		Tanner, Kathryn	1957			théologienne épiscopalienne américaine	
+eleonore-stump	Eleonore Stump	Stump		Stump, Eleonore	1947			philosophe catholique analytique	
+plantinga	Alvin Plantinga	Plantinga		Plantinga, Alvin	1932			philosophe analytique de la religion	
+swinburne	Richard Swinburne	Swinburne		Swinburne, Richard	1934			philosophe de la religion britannique	
+william-lane-craig	William Lane Craig	Craig		Craig, William Lane	1949			philosophe analytique et apologiste chrétien	
+wolterstorff	Nicholas Wolterstorff	Wolterstorff		Wolterstorff, Nicholas	1932			philosophe réformé américain	
+van-inwagen	Peter van Inwagen	van Inwagen		Inwagen, Peter van	1942			métaphysicien chrétien américain	
+john-hick	John Hick	Hick		Hick, John	1922	2012		philosophe de la religion pluraliste	
+john-polkinghorne	John Polkinghorne	Polkinghorne		Polkinghorne, John	1930	2021		physicien et théologien anglican	
+timothy-keller	Timothy Keller	Keller		Keller, Timothy	1950	2023		pasteur et apologiste presbytérien	
+kevin-vanhoozer	Kevin J. Vanhoozer	Vanhoozer		Vanhoozer, Kevin J.	1957			théologien herméneutique évangélique	
+oliver-o-donovan	Oliver O'Donovan	O'Donovan		O'Donovan, Oliver	1945			théologien moral anglican	
+jean-porter	Jean Porter	Porter		Porter, Jean	1955			théologienne moraliste catholique	
+michael-welker	Michael Welker	Welker		Welker, Michael	1947			théologien systématique allemand	
+ingolf-dalferth	Ingolf U. Dalferth	Dalferth		Dalferth, Ingolf U.	1948			philosophe de la religion et théologien	
+friedrich-wilhelm-graf	Friedrich Wilhelm Graf	Graf		Graf, Friedrich Wilhelm	1948			théologien et historien du protestantisme	
+heiko-oberman	Heiko A. Oberman	Oberman		Oberman, Heiko A.	1930	2001		historien de la Réforme et du Moyen Âge tardif	
+jaroslav-pelikan	Jaroslav Pelikan	Pelikan		Pelikan, Jaroslav	1923	2006		historien de la tradition chrétienne	
+henry-chadwick	Henry Chadwick	Chadwick		Chadwick, Henry	1920	2008		historien de l'Église ancienne	
+peter-brown	Peter Brown	Brown		Brown, Peter	1935			historien de l'Antiquité tardive et d'Augustin	
+diarmaid-macculloch	Diarmaid MacCulloch	MacCulloch		MacCulloch, Diarmaid	1951			historien du christianisme et de la Réforme	
+eamon-duffy	Eamon Duffy	Duffy		Duffy, Eamon	1947			historien du catholicisme anglais	
+etienne-fouilloux	Étienne Fouilloux	Fouilloux		Fouilloux, Étienne	1941			historien du catholicisme contemporain	
+jean-delumeau	Jean Delumeau	Delumeau		Delumeau, Jean	1923	2020		historien du christianisme moderne	
+andre-vauchez	André Vauchez	Vauchez		Vauchez, André	1938			historien de la spiritualité médiévale	
+claude-lepelley	Claude Lepelley	Lepelley		Lepelley, Claude	1934	2015		historien de l'Afrique chrétienne antique	
+henri-irenee-marrou	Henri-Irénée Marrou	Marrou		Marrou, Henri-Irénée	1904	1977		historien de l'Antiquité tardive et de la patristique	
+paul-veyne	Paul Veyne	Veyne		Veyne, Paul	1930	2022		historien de Rome et du christianisme antique	
+jacques-le-goff	Jacques Le Goff	Le Goff		Le Goff, Jacques	1924	2014		historien du Moyen Âge	
+georges-duby	Georges Duby	Duby		Duby, Georges	1919	1996		historien du Moyen Âge	
+fernand-braudel	Fernand Braudel	Braudel		Braudel, Fernand	1902	1985		historien de la Méditerranée moderne	
+marc-bloch	Marc Bloch	Bloch		Bloch, Marc	1886	1944		historien médiéviste et résistant	
+lucien-febvre	Lucien Febvre	Febvre		Febvre, Lucien	1878	1956		historien de la Renaissance et de la Réforme	
+denis-crouzet	Denis Crouzet	Crouzet		Crouzet, Denis	1953			historien des guerres de Religion	
+olivier-christin	Olivier Christin	Christin		Christin, Olivier	1961			historien des réformes et de l'iconoclasme	
+patrick-cabanel	Patrick Cabanel	Cabanel		Cabanel, Patrick	1961			historien du protestantisme français	
+jean-bauberot	Jean Baubérot	Baubérot		Baubérot, Jean	1941			historien et sociologue de la laïcité	
+daniele-hervieu-leger	Danièle Hervieu-Léger	Hervieu-Léger		Hervieu-Léger, Danièle	1947			sociologue des religions	Daniele Hervieu-Leger
+emile-poulat	Émile Poulat	Poulat		Poulat, Émile	1920	2014		historien et sociologue du catholicisme	
+claude-langlois	Claude Langlois	Langlois		Langlois, Claude	1937	2024		historien du catholicisme contemporain	
+francois-laplanche	François Laplanche	Laplanche		Laplanche, François	1928	2009		historien de l'exégèse biblique	
+remi-brague	Rémi Brague	Brague		Brague, Rémi	1947			philosophe et historien des idées médiévales	
+olivier-boulnois	Olivier Boulnois	Boulnois		Boulnois, Olivier	1961			philosophe et historien de la théologie médiévale	
+alain-de-libera	Alain de Libera	Libera		Libera, Alain de	1948			historien de la philosophie médiévale	
+kurt-flasch	Kurt Flasch	Flasch		Flasch, Kurt	1930			historien de la philosophie médiévale	
+pierre-hadot	Pierre Hadot	Hadot		Hadot, Pierre	1922	2010		historien de la philosophie antique	
+jean-pierre-vernant	Jean-Pierre Vernant	Vernant		Vernant, Jean-Pierre	1914	2007		helléniste, historien des religions grecques	
+mircea-eliade	Mircea Eliade	Eliade		Eliade, Mircea	1907	1986		historien des religions	
+rudolf-otto	Rudolf Otto	Otto		Otto, Rudolf	1869	1937		théologien et phénoménologue du sacré	
+gerardus-van-der-leeuw	Gerardus van der Leeuw	Leeuw		Leeuw, Gerardus van der	1890	1950		phénoménologue de la religion	
+georges-dumezil	Georges Dumézil	Dumézil		Dumézil, Georges	1898	1986		philologue et historien des religions indo-européennes	
+jan-assmann	Jan Assmann	Assmann		Assmann, Jan	1938	2024		égyptologue et historien des religions	
+rene-girard	René Girard	Girard		Girard, René	1923	2015		anthropologue, théoricien du désir mimétique	
+emmanuel-falque	Emmanuel Falque	Falque		Falque, Emmanuel	1963			philosophe et théologien phénoménologue	
+jean-francois-lavigne	Jean-François Lavigne	Lavigne		Lavigne, Jean-François	1959			philosophe phénoménologue français	
+jerome-alexandre	Jérôme Alexandre	Alexandre		Alexandre, Jérôme	1963			théologien patristique français	
+michel-fedou	Michel Fédou	Fédou		Fédou, Michel	1952			jésuite, patrologue et théologien	
+bernard-pottier	Bernard Pottier	Pottier		Pottier, Bernard	1953			jésuite, théologien belge	
+emilio-brito	Emilio Brito	Brito		Brito, Emilio	1942			jésuite, spécialiste de théologie et philosophie moderne	
+louis-marie-chauvet	Louis-Marie Chauvet	Chauvet		Chauvet, Louis-Marie	1942			théologien des sacrements	
+henri-jerome-gagey	Henri-Jérôme Gagey	Gagey		Gagey, Henri-Jérôme	1954			théologien fondamental français	
+patrick-de-laubier	Patrick de Laubier	Laubier		Laubier, Patrick de	1935	2016		sociologue et théologien de la doctrine sociale	
+denis-muller	Denis Müller	Müller		Müller, Denis	1947			théologien éthicien protestant suisse	Denis Muller
+frederic-rognon	Frédéric Rognon	Rognon		Rognon, Frédéric	1963			philosophe des religions et spécialiste d'Ellul	
+elizabeth-schussler-fiorenza	Elisabeth Schüssler Fiorenza	Schüssler Fiorenza		Schüssler Fiorenza, Elisabeth	1938			bibliste féministe allemande-américaine	Elisabeth Schussler Fiorenza
+sallie-mcfague	Sallie McFague	McFague		McFague, Sallie	1933	2019		théologienne écoféministe	
+anne-marie-pelletier	Anne-Marie Pelletier	Pelletier		Pelletier, Anne-Marie	1946			bibliste française, prix Ratzinger	
+marguerite-lena	Marguerite Léna	Léna		Léna, Marguerite	1939			philosophe et théologienne française	
+veronique-margron	Véronique Margron	Margron		Margron, Véronique	1957			théologienne moraliste dominicaine	
+nathalie-becquart	Nathalie Becquart	Becquart		Becquart, Nathalie	1969			religieuse xavière, sous-secrétaire du Synode	
+sergei-averintsev	Sergueï Averintsev	Averintsev		Averintsev, Sergueï	1937	2004		philologue et penseur chrétien russe	
+hans-joachim-kraus	Hans-Joachim Kraus	Kraus		Kraus, Hans-Joachim	1918	2000		exégète des Psaumes	
+walther-eichrodt	Walther Eichrodt	Eichrodt		Eichrodt, Walther	1890	1978		théologien de l'Ancien Testament	
+claus-westermann	Claus Westermann	Westermann		Westermann, Claus	1909	2000		exégète de la Genèse et des Psaumes	
+otto-eissfeldt	Otto Eissfeldt	Eissfeldt		Eissfeldt, Otto	1887	1973		exégète de l'Ancien Testament	
+albrecht-alt	Albrecht Alt	Alt		Alt, Albrecht	1883	1956		historien et bibliste allemand	
+julius-schniewind	Julius Schniewind	Schniewind		Schniewind, Julius	1883	1948		exégète du Nouveau Testament	
+joachim-gnilka	Joachim Gnilka	Gnilka		Gnilka, Joachim	1928	2018		exégète catholique allemand du Nouveau Testament	
+ulrich-luz	Ulrich Luz	Luz		Luz, Ulrich	1938	2019		exégète suisse de l'évangile selon Matthieu	
+francois-bovon	François Bovon	Bovon		Bovon, François	1938	2013		exégète suisse de l'évangile selon Luc	
+eduard-schweizer	Eduard Schweizer	Schweizer		Schweizer, Eduard	1913	2006		bibliste suisse du Nouveau Testament	
+henri-cazelles	Henri Cazelles	Cazelles		Cazelles, Henri	1912	2009		sulpicien, exégète de l'Ancien Testament	
+albert-gelin	Albert Gelin	Gelin		Gelin, Albert	1902	1960		sulpicien, bibliste français	
+charles-perrot	Charles Perrot	Perrot		Perrot, Charles	1929	2013		exégète du Nouveau Testament et du judaïsme ancien	
+sylvestre-ier	Sylvestre Ier	Sylvestre Ier	Saint Sylvestre			335		pape sous Constantin	Silvester
+libere	Libère					366		pape durant la crise arienne	
+damase-ier	Damase Ier	Damase Ier	Saint Damase Ier		v. 305	384		pape, commanditaire de la Vulgate	Damasus
+sirice	Sirice				v. 334	399		pape, auteur des premières décrétales	
+innocent-ier	Innocent Ier	Innocent Ier	Saint Innocent Ier			417		pape, défenseur de la primauté romaine	Innocentius
+zosime-pape	Zosime					418		pape durant la controverse pélagienne	
+celestin-ier	Célestin Ier	Célestin Ier	Saint Célestin Ier			432		pape lors du concile d'Éphèse	Coelestinus
+gelase-ier	Gélase Ier					496		pape, théoricien des deux pouvoirs	
+hormisdas	Hormisdas				v. 450	523		pape, artisan de la fin du schisme d'Acace	
+vigile-pape	Vigile				v. 500	555		pape lors du concile de Constantinople II	
+martin-ier	Martin Ier	Martin Ier	Saint Martin Ier		v. 598	655		pape martyr, défenseur du dyothélisme	Martinus
+agathon	Agathon				v. 577	681		pape lors du concile de Constantinople III	
+gregoire-ii	Grégoire II				669	731		pape opposé à l'iconoclasme	
+zacharie-pape	Pape Zacharie				679	752		pape, soutien de Pépin le Bref	
+etienne-ii	Étienne II				715	757		pape fondateur des États pontificaux	
+adrien-ier	Adrien Ier				700	795		pape lors du concile de Nicée II	
+leon-iii-pape	Léon III				v. 750	816		pape qui couronna Charlemagne	
+nicolas-ier	Nicolas Ier le Grand	Nicolas Ier	Saint Nicolas le Grand		v. 800	867		pape lors du schisme de Photios	Nicolas le Grand
+sylvestre-ii	Sylvestre II	Sylvestre II	Gerbert d'Aurillac	Sylvestre II	v. 946	1003		Gerbert d'Aurillac, pape savant de l'an mil	
+leon-ix	Léon IX	Léon IX	Saint Léon IX		1002	1054		pape réformateur lors du schisme de 1054	Bruno d'Eguisheim-Dagsbourg
+gregoire-vii	Grégoire VII	Grégoire VII	Saint Grégoire VII	Grégoire VII	v. 1020	1085		pape de la réforme grégorienne	Hildebrand
+urbain-ii	Urbain II				v. 1042	1099		pape, prédicateur de la première croisade	
+calixte-ii	Calixte II				v. 1060	1124		pape du concordat de Worms	
+eugene-iii	Eugène III					1153		pape cistercien, disciple de Bernard	
+adrien-iv	Adrien IV				v. 1100	1159		seul pape anglais	
+alexandre-iii	Alexandre III				v. 1100	1181		pape du concile de Latran III	
+innocent-iii	Innocent III				1160	1216		pape du concile de Latran IV	
+honorius-iii	Honorius III				v. 1150	1227		pape qui approuva Franciscains et Dominicains	
+gregoire-ix	Grégoire IX				v. 1170	1241		pape des Décrétales et de l'Inquisition	
+innocent-iv	Innocent IV				v. 1195	1254		pape canoniste du concile de Lyon I	
+gregoire-x	Grégoire X				v. 1210	1276		pape du concile de Lyon II	
+celestin-v	Célestin V	Célestin V	Saint Célestin V	Célestin V	v. 1215	1296		pape ermite qui renonça au pontificat	Pietro del Morrone
+boniface-viii	Boniface VIII				v. 1235	1303		pape de la bulle Unam Sanctam	
+clement-v	Clément V				v. 1264	1314		premier pape d'Avignon	
+jean-xxii	Jean XXII				1244	1334		pape d'Avignon	
+benoit-xii	Benoît XII				v. 1285	1342		pape cistercien d'Avignon	
+clement-vi	Clément VI				1291	1352		pape d'Avignon durant la Peste noire	
+urbain-vi	Urbain VI				v. 1318	1389		pape au début du Grand Schisme d'Occident	
+martin-v	Martin V				1369	1431		pape élu au concile de Constance	
+eugene-iv	Eugène IV				1383	1447		pape du concile de Florence	
+nicolas-v	Nicolas V				1397	1455		pape humaniste, fondateur de la Bibliothèque vaticane	
+pie-ii	Pie II	Pie II	Aeneas Silvius Piccolomini	Pie II	1405	1464		Aeneas Silvius Piccolomini, pape humaniste	Enea Silvio Piccolomini
+sixte-iv	Sixte IV				1414	1484		pape mécène de la chapelle Sixtine	
+alexandre-vi	Alexandre VI	Alexandre VI	Rodrigo Borgia	Alexandre VI	1431	1503		Rodrigo Borgia, pape de la Renaissance	
+jules-ii	Jules II				1443	1513		pape mécène et chef de guerre	
+leon-x	Léon X	Léon X	Jean de Médicis	Léon X	1475	1521		Jean de Médicis, pape qui excommunia Luther	Giovanni de' Medici
+adrien-vi	Adrien VI				1459	1523		pape néerlandais réformateur	
+clement-vii	Clément VII				1478	1534		pape lors du sac de Rome et du schisme anglais	
+paul-iii	Paul III				1468	1549		pape qui convoqua le concile de Trente	
+paul-iv	Paul IV				1476	1559		pape de la Contre-Réforme	
+pie-iv	Pie IV				1499	1565		pape qui conclut le concile de Trente	
+pie-v	Pie V	Pie V	Saint Pie V	Pie V	1504	1572		pape dominicain de la réforme tridentine	Antonio Michele Ghislieri
+gregoire-xiii	Grégoire XIII				1502	1585		pape du calendrier grégorien	
+sixte-v	Sixte V				1521	1590		pape réformateur de la Curie romaine	
+clement-viii	Clément VIII				1536	1605		pape de la Vulgate clémentine	
+paul-v	Paul V				1552	1621		pape durant l'interdit de Venise	
+urbain-viii	Urbain VIII				1568	1644		pape lors du procès de Galilée	
+innocent-x	Innocent X				1574	1655		pape opposé aux traités de Westphalie	
+alexandre-vii	Alexandre VII				1599	1667		pape mécène du Bernin	
+innocent-xi	Innocent XI				1611	1689		pape face au gallicanisme de Louis XIV	
+clement-xi	Clément XI				1649	1721		pape de la bulle Unigenitus	
+benoit-xiv	Benoît XIV	Benoît XIV	Prospero Lambertini	Benoît XIV	1675	1758		Prospero Lambertini, pape savant des Lumières	
+clement-xiv	Clément XIV				1705	1774		pape qui supprima la Compagnie de Jésus	
+pie-vi	Pie VI				1717	1799		pape face à la Révolution française	
+gregoire-xvi	Grégoire XVI				1765	1846		pape de l'encyclique Mirari vos	
+benoit-xv	Benoît XV				1854	1922		pape de la Première Guerre mondiale	
+jean-paul-ier	Jean-Paul Ier	Jean-Paul Ier	Albino Luciani	Jean-Paul Ier	1912	1978		Albino Luciani, pape durant trente-trois jours	
+leon-xiv	Léon XIV	Léon XIV	Robert Francis Prevost	Léon XIV	1955			Robert Francis Prevost, pape depuis 2025	Prevost
+thomas-becket	Thomas Becket	Becket	Saint Thomas Becket	Becket, Thomas	v. 1118	1170		archevêque de Cantorbéry assassiné	Thomas de Cantorbéry
+maurice-sully	Maurice de Sully				v. 1120	1196		évêque de Paris, bâtisseur de Notre-Dame	
+bartolome-las-casas	Bartolomé de las Casas	Casas		Casas, Bartolomé de las	1484	1566		évêque dominicain, défenseur des Indiens	
+antonio-montesinos	Antonio de Montesinos				v. 1475	1540		prédicateur dominicain contre l'esclavage	
+matteo-ricci	Matteo Ricci	Ricci		Ricci, Matteo	1552	1610		jésuite missionnaire en Chine	
+roberto-nobili	Roberto de Nobili	Nobili		Nobili, Roberto de	1577	1656		jésuite missionnaire en Inde	
+alexandre-rhodes	Alexandre de Rhodes	Rhodes		Rhodes, Alexandre de	1591	1660		jésuite missionnaire au Vietnam	
+junipero-serra	Junípero Serra	Serra		Serra, Junípero	1713	1784		franciscain missionnaire en Californie	Junipero Serra
+damien-molokai	Damien de Veuster	Père Damien	Saint Damien de Molokai	De Veuster, Damien	1840	1889		missionnaire belge auprès des lépreux	Jozef De Veuster
+charles-lavigerie	Charles Lavigerie	Lavigerie	Cardinal Lavigerie	Lavigerie, Charles	1825	1892		cardinal, fondateur des Pères blancs	Pères blancs
+edith-stein	Édith Stein	Édith Stein	Sainte Thérèse-Bénédicte de la Croix	Stein, Édith	1891	1942		philosophe, carmélite et martyre à Auschwitz	Edith Stein
+maximilien-kolbe	Maximilien Kolbe	Kolbe	Saint Maximilien Kolbe	Kolbe, Maximilien	1894	1941		franciscain polonais martyr à Auschwitz	Rajmund Kolbe
+mere-teresa	Mère Teresa	Mère Teresa	Sainte Teresa de Calcutta	Teresa, Mère	1910	1997		religieuse, fondatrice des Missionnaires de la Charité	Anjezë Gonxhe Bojaxhiu
+frere-roger	Frère Roger	Frère Roger	Roger Schutz	Schutz, Roger	1915	2005		fondateur de la communauté de Taizé	Roger de Taizé;Taizé
+abbe-pierre	Abbé Pierre	Abbé Pierre	Henri Grouès	Pierre, Abbé	1912	2007		prêtre, fondateur d'Emmaüs	
+madeleine-delbrel	Madeleine Delbrêl	Delbrêl		Delbrêl, Madeleine	1904	1964		mystique et assistante sociale à Ivry	
+etty-hillesum	Etty Hillesum	Hillesum		Hillesum, Etty	1914	1943		écrivaine et mystique juive néerlandaise	
+christian-cherge	Christian de Chergé	Chergé		Chergé, Christian de	1937	1996		prieur trappiste de Tibhirine	
+pierre-claverie	Pierre Claverie	Claverie		Claverie, Pierre	1938	1996		évêque dominicain d'Oran assassiné	
+oscar-romero	Óscar Romero	Romero	Saint Óscar Romero	Romero, Óscar	1917	1980		archevêque de San Salvador assassiné	Monseigneur Romero;Oscar Romero
+helder-camara	Hélder Câmara	Câmara		Câmara, Hélder	1909	1999		archevêque de Recife, défenseur des pauvres	
+dorothy-day	Dorothy Day	Day		Day, Dorothy	1897	1980		journaliste et militante du Catholic Worker	
+thomas-merton	Thomas Merton	Merton		Merton, Thomas	1915	1968		moine trappiste et écrivain spirituel	
+henri-nouwen	Henri Nouwen	Nouwen		Nouwen, Henri	1932	1996		prêtre néerlandais et auteur spirituel	
+chiara-lubich	Chiara Lubich	Lubich		Lubich, Chiara	1920	2008		fondatrice du mouvement des Focolari	
+teilhard-de-chardin	Pierre Teilhard de Chardin	Teilhard de Chardin	Teilhard	Teilhard de Chardin, Pierre	1881	1955		jésuite, paléontologue et théologien	
+desire-mercier	Désiré-Joseph Mercier	Mercier	Cardinal Mercier	Mercier, Désiré-Joseph	1851	1926		cardinal belge, promoteur du néothomisme	Desire Mercier
+emmanuel-suhard	Emmanuel Suhard	Suhard	Cardinal Suhard	Suhard, Emmanuel	1874	1949		cardinal archevêque de Paris	
+jean-marie-lustiger	Jean-Marie Lustiger	Lustiger	Cardinal Lustiger	Lustiger, Jean-Marie	1926	2007		cardinal archevêque de Paris	Aron Lustiger
+carlo-maria-martini	Carlo Maria Martini	Martini	Cardinal Martini	Martini, Carlo Maria	1927	2012		cardinal jésuite, bibliste et archevêque de Milan	
+christoph-schonborn	Christoph Schönborn	Schönborn	Cardinal Schönborn	Schönborn, Christoph	1945			cardinal dominicain, archevêque de Vienne	Christoph Schonborn
+joseph-cardijn	Joseph Cardijn	Cardijn	Cardinal Cardijn	Cardijn, Joseph	1882	1967		cardinal belge, fondateur de la JOC	JOC
+paul-couturier	Paul Couturier	Couturier		Couturier, Paul	1881	1953		prêtre lyonnais, pionnier de l'œcuménisme spirituel	
+nathan-soderblom	Nathan Söderblom	Söderblom		Söderblom, Nathan	1866	1931		archevêque luthérien d'Uppsala, pionnier de l'œcuménisme	Nathan Soderblom
+visser-t-hooft	Willem Visser 't Hooft	Visser 't Hooft		Visser 't Hooft, Willem	1900	1985		premier secrétaire général du Conseil œcuménique des Églises	Willem Adolf Visser 't Hooft
+athenagoras-ier	Athénagoras Ier				1886	1972		patriarche œcuménique de Constantinople	
+bartolomee-ier	Bartholomée Ier				1940			patriarche œcuménique de Constantinople	
+kirill-moscou	Kirill de Moscou				1946			patriarche de Moscou et de toutes les Russies	
+tikhon-moscou	Tikhon de Moscou				1865	1925		patriarche de Moscou face au bolchevisme	
+alexandre-men	Alexandre Men	Men		Men, Alexandre	1935	1990		prêtre orthodoxe russe assassiné	
+seraphin-sarov	Séraphin de Sarov		Saint Séraphin de Sarov		1759	1833		starets et saint russe	Prokhore Mochnine
+serge-radonege	Serge de Radonège		Saint Serge de Radonège		v. 1314	1392		fondateur de la laure de la Trinité	Barthélemy
+nil-sorski	Nil de la Sora	Nil			v. 1433	1508		moine hésychaste russe	
+avvakoum	Avvakoum				1620	1682		archiprêtre, figure des vieux-croyants russes	
+justin-welby	Justin Welby	Welby		Welby, Justin	1956			archevêque de Cantorbéry	
+george-bell	George Bell	Bell		Bell, George	1883	1958		évêque anglican de Chichester, ami de Bonhoeffer	
+martin-niemoller	Martin Niemöller	Niemöller		Niemöller, Martin	1892	1984		pasteur allemand de l'Église confessante	Martin Niemoller
+marc-boegner	Marc Boegner	Boegner		Boegner, Marc	1881	1970		pasteur, figure du protestantisme français et de l'œcuménisme	
+andre-trocme	André Trocmé	Trocmé		Trocmé, André	1901	1971		pasteur du Chambon-sur-Lignon, Juste parmi les nations	
+pietro-parolin	Pietro Parolin	Parolin	Cardinal Parolin	Parolin, Pietro	1955			cardinal secrétaire d'État du Saint-Siège	
+jean-marc-aveline	Jean-Marc Aveline	Aveline	Cardinal Aveline	Aveline, Jean-Marc	1958			cardinal archevêque de Marseille	
+robert-sarah	Robert Sarah	Sarah	Cardinal Sarah	Sarah, Robert	1945			cardinal guinéen de la Curie romaine	
+hammurabi	Hammurabi				v. 1810 av. J.-C.	1750 av. J.-C.		roi de Babylone, auteur du Code	
+akhenaton	Akhenaton				v. 1370 av. J.-C.	1335 av. J.-C.		pharaon réformateur religieux d'Égypte	
+ramses-ii	Ramsès II				v. 1303 av. J.-C.	1213 av. J.-C.		pharaon de la XIXe dynastie	
+merenptah	Mérenptah				v. 1273 av. J.-C.	1203 av. J.-C.		pharaon mentionnant Israël sur sa stèle	
+tiglath-phalasar-iii	Tiglath-Phalasar III					727 av. J.-C.		roi d'Assyrie	
+sargon-ii	Sargon II					705 av. J.-C.		roi d'Assyrie, conquérant de Samarie	
+sennacherib	Sennachérib				v. 745 av. J.-C.	681 av. J.-C.		roi d'Assyrie qui assiégea Jérusalem	
+assurbanipal	Assurbanipal				v. 685 av. J.-C.	627 av. J.-C.		roi d'Assyrie, fondateur de la bibliothèque de Ninive	
+nabuchodonosor-ii	Nabuchodonosor II				v. 634 av. J.-C.	562 av. J.-C.		roi de Babylone, destructeur du premier Temple	
+nabonide	Nabonide					v. 538 av. J.-C.		dernier roi néo-babylonien	
+cyrus-le-grand	Cyrus le Grand				v. 590 av. J.-C.	530 av. J.-C.		roi de Perse qui autorisa le retour d'Exil	
+darius-ier	Darius Ier				v. 550 av. J.-C.	486 av. J.-C.		roi de Perse achéménide	
+xerxes-ier	Xerxès Ier				v. 519 av. J.-C.	465 av. J.-C.		roi de Perse	
+artaxerxes-ier	Artaxerxès Ier					424 av. J.-C.		roi de Perse contemporain d'Esdras et Néhémie	
+ptolemee-ii	Ptolémée II Philadelphe				308 av. J.-C.	246 av. J.-C.		roi d'Égypte associé à la traduction de la Septante	
+antiochos-iv	Antiochos IV Épiphane				v. 215 av. J.-C.	164 av. J.-C.		roi séleucide, persécuteur de Judée	
+judas-maccabee	Judas Maccabée					160 av. J.-C.		chef de la révolte juive contre les Séleucides	
+jean-hyrcan	Jean Hyrcan Ier				v. 164 av. J.-C.	104 av. J.-C.		ethnarque et grand prêtre hasmonéen	
+herode-le-grand	Hérode le Grand				v. 73 av. J.-C.	4 av. J.-C.		roi de Judée, reconstructeur du Temple	
+herode-antipas	Hérode Antipas				v. 20 av. J.-C.	39		tétrarque de Galilée	
+herode-agrippa-ier	Hérode Agrippa Ier				v. 10 av. J.-C.	44		roi de Judée	
+ponce-pilate	Ponce Pilate						Ier s.	préfet romain de Judée	
+tibere	Tibère				42 av. J.-C.	37		empereur romain	
+caligula	Caligula				12	41		empereur romain	
+claude-empereur	Claude				10 av. J.-C.	54		empereur romain	
+neron	Néron				37	68		empereur romain, premier persécuteur des chrétiens	
+vespasien	Vespasien				9	79		empereur romain, vainqueur de la guerre de Judée	
+titus-empereur	Titus				39	81		empereur romain, destructeur du second Temple	
+domitien	Domitien				51	96		empereur romain	
+trajan	Trajan				53	117		empereur romain, auteur du rescrit à Pline	
+hadrien	Hadrien				76	138		empereur romain, fondateur d'Ælia Capitolina	
+antonin-le-pieux	Antonin le Pieux				86	161		empereur romain	
+commode	Commode				161	192		empereur romain	
+septime-severe	Septime Sévère				145	211		empereur romain	
+caracalla	Caracalla				188	217		empereur romain de l'édit de citoyenneté	
+dece	Dèce				v. 201	251		empereur romain, auteur de la persécution générale	
+valerien	Valérien				v. 200	260		empereur romain persécuteur	
+gallien	Gallien				v. 218	268		empereur romain de la petite paix de l'Église	
+aurelien	Aurélien				214	275		empereur romain promoteur de Sol Invictus	
+diocletien	Dioclétien				v. 244	311		empereur romain de la Grande Persécution	
+galere	Galère				v. 250	311		empereur romain de l'édit de tolérance de Sardique	
+licinius	Licinius				v. 265	325		coempereur romain de l'édit de Milan	
+helene-imperatrice	Hélène	Hélène	Sainte Hélène		v. 248	329		impératrice romaine, mère de Constantin	Flavia Julia Helena
+constance-ii	Constance II				317	361		empereur romain favorable à l'arianisme	
+julien-apostat	Julien l'Apostat				331	363		empereur romain restaurateur du paganisme	
+valentinien-ier	Valentinien Ier				321	375		empereur romain d'Occident	
+valens	Valens				328	378		empereur romain d'Orient arien	
+gratien-empereur	Gratien (empereur)				359	383		empereur romain nicéen	
+honorius-empereur	Honorius				384	423		empereur romain d'Occident	
+theodose-ii	Théodose II				401	450		empereur d'Orient du Code théodosien	
+pulcherie	Pulchérie	Pulchérie	Sainte Pulchérie		399	453		impératrice byzantine promotrice de Chalcédoine	Aelia Pulcheria
+marcien	Marcien				392	457		empereur d'Orient qui convoqua Chalcédoine	
+zenon-isaurien	Zénon				v. 425	491		empereur d'Orient auteur de l'Hénotique	
+heraclius	Héraclius				v. 575	641		empereur byzantin	
+leon-iii-isaurien	Léon III l'Isaurien				v. 685	741		empereur byzantin initiateur de l'iconoclasme	
+constantin-v	Constantin V				718	775		empereur byzantin iconoclaste	
+irene-athenienne	Irène l'Athénienne				v. 752	803		impératrice byzantine qui convoqua Nicée II	
+basile-ii	Basile II				958	1025		empereur byzantin sous lequel la Rus' fut baptisée	
+alexis-ier-comnene	Alexis Ier Comnène				v. 1057	1118		empereur byzantin lors de la première croisade	
+constantin-xi	Constantin XI Paléologue				1405	1453		dernier empereur byzantin	
+clovis	Clovis Ier				v. 466	511		roi des Francs baptisé à Reims	
+dagobert-ier	Dagobert Ier				v. 603	639		roi mérovingien des Francs	
+charles-martel	Charles Martel				v. 688	741		maire du palais franc	
+pepin-le-bref	Pépin le Bref				v. 714	768		premier roi carolingien des Francs	
+louis-le-pieux	Louis le Pieux				778	840		empereur carolingien	
+charles-le-chauve	Charles le Chauve				823	877		roi de Francie occidentale et empereur	
+otton-ier	Otton Ier				912	973		fondateur du Saint-Empire romain germanique	
+otton-iii	Otton III				980	1002		empereur du Saint-Empire	
+henri-iv-empire	Henri IV du Saint-Empire	Henri IV			1050	1106		empereur de la querelle des Investitures	
+frederic-barberousse	Frédéric Ier Barberousse				v. 1122	1190		empereur du Saint-Empire	
+frederic-ii-hohenstaufen	Frédéric II de Hohenstaufen	Frédéric II			1194	1250		empereur du Saint-Empire	
+charles-iv-luxembourg	Charles IV de Luxembourg	Charles IV			1316	1378		empereur, auteur de la Bulle d'or	
+sigismond-luxembourg	Sigismond de Luxembourg				1368	1437		empereur protecteur du concile de Constance	
+maximilian-ier	Maximilien Ier de Habsbourg	Maximilien Ier			1459	1519		empereur du Saint-Empire	
+charles-quint	Charles Quint	Charles Quint	Charles V		1500	1558		empereur du Saint-Empire et roi d'Espagne	Charles Ier d'Espagne
+philippe-ii-espagne	Philippe II d'Espagne				1527	1598		roi d'Espagne de la Contre-Réforme	
+ferdinand-ii-habsbourg	Ferdinand II de Habsbourg	Ferdinand II			1578	1637		empereur de la guerre de Trente Ans	
+marie-therese-autriche	Marie-Thérèse d'Autriche	Autriche		Autriche, Marie-Thérèse d'	1717	1780		souveraine des États habsbourgeois	
+joseph-ii-autriche	Joseph II				1741	1790		empereur du despotisme éclairé et du joséphisme	
+francois-joseph-ier	François-Joseph Ier				1830	1916		empereur d'Autriche-Hongrie	
+guillaume-conquerant	Guillaume le Conquérant				v. 1028	1087		duc de Normandie et roi d'Angleterre	
+henri-ii-plantagenet	Henri II Plantagenêt				1133	1189		roi d'Angleterre	
+richard-coeur-de-lion	Richard Cœur de Lion				1157	1199		roi d'Angleterre, chef de la troisième croisade	
+jean-sans-terre	Jean sans Terre				1166	1216		roi d'Angleterre de la Magna Carta	
+henri-viii	Henri VIII				1491	1547		roi d'Angleterre, initiateur du schisme anglican	
+edouard-vi	Édouard VI				1537	1553		roi protestant d'Angleterre	
+marie-tudor	Marie Ire Tudor				1516	1558		reine catholique d'Angleterre	
+elisabeth-ire	Élisabeth Ire				1533	1603		reine d'Angleterre du règlement anglican	
+jacques-ier-angleterre	Jacques Ier d'Angleterre				1566	1625		roi promoteur de la King James Bible	
+charles-ier-angleterre	Charles Ier d'Angleterre				1600	1649		roi exécuté lors de la Révolution anglaise	
+cromwell	Olivier Cromwell	Cromwell		Cromwell, Olivier	1599	1658		Lord Protecteur d'Angleterre puritain	
+charles-ii-angleterre	Charles II d'Angleterre				1630	1685		roi de la Restauration anglaise	
+guillaume-iii-orange	Guillaume III d'Orange				1650	1702		roi d'Angleterre de la Glorieuse Révolution	
+charles-vii-france	Charles VII				1403	1461		roi de France de la Pragmatique Sanction	
+henri-ii-france	Henri II de France	Henri II			1519	1559		roi de France	
+catherine-medicis	Catherine de Médicis				1519	1589		reine de France durant les guerres de Religion	
+charles-ix-france	Charles IX				1550	1574		roi de France lors de la Saint-Barthélemy	
+henri-iii-france	Henri III de France	Henri III			1551	1589		dernier roi Valois	
+louis-xiii	Louis XIII				1601	1643		roi de France	
+louis-xv	Louis XV				1710	1774		roi de France	
+louis-xvi	Louis XVI				1754	1793		roi de France exécuté sous la Révolution	
+louis-xviii	Louis XVIII				1755	1824		roi de la Restauration française	
+charles-x	Charles X				1757	1836		dernier roi Bourbon de France	
+louis-philippe	Louis-Philippe Ier				1773	1850		roi des Français	
+napoleon-iii	Napoléon III				1808	1873		empereur des Français	
+xenophane	Xénophane de Colophon	Xénophane			v. 570 av. J.-C.	475 av. J.-C.		philosophe présocratique critique de l'anthropomorphisme	
+antisthene	Antisthène				v. 445 av. J.-C.	365 av. J.-C.		disciple de Socrate, précurseur du cynisme	
+aristippe	Aristippe de Cyrène	Aristippe			v. 435 av. J.-C.	356 av. J.-C.		philosophe cyrénaïque	
+theophraste	Théophraste				v. 371 av. J.-C.	288 av. J.-C.		successeur d'Aristote au Lycée	
+cleanthe	Cléanthe d'Assos	Cléanthe			v. 331 av. J.-C.	232 av. J.-C.		philosophe stoïcien, auteur de l'Hymne à Zeus	
+panetius	Panétius de Rhodes	Panétius			v. 185 av. J.-C.	110 av. J.-C.		philosophe du moyen stoïcisme	
+posidonius	Posidonius d'Apamée	Posidonius			v. 135 av. J.-C.	51 av. J.-C.		philosophe stoïcien et savant	
+carneade	Carnéade de Cyrène	Carnéade			v. 214 av. J.-C.	129 av. J.-C.		scolarque sceptique de l'Académie	
+antiochus-ascalon	Antiochus d'Ascalon	Antiochus			v. 130 av. J.-C.	68 av. J.-C.		philosophe platonicien éclectique	
+numenius-apamee	Numénius d'Apamée	Numénius					IIe s.	philosophe moyen-platonicien	
+alexandre-aphrodise	Alexandre d'Aphrodise						IIe-IIIe s.	commentateur aristotélicien	
+ammonios-saccas	Ammonios Saccas				v. 175	242		maître de Plotin et d'Origène	
+damascius	Damascius				v. 458	538		dernier scolarque de l'Académie d'Athènes	
+simplicius	Simplicius de Cilicie	Simplicius			v. 490	560		commentateur néoplatonicien d'Aristote	
+jean-philopon	Jean Philopon				v. 490	570		philosophe chrétien d'Alexandrie	
+calcidius	Calcidius						IVe s.	traducteur et commentateur latin du Timée	
+macrobe	Macrobe						Ve s.	écrivain néoplatonicien latin	
+martianus-capella	Martianus Capella						Ve s.	auteur des Noces de Philologie et de Mercure	
+al-kindi	Al-Kindi	Al-Kindi	Alkindus	Kindi, Al-	v. 801	873		premier philosophe arabe de la falsafa	
+al-farabi	Al-Farabi	Al-Farabi	Alpharabius	Farabi, Al-	v. 872	950		philosophe arabe néoplatonicien	
+ibn-bajja	Ibn Bajja	Ibn Bajja	Avempace	Ibn Bajja	v. 1085	1138		Avempace, philosophe andalou	
+ibn-tufayl	Ibn Tufayl				v. 1105	1185		philosophe andalou	
+suhrawardi	Suhrawardi				1154	1191		philosophe perse de l'illumination	
+molla-sadra	Molla Sadra	Sadra		Sadra, Molla	v. 1571	1640		philosophe et théologien chiite perse	
+pomponazzi	Pietro Pomponazzi	Pomponazzi		Pomponazzi, Pietro	1462	1525		philosophe aristotélicien de la Renaissance	
+giordano-bruno	Giordano Bruno	Bruno		Bruno, Giordano	1548	1600		philosophe dominicain brûlé pour hérésie	
+campanella	Tommaso Campanella	Campanella		Campanella, Tommaso	1568	1639		philosophe dominicain, auteur de La Cité du Soleil	
+francis-bacon-philosophe	Francis Bacon (philosophe)	Francis Bacon	Lord Verulam	Bacon, Francis	1561	1626		philosophe anglais de la méthode scientifique	
+malebranche	Nicolas Malebranche	Malebranche		Malebranche, Nicolas	1638	1715		oratorien, philosophe cartésien	
+pierre-bayle	Pierre Bayle	Bayle		Bayle, Pierre	1647	1706		philosophe protestant, auteur du Dictionnaire	
+vico	Giambattista Vico	Vico		Vico, Giambattista	1668	1744		philosophe italien de l'histoire	
+shaftesbury	Anthony Ashley-Cooper de Shaftesbury	Shaftesbury		Shaftesbury, Anthony Ashley-Cooper de	1671	1713		philosophe moral britannique	
+hutcheson	Francis Hutcheson	Hutcheson		Hutcheson, Francis	1694	1746		philosophe écossais du sens moral	
+thomas-reid	Thomas Reid	Reid		Reid, Thomas	1710	1796		philosophe écossais du sens commun	
+adam-smith	Adam Smith	Smith		Smith, Adam	1723	1790		philosophe moral et économiste écossais	
+edmund-burke	Edmund Burke	Burke		Burke, Edmund	1729	1797		homme politique et philosophe conservateur	
+helvetius	Claude-Adrien Helvétius	Helvétius		Helvétius, Claude-Adrien	1715	1771		philosophe matérialiste des Lumières	
+holbach	Paul Henri Thiry d'Holbach	d'Holbach	Baron d'Holbach	Holbach, Paul Henri Thiry d'	1723	1789		philosophe athée des Lumières	
+la-mettrie	Julien Offray de La Mettrie	Mettrie		Mettrie, Julien Offray de La	1709	1751		médecin et philosophe matérialiste	
+condillac	Étienne Bonnot de Condillac	Condillac		Condillac, Étienne Bonnot de	1714	1780		philosophe sensualiste	
+maine-de-biran	Maine de Biran	Maine de Biran		Maine de Biran	1766	1824		philosophe spiritualiste français	François-Pierre-Gontier Maine de Biran
+benjamin-constant	Benjamin Constant	Constant		Constant, Benjamin	1767	1830		écrivain, philosophe libéral et historien des religions	
+joseph-de-maistre	Joseph de Maistre	Maistre		Maistre, Joseph de	1753	1821		philosophe contre-révolutionnaire	
+louis-de-bonald	Louis de Bonald	Bonald		Bonald, Louis de	1754	1840		philosophe traditionaliste français	
+victor-cousin	Victor Cousin	Cousin		Cousin, Victor	1792	1867		philosophe éclectique français	
+ravaisson	Félix Ravaisson	Ravaisson		Ravaisson, Félix	1813	1900		philosophe spiritualiste français	
+lachelier	Jules Lachelier	Lachelier		Lachelier, Jules	1832	1918		philosophe français	
+boutroux	Émile Boutroux	Boutroux		Boutroux, Émile	1845	1921		philosophe des sciences et de la religion	
+brunschvicg	Léon Brunschvicg	Brunschvicg		Brunschvicg, Léon	1869	1944		philosophe idéaliste français	
+alain-chartier	Alain	Alain	Émile Chartier	Alain	1868	1951		Émile Chartier, philosophe français	Émile-Auguste Chartier
+gabriel-marcel	Gabriel Marcel	Marcel		Marcel, Gabriel	1889	1973		philosophe existentialiste chrétien	
+jacques-maritain	Jacques Maritain	Maritain		Maritain, Jacques	1882	1973		philosophe néothomiste français	
+raissa-maritain	Raïssa Maritain	Maritain		Maritain, Raïssa	1883	1960		poétesse et philosophe catholique	
+emmanuel-mounier	Emmanuel Mounier	Mounier		Mounier, Emmanuel	1905	1950		philosophe fondateur du personnalisme	
+jankelevitch	Vladimir Jankélévitch	Jankélévitch		Jankélévitch, Vladimir	1903	1985		philosophe moral français	Vladimir Jankelevitch
+raymond-aron	Raymond Aron	Aron		Aron, Raymond	1905	1983		sociologue et philosophe politique	
+levi-strauss	Claude Lévi-Strauss	Lévi-Strauss		Lévi-Strauss, Claude	1908	2009		anthropologue structuraliste	Claude Levi-Strauss
+bourdieu	Pierre Bourdieu	Bourdieu		Bourdieu, Pierre	1930	2002		sociologue français	
+durkheim	Émile Durkheim	Durkheim		Durkheim, Émile	1858	1917		sociologue fondateur de la sociologie des religions	
+max-weber	Max Weber	Weber		Weber, Max	1864	1920		sociologue allemand, auteur de L'Éthique protestante	
+georg-simmel	Georg Simmel	Simmel		Simmel, Georg	1858	1918		sociologue et philosophe allemand	
+marcel-mauss	Marcel Mauss	Mauss		Mauss, Marcel	1872	1950		anthropologue et sociologue du don	
+cassirer	Ernst Cassirer	Cassirer		Cassirer, Ernst	1874	1945		philosophe néokantien des formes symboliques	
+hans-jonas	Hans Jonas	Jonas		Jonas, Hans	1903	1993		philosophe de la responsabilité et du gnosticisme	
+hannah-arendt	Hannah Arendt	Arendt		Arendt, Hannah	1906	1975		philosophe politique allemande-américaine	
+leo-strauss	Leo Strauss	Strauss		Strauss, Leo	1899	1973		philosophe politique, Athènes et Jérusalem	
+eric-voegelin	Eric Voegelin	Voegelin		Voegelin, Eric	1901	1985		philosophe politique et de la religion	
+carl-schmitt	Carl Schmitt	Schmitt		Schmitt, Carl	1888	1985		juriste, théoricien de la théologie politique	
+karl-lowith	Karl Löwith	Löwith		Löwith, Karl	1897	1973		philosophe de l'histoire et de la sécularisation	Karl Lowith
+hans-blumenberg	Hans Blumenberg	Blumenberg		Blumenberg, Hans	1920	1996		philosophe allemand de la modernité	
+odo-marquard	Odo Marquard	Marquard		Marquard, Odo	1928	2015		philosophe allemand du scepticisme	
+kojeve	Alexandre Kojève	Kojève		Kojève, Alexandre	1902	1968		philosophe hégélien franco-russe	Aleksandr Kojevnikov
+bataille	Georges Bataille	Bataille		Bataille, Georges	1897	1962		écrivain et penseur du sacré	
+blanchot	Maurice Blanchot	Blanchot		Blanchot, Maurice	1907	2003		écrivain et penseur littéraire	
+marcel-gauchet	Marcel Gauchet	Gauchet		Gauchet, Marcel	1946			philosophe et historien du désenchantement	
+pierre-manent	Pierre Manent	Manent		Manent, Pierre	1949			philosophe politique français	
+chantal-delsol	Chantal Delsol	Delsol		Delsol, Chantal	1947			philosophe politique française	
+luc-ferry	Luc Ferry	Ferry		Ferry, Luc	1951			philosophe français	
+byung-chul-han	Byung-Chul Han	Han		Han, Byung-Chul	1959			philosophe germano-coréen	
+hartmut-rosa	Hartmut Rosa	Rosa		Rosa, Hartmut	1965			sociologue et philosophe allemand de la résonance	
+judith-butler	Judith Butler	Butler		Butler, Judith	1956			philosophe américaine	
+axel-honneth	Axel Honneth	Honneth		Honneth, Axel	1949			philosophe de la reconnaissance	
+gianni-vattimo	Gianni Vattimo	Vattimo		Vattimo, Gianni	1936	2023		philosophe italien de la pensée faible	
+roberto-esposito	Roberto Esposito	Esposito		Esposito, Roberto	1950			philosophe politique italien	
+cornelius-castoriadis	Cornelius Castoriadis	Castoriadis		Castoriadis, Cornelius	1922	1997		philosophe et psychanalyste franco-grec	
+jean-nabert	Jean Nabert	Nabert		Nabert, Jean	1881	1960		philosophe réflexif français	
+paul-ludwig-landsberg	Paul-Louis Landsberg	Landsberg		Landsberg, Paul-Louis	1901	1944		philosophe personnaliste mort en camp	
+jean-lacroix	Jean Lacroix	Lacroix		Lacroix, Jean	1900	1986		philosophe personnaliste français	
+henri-gouhier	Henri Gouhier	Gouhier		Gouhier, Henri	1898	1994		historien de la philosophie religieuse	
+jean-guitton	Jean Guitton	Guitton		Guitton, Jean	1901	1999		philosophe catholique, auditeur à Vatican II	
+gustave-thibon	Gustave Thibon	Thibon		Thibon, Gustave	1903	2001		philosophe et moraliste chrétien	
+claude-bruaire	Claude Bruaire	Bruaire		Bruaire, Claude	1932	1986		philosophe chrétien de l'être et de l'esprit	
+stanislas-breton	Stanislas Breton	Breton		Breton, Stanislas	1912	2005		passioniste, philosophe et théologien	
+paul-valadier	Paul Valadier	Valadier		Valadier, Paul	1933			jésuite, philosophe moral et politique	
+pindare	Pindare				v. 518 av. J.-C.	438 av. J.-C.		poète lyrique grec	
+herodote	Hérodote				v. 484 av. J.-C.	425 av. J.-C.		historien grec	
+thucydide	Thucydide				v. 460 av. J.-C.	395 av. J.-C.		historien athénien	
+xenophon	Xénophon				v. 430 av. J.-C.	355 av. J.-C.		historien et disciple de Socrate	
+demosthene	Démosthène				384 av. J.-C.	322 av. J.-C.		orateur et homme politique athénien	
+plutarque	Plutarque				v. 46	125		biographe et philosophe moyen-platonicien	
+lucien-samosate	Lucien de Samosate	Lucien			v. 120	180		écrivain satirique grec	
+polybe	Polybe				v. 200 av. J.-C.	120 av. J.-C.		historien grec de Rome	
+tite-live	Tite-Live				v. 59 av. J.-C.	17		historien romain	
+tacite	Tacite				v. 58	120		historien romain mentionnant les chrétiens	
+suetone	Suétone				v. 70	122		biographe romain des empereurs	
+salluste	Salluste				86 av. J.-C.	35 av. J.-C.		historien romain	
+catulle	Catulle				v. 84 av. J.-C.	54 av. J.-C.		poète latin	
+apulee	Apulée				v. 125	170		écrivain et platonicien africain	
+petrone	Pétrone				v. 27	66		écrivain romain	
+martial	Martial				v. 40	104		poète épigrammatiste latin	
+juvenal	Juvénal				v. 55	130		poète satirique romain	
+pline-ancien	Pline l'Ancien	Pline			23	79		naturaliste et encyclopédiste romain	
+pline-jeune	Pline le Jeune	Pline			v. 61	114		magistrat romain auteur de la lettre sur les chrétiens	
+ausone	Ausone				v. 310	395		poète chrétien de Bordeaux	
+chretien-troyes	Chrétien de Troyes	Chrétien			v. 1130	1190		romancier médiéval du Graal	
+marie-de-france	Marie de France						XIIe s.	poétesse médiévale	
+rutebeuf	Rutebeuf				v. 1230	1285		poète médiéval français	
+christine-pizan	Christine de Pizan	Christine			1364	v. 1430		écrivaine et moraliste médiévale	
+charles-orleans	Charles d'Orléans				1394	1465		prince et poète français	
+du-bellay	Joachim du Bellay	Du Bellay		Du Bellay, Joachim	v. 1522	1560		poète de la Pléiade	
+ronsard	Pierre de Ronsard	Ronsard		Ronsard, Pierre de	1524	1585		poète de la Renaissance	
+agrippa-d-aubigne	Agrippa d'Aubigné	Aubigné		Aubigné, Agrippa d'	1552	1630		poète et historien protestant	
+clement-marot	Clément Marot	Marot		Marot, Clément	1496	1544		poète, traducteur des Psaumes en français	
+marguerite-navarre	Marguerite de Navarre	Navarre		Navarre, Marguerite de	1492	1549		écrivaine évangélique, sœur de François Ier	
+malherbe	François de Malherbe	Malherbe		Malherbe, François de	1555	1628		poète classique français	
+sevigne	Madame de Sévigné	Madame de Sévigné		Sévigné, Marie de Rabutin-Chantal de	1626	1696		épistolière française	Marquise de Sévigné
+la-rochefoucauld	François de La Rochefoucauld	La Rochefoucauld		La Rochefoucauld, François de	1613	1680		moraliste français	Duc de La Rochefoucauld
+boileau	Nicolas Boileau	Boileau		Boileau, Nicolas	1636	1711		poète et critique classique	
+perrault	Charles Perrault	Perrault		Perrault, Charles	1628	1703		écrivain français	
+abbe-prevost	Abbé Prévost	Abbé Prévost	Antoine François Prévost	Prévost, Abbé	1697	1763		romancier français	
+andre-chenier	André Chénier	Chénier		Chénier, André	1762	1794		poète français	
+madame-de-stael	Madame de Staël	Madame de Staël		Staël, Germaine de	1766	1817		écrivaine et essayiste franco-suisse	Germaine de Staël
+nerval	Gérard de Nerval	Nerval		Nerval, Gérard de	1808	1855		poète romantique français	
+gautier	Théophile Gautier	Gautier		Gautier, Théophile	1811	1872		écrivain français	
+michelet	Jules Michelet	Michelet		Michelet, Jules	1798	1874		historien romantique français	
+dumas	Alexandre Dumas	Dumas		Dumas, Alexandre	1802	1870		romancier français	
+verne	Jules Verne	Verne		Verne, Jules	1828	1905		romancier français	
+daudet	Alphonse Daudet	Daudet		Daudet, Alphonse	1840	1897		écrivain français	
+anatole-france	Anatole France	Anatole France	François-Anatole Thibault	France, Anatole	1844	1924		écrivain français	Anatole Thibault
+romain-rolland	Romain Rolland	Rolland		Rolland, Romain	1866	1944		écrivain pacifiste français	
+john-donne	John Donne	Donne		Donne, John	1572	1631		poète métaphysique et doyen anglican	
+george-herbert	George Herbert	Herbert		Herbert, George	1593	1633		poète et pasteur anglican	
+william-blake	William Blake	Blake		Blake, William	1757	1827		poète visionnaire et graveur anglais	
+coleridge	Samuel Taylor Coleridge	Coleridge		Coleridge, Samuel Taylor	1772	1834		poète romantique et penseur religieux	
+wordsworth	William Wordsworth	Wordsworth		Wordsworth, William	1770	1850		poète romantique anglais	
+lord-byron	Lord Byron	Byron		Byron, Lord	1788	1824		poète romantique britannique	
+shelley	Percy Bysshe Shelley	Shelley		Shelley, Percy Bysshe	1792	1822		poète romantique anglais	
+keats	John Keats	Keats		Keats, John	1795	1821		poète romantique anglais	
+tennyson	Alfred Tennyson	Tennyson		Tennyson, Alfred	1809	1892		poète victorien britannique	
+hopkins-gm	Gerard Manley Hopkins	Hopkins		Hopkins, Gerard Manley	1844	1889		jésuite et poète anglais	
+chesterton	Gilbert Keith Chesterton	Chesterton	G. K. Chesterton	Chesterton, Gilbert Keith	1874	1936		écrivain et apologiste catholique britannique	
+hilaire-belloc	Hilaire Belloc	Belloc		Belloc, Hilaire	1870	1953		écrivain et essayiste catholique	
+flannery-o-connor	Flannery O'Connor	O'Connor		O'Connor, Flannery	1925	1964		romancière catholique américaine	Mary Flannery O'Connor
+marilynne-robinson	Marilynne Robinson	Robinson		Robinson, Marilynne	1943			romancière et essayiste calviniste américaine	
+shusaku-endo	Shūsaku Endō	Endō		Endō, Shūsaku	1923	1996		romancier catholique japonais, auteur de Silence	Shusaku Endo
+elie-wiesel	Elie Wiesel	Wiesel		Wiesel, Elie	1928	2016		écrivain, témoin de la Shoah, prix Nobel de la paix	
+primo-levi	Primo Levi	Levi		Levi, Primo	1919	1987		écrivain italien, témoin d'Auschwitz	
+imre-kertesz	Imre Kertész	Kertész		Kertész, Imre	1929	2016		écrivain hongrois, prix Nobel	
+vassili-grossman	Vassili Grossman	Grossman		Grossman, Vassili	1905	1964		romancier russe, auteur de Vie et Destin	
+mikhail-boulgakov	Mikhaïl Boulgakov	Boulgakov		Boulgakov, Mikhaïl	1891	1940		romancier russe, auteur du Maître et Marguerite	
+czeslaw-milosz	Czesław Miłosz	Miłosz		Miłosz, Czesław	1911	2004		poète polonais, prix Nobel	Czeslaw Milosz
+jon-fosse	Jon Fosse	Fosse		Fosse, Jon	1959			écrivain et dramaturge norvégien, prix Nobel	
+sylvie-germain	Sylvie Germain	Germain		Germain, Sylvie	1954			romancière et essayiste française	
+christian-bobin	Christian Bobin	Bobin		Bobin, Christian	1951	2022		écrivain et poète français	
+fabrice-hadjadj	Fabrice Hadjadj	Hadjadj		Hadjadj, Fabrice	1971			philosophe et dramaturge catholique français	
+emmanuel-carrere	Emmanuel Carrère	Carrère		Carrère, Emmanuel	1957			écrivain français, auteur du Royaume	
+eric-emmanuel-schmitt	Éric-Emmanuel Schmitt	Schmitt		Schmitt, Éric-Emmanuel	1960			écrivain et dramaturge franco-belge	
+amin-maalouf	Amin Maalouf	Maalouf		Maalouf, Amin	1949			écrivain franco-libanais	
+julien-green	Julien Green	Green		Green, Julien	1900	1998		romancier franco-américain	
+jean-sulivan	Jean Sulivan	Sulivan		Sulivan, Jean	1913	1980		prêtre et romancier français	
+patrice-de-la-tour-du-pin	Patrice de La Tour du Pin	La Tour du Pin		La Tour du Pin, Patrice de	1911	1975		poète chrétien français	
+marie-noel	Marie Noël	Marie Noël	Marie Rouget	Noël, Marie	1883	1967		poétesse chrétienne française	
+max-jacob	Max Jacob	Jacob		Jacob, Max	1876	1944		poète converti mort à Drancy	
+charles-du-bos	Charles Du Bos	Du Bos		Du Bos, Charles	1882	1939		critique littéraire chrétien	
+solon	Solon				v. 640 av. J.-C.	558 av. J.-C.		législateur athénien	
+pericles	Périclès				v. 495 av. J.-C.	429 av. J.-C.		stratège et homme d'État athénien	
+caton-ancien	Caton l'Ancien	Caton			234 av. J.-C.	149 av. J.-C.		homme politique et moraliste romain	
+caton-utique	Caton d'Utique	Caton			95 av. J.-C.	46 av. J.-C.		homme politique stoïcien romain	
+pompee	Pompée				106 av. J.-C.	48 av. J.-C.		général romain qui prit Jérusalem en 63 av. J.-C.	
+marc-antoine	Marc Antoine				83 av. J.-C.	30 av. J.-C.		général et triumvir romain	
+cleopatre-vii	Cléopâtre VII	Cléopâtre			69 av. J.-C.	30 av. J.-C.		dernière reine ptolémaïque d'Égypte	Cléopâtre VII Philopator
+michel-l-hospital	Michel de L'Hospital	L'Hospital		L'Hospital, Michel de	v. 1506	1573		chancelier de France partisan de la tolérance	
+coligny	Gaspard de Coligny	Coligny		Coligny, Gaspard de	1519	1572		amiral de France, chef huguenot assassiné	
+sully	Maximilien de Béthune de Sully	Sully		Sully, Maximilien de Béthune de	1559	1641		ministre protestant d'Henri IV	
+mazarin	Jules Mazarin	Mazarin	Cardinal Mazarin	Mazarin, Jules	1602	1661		cardinal et principal ministre de France	Giulio Raimondo Mazzarino
+louvois	François Michel Le Tellier de Louvois	Louvois		Louvois, François Michel Le Tellier de	1641	1691		ministre de la Guerre de Louis XIV	
+vauban	Sébastien Le Prestre de Vauban	Vauban		Vauban, Sébastien Le Prestre de	1633	1707		maréchal et ingénieur, critique de la révocation	
+turgot	Anne Robert Jacques Turgot	Turgot		Turgot, Anne Robert Jacques	1727	1781		économiste et ministre de Louis XVI	
+necker	Jacques Necker	Necker		Necker, Jacques	1732	1804		banquier genevois et ministre de Louis XVI	
+mirabeau	Honoré-Gabriel Riqueti de Mirabeau	Mirabeau		Mirabeau, Honoré-Gabriel Riqueti de	1749	1791		orateur de la Révolution française	
+danton	Georges Jacques Danton	Danton		Danton, Georges Jacques	1759	1794		homme politique de la Révolution française	
+robespierre	Maximilien de Robespierre	Robespierre		Robespierre, Maximilien de	1758	1794		chef montagnard, promoteur du culte de l'Être suprême	
+saint-just	Louis Antoine de Saint-Just	Saint-Just		Saint-Just, Louis Antoine de	1767	1794		homme politique révolutionnaire	
+lafayette	Gilbert du Motier de La Fayette	Fayette		Fayette, Gilbert du Motier de La	1757	1834		général et homme politique libéral	
+sieyes	Emmanuel-Joseph Sieyès	Sieyès		Sieyès, Emmanuel-Joseph	1748	1836		abbé et théoricien politique de la Révolution	
+abbe-gregoire	Henri Grégoire	Abbé Grégoire		Grégoire, Henri	1750	1831		évêque constitutionnel, abolitionniste	
+guizot	François Guizot	Guizot		Guizot, François	1787	1874		historien protestant et homme d'État français	
+thiers	Adolphe Thiers	Thiers		Thiers, Adolphe	1797	1877		historien et président de la République française	
+gambetta	Léon Gambetta	Gambetta		Gambetta, Léon	1838	1882		homme politique républicain français	
+jules-ferry	Jules Ferry	Ferry		Ferry, Jules	1832	1893		homme d'État français de l'école laïque	
+emile-combes	Émile Combes	Combes		Combes, Émile	1835	1921		président du Conseil anticlérical français	
+aristide-briand	Aristide Briand	Briand		Briand, Aristide	1862	1932		rapporteur de la loi de 1905, prix Nobel de la paix	
+clemenceau	Georges Clemenceau	Clemenceau		Clemenceau, Georges	1841	1929		président du Conseil français	
+jean-jaures	Jean Jaurès	Jaurès		Jaurès, Jean	1859	1914		homme politique socialiste et philosophe	
+leon-blum	Léon Blum	Blum		Blum, Léon	1872	1950		président du Conseil du Front populaire	
+jean-moulin	Jean Moulin	Moulin		Moulin, Jean	1899	1943		unificateur de la Résistance française	
+robert-schuman	Robert Schuman	Schuman		Schuman, Robert	1886	1963		homme d'État démocrate-chrétien, père de l'Europe	
+jean-monnet	Jean Monnet	Monnet		Monnet, Jean	1888	1979		architecte de la construction européenne	
+konrad-adenauer	Konrad Adenauer	Adenauer		Adenauer, Konrad	1876	1967		chancelier démocrate-chrétien d'Allemagne	
+alcide-de-gasperi	Alcide De Gasperi	De Gasperi		De Gasperi, Alcide	1881	1954		homme d'État démocrate-chrétien italien	
+pierre-mendes-france	Pierre Mendès France	Mendès France		Mendès France, Pierre	1907	1982		président du Conseil français	Pierre Mendes France
+georges-pompidou	Georges Pompidou	Pompidou		Pompidou, Georges	1911	1974		président de la République française	
+valery-giscard-d-estaing	Valéry Giscard d'Estaing	Giscard d'Estaing	VGE	Giscard d'Estaing, Valéry	1926	2020		président de la République française	Valery Giscard d'Estaing
+francois-mitterrand	François Mitterrand	Mitterrand		Mitterrand, François	1916	1996		président de la République française	
+jacques-chirac	Jacques Chirac	Chirac		Chirac, Jacques	1932	2019		président de la République française	
+simone-veil	Simone Veil	Veil		Veil, Simone	1927	2017		femme d'État française et présidente du Parlement européen	
+robert-badinter	Robert Badinter	Badinter		Badinter, Robert	1928	2024		juriste et garde des Sceaux français	
+jacques-delors	Jacques Delors	Delors		Delors, Jacques	1925	2023		président de la Commission européenne	
+john-adams	John Adams	Adams		Adams, John	1735	1826		deuxième président des États-Unis	
+james-madison	James Madison	Madison		Madison, James	1751	1836		quatrième président des États-Unis, père de la Constitution	
+alexander-hamilton	Alexander Hamilton	Hamilton		Hamilton, Alexander	1755	1804		père fondateur des États-Unis	
+frederick-douglass	Frederick Douglass	Douglass		Douglass, Frederick	1818	1895		abolitionniste et orateur américain	
+harriet-tubman	Harriet Tubman	Tubman		Tubman, Harriet	v. 1822	1913		abolitionniste américaine	
+rosa-parks	Rosa Parks	Parks		Parks, Rosa	1913	2005		figure du mouvement des droits civiques	
+eleanor-roosevelt	Eleanor Roosevelt	Roosevelt		Roosevelt, Eleanor	1884	1962		diplomate, artisane de la Déclaration universelle des droits de l'homme	

@@ -1,58 +1,44 @@
 # Rechercher et remplacer
 
-`Ctrl+F` ouvre la barre de recherche ; `Échap` la ferme. Dans une vue de
-rendu, `Ctrl+F` cherche dans le document composé — voir la section « Lire
-l'aperçu » du guide Écrire — et la barre de l'éditeur garde son rôle pour
-la source.
+`Ctrl+F` ouvre la barre de recherche (préremplie avec le texte sélectionné
+s'il tient sur une ligne), `Ctrl+H` l'ouvre directement avec le champ de
+remplacement, et `Échap` la referme depuis n'importe quel champ. La barre est
+non bloquante : vous pouvez cliquer, déplacer le curseur et faire défiler
+l'éditeur pendant qu'elle reste ouverte.
+
+Dans une vue de rendu, `Ctrl+F` cherche dans le document PDF composé.
 
 ## Document ou projet
 
-Dans la barre de l'éditeur, le bouton **Document / Projet** change la portée.
-En mode **Document**, la barre liste les occurrences du texte ouvert : leur
-ligne, leur colonne et l'extrait de la ligne ; l'occurrence visitée se lit en
-couleur d'accent, et un clic va à l'une d'elles. Au-delà de dix, la barre dit
-« … et N autres ».
+Le bouton **Doc / Projet** change la portée :
 
-En mode **Projet**, la recherche parcourt tous les fichiers `.tw` et `.typ` du
-projet, affiche le chemin, la ligne et un extrait, et un clic ouvre le fichier
-à l'occurrence. Le remplacement reste limité au document courant : une
-correction globale n'écrit jamais dans un fichier qu'on n'a pas sous les yeux.
+- **Doc** : liste les occurrences du texte ouvert avec leur ligne, leur
+  colonne et un extrait. L'occurrence visitée est mise en valeur ; cliquer sur
+  une ligne de la liste y saute aussitôt.
+- **Projet** : parcourt tous les fichiers `.tw` et `.typ` du projet en tenant
+  compte des **tampons modifiés non encore enregistrés**. Cliquer sur un
+  résultat ouvre ou active le fichier à l'occurrence sans fermer la recherche. Le
+  remplacement reste limité au document actif.
 
-## Deux modes : littéral ou expression régulière
+## Options et surlignage exact
 
-Le bouton `Aa` / `.*` à gauche du motif bascule entre les deux modes :
+Trois pilules à droite du motif gouvernent l'interprétation :
 
-- **Littéral** (`Aa`) : le motif est pris au pied de la lettre. Un point,
-  un dollar, une parenthèse n'ont aucun sens spécial.
-- **Expression régulière** (`.*`) : le motif est une regex —
-  `chapitre \d+`, `^# `, `\bthéologie\b`.
+- **`Aa`** : respecter la casse ;
+- **`Mot`** : ne retenir que les mots entiers (`\b…\b`) ;
+- **`.*`** : interpréter le motif comme une expression régulière (`chapitre \d+`, `^# `…). Par défaut, la recherche est **littérale** : `.` ou `(` ne sont jamais interprétés comme métacaractères.
 
-La barre compte les occurrences trouvées. La mise en évidence dans l'éditeur
-utilise un mécanisme distinct et peut ne pas correspondre au motif,
-notamment en mode regex : vérifiez la sélection courante.
+Le surlignage dans l'éditeur suit **exactement 1:1** les résultats et les
+options choisies (`Aa`, `Mot`, `.*`), en distinguant l'occurrence courante des
+autres.
 
-## Les champs
+## Navigation et remplacement
 
-Les deux champs — le motif et le remplacement — sont conduits au clavier :
+- `Entrée` dans le motif passe au **suivant** (`F3` / `Maj+F3` fonctionnent
+  aussi barre fermée).
+- `Entrée` dans le remplacement ou le bouton dédié remplace **l'occurrence
+  courante** (les groupes regex `$1`, `$2`… sont rappelés).
+- **Tout remplacer** demande d'abord confirmation avec le compte exact
+  d'occurrences et modifie la plage en une seule étape annulable (`Ctrl+Z`).
 
-- `Entrée` dans le motif cherche le **suivant** ;
-- `Entrée` dans le remplacement **remplace l'occurrence courante** ;
-- `F3` et `Maj+F3` vont au suivant et au précédent, même la barre fermée
-  — `F3` la rouvre au besoin.
-
-Le compte — `3/17` — suit ce qu'on visite.
-
-## Le remplacement rappelle ses groupes
-
-En mode regex, un motif peut **capturer** : `(\w+)@(\w+)` prend deux
-groupes. Le remplacement les rappelle au dollar : `$1-$2`. Tout se fait
-du dernier au premier — **Tout remplacer** ne décale jamais les
-occurrences restantes.
-
-**Tout remplacer** demande d'abord son mot : la question dit combien
-d'occurrences le geste touche, et rien ne bouge avant la réponse. Le
-remplacement entier est une seule annulation — `Ctrl+Z` remet le texte
-d'avant, quel que soit le nombre d'occurrences.
-
-Un motif fautif se dit dans la barre, en rouge, sans jamais effacer ce
-qui est cherché.
+Un motif régulier invalide s'affiche en rouge dans la barre sans rien effacer.

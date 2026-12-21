@@ -32,13 +32,14 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                     sur_citation,
                 ));
             }
+            state.editor.editor.lose_focus();
 
             iced::widget::operation::focus(crate::app::state::CalloutDialogue::id_titre())
         }
 
         Message::CalloutFermer => {
             state.callout = None;
-            Task::none()
+            crate::app::palette::redonner_le_clavier(state)
         }
 
         Message::CalloutType(type_) => {
@@ -119,14 +120,22 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 let insertion = format!("{balise}\n");
                 let nouveau = offset + insertion.len();
                 let tache = state.editor.replace_span(debut, debut, &insertion);
-                Task::batch([tache, state.editor.set_cursor_offset(nouveau)]).map(Message::Editor)
+                Task::batch([
+                    tache.map(Message::Editor),
+                    state.editor.set_cursor_offset(nouveau).map(Message::Editor),
+                    crate::app::palette::redonner_le_clavier(state),
+                ])
             } else {
                 // Un bloc neuf : la citation vide est le prochain texte que
                 // l'auteur écrit, et le curseur est déjà dans son corps.
                 let insertion = format!("{balise}\n> ");
                 let nouveau = offset + insertion.len();
                 let tache = state.editor.insert_at_cursor(&insertion);
-                Task::batch([tache, state.editor.set_cursor_offset(nouveau)]).map(Message::Editor)
+                Task::batch([
+                    tache.map(Message::Editor),
+                    state.editor.set_cursor_offset(nouveau).map(Message::Editor),
+                    crate::app::palette::redonner_le_clavier(state),
+                ])
             }
         }
 

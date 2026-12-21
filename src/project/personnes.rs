@@ -178,8 +178,8 @@ impl EntreePersonne {
         match forme {
             FormeDatesPersonne::NaissanceMort => match (naissance, mort) {
                 (Some(naissance), Some(mort)) => Some(format!("{naissance}-{mort}")),
-                (Some(naissance), None) => Some(naissance.to_string()),
-                (None, Some(mort)) => Some(mort.to_string()),
+                (Some(naissance), None) => Some(format!("{naissance}-")),
+                (None, Some(mort)) => Some(format!("† {mort}")),
                 (None, None) => libre.map(str::to_string),
             },
             FormeDatesPersonne::Naissance => naissance
@@ -188,7 +188,16 @@ impl EntreePersonne {
             FormeDatesPersonne::Mort => mort
                 .map(str::to_string)
                 .or_else(|| libre.map(str::to_string)),
-            FormeDatesPersonne::Libelle => libre.map(str::to_string),
+            FormeDatesPersonne::Libelle => {
+                libre
+                    .map(str::to_string)
+                    .or_else(|| match (naissance, mort) {
+                        (Some(naissance), Some(mort)) => Some(format!("{naissance}-{mort}")),
+                        (Some(naissance), None) => Some(format!("{naissance}-")),
+                        (None, Some(mort)) => Some(format!("† {mort}")),
+                        (None, None) => None,
+                    })
+            }
         }
     }
 }

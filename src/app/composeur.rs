@@ -17,6 +17,7 @@
 use crate::app::Message;
 use crate::app::State;
 use crate::app::update;
+use crate::base::texte::normaliser_recherche;
 use crate::langage::schema::Reference;
 use iced::Task;
 use std::path::Path;
@@ -41,6 +42,11 @@ pub struct Composeur {
     /// l'ouverture : le composeur n'écoute personne, il filtre sa liste.
     pub cles: Vec<(String, String, String)>,
 
+    /// Une normalisation par notice à l'ouverture, un filtrage par saisie.
+    /// Ni les flèches ni le dessin de la liste ne reparcourent le catalogue.
+    index_recherche: Vec<String>,
+    resultats: Vec<usize>,
+
     /// La note, entière, dans l'ordre où elle s'écrira.
     pub references: Vec<Reference>,
 
@@ -55,6 +61,9 @@ pub struct Composeur {
     /// Ce qui est tapé dans le champ de l'étape : le filtre des clés à
     /// l'étape « référence », la mention de page à l'étape « page ».
     pub saisie: String,
+
+    /// À l'étape page, Maj+Tab rend la recherche et la sélection intactes.
+    recherche: String,
 
     /// La ligne surlignée dans la liste des clés.
     pub selection: usize,
@@ -94,11 +103,17 @@ impl Composeur {
     pub fn ouvert(cles: Vec<(String, String, String)>, ancre: usize) -> Self {
         Self {
             etape: Etape::Reference,
+            index_recherche: cles
+                .iter()
+                .map(|(cle, _, details)| normaliser_recherche(&format!("{cle} {details}")))
+                .collect(),
+            resultats: (0..cles.len()).collect(),
             cles,
             references: Vec::new(),
             brouillon: Reference::new(""),
             rang: None,
             saisie: String::new(),
+            recherche: String::new(),
             selection: 0,
             position: 0,
             ancre,
@@ -133,46 +148,38 @@ impl Composeur {
         self.etape = Etape::Reference;
         self.saisir(self.brouillon.cle.clone());
         self.position = index;
-
-        // La sélection retombe sur la clé elle-même, même si le filtre en
-        // montre d'autres devant elle.
-        if let Some(position) = self
-            .visibles()
-            .iter()
-            .position(|cle| self.cles[*cle].0 == self.saisie)
-        {
-            self.selection = position;
-        }
     }
 
     /// Les indices des clés qui correspondent à ce qui est tapé.
-    ///
-    /// La recherche est celle de la bibliothèque : auteur, titre, année,
-    /// clé — pas seulement la clé, sinon la moitié des notices serait
-    /// injouable au composeur (R3). Deux passes, comme la liste de
-    /// complétion : d'abord ce qui *commence* par le filtre, puis ce qui le
-    /// *contient*.
-    pub fn visibles(&self) -> Vec<usize> {
-        if self.saisie.is_empty() {
-            return (0..self.cles.len()).collect();
-        }
+    pub fn visibles(&self) -> &[usize] {
+        &self.resultats
+    }
 
-        let voulu = self.saisie.to_lowercase();
-        let mut debuts = Vec::new();
-        let mut contient = Vec::new();
-
-        for (index, (cle, _, recherche)) in self.cles.iter().enumerate() {
-            let candidate = format!("{cle} {recherche}").to_lowercase();
-
-            if candidate.starts_with(&voulu) {
-                debuts.push(index);
-            } else if candidate.contains(&voulu) {
-                contient.push(index);
+    /// Tous les mots, dans n'importe quel ordre, sur la clé, les auteurs,
+    /// le titre et l'année. Une clé exacte précède les préfixes, puis les
+    /// autres notices, dans l'ordre du projet.
+    fn filtrer(&mut self) {
+        self.resultats.clear();
+        let filtre = normaliser_recherche(self.saisie.trim());
+        let mots: Vec<_> = filtre.split_whitespace().collect();
+        let Some(premier) = mots.first() else {
+            self.resultats.extend(0..self.cles.len());
+            return;
+        };
+        let mut autres = Vec::new();
+        for (index, notice) in self.index_recherche.iter().enumerate() {
+            if !mots.iter().all(|mot| notice.contains(mot)) {
+                continue;
+            }
+            if self.cles[index].0 == self.saisie.trim() {
+                self.resultats.insert(0, index);
+            } else if notice.starts_with(premier) {
+                self.resultats.push(index);
+            } else {
+                autres.push(index);
             }
         }
-
-        debuts.extend(contient);
-        debuts
+        self.resultats.extend(autres);
     }
 
     /// La clé surlignée, s'il en reste une après filtrage.
@@ -189,15 +196,18 @@ impl Composeur {
     fn cle_tenue(&self) -> Option<String> {
         self.choisie().map(str::to_string).or_else(|| {
             let tape = self.saisie.trim();
-            (!tape.is_empty()).then(|| tape.to_string())
+            crate::langage::citation::cle_valide(tape).then(|| tape.to_string())
         })
     }
 
     /// Ce qui est tapé dans le champ de l'étape courante.
     pub fn saisir(&mut self, texte: String) {
         self.saisie = texte;
-        self.selection = 0;
-        self.position = self.references.len();
+        if self.etape == Etape::Reference {
+            self.filtrer();
+            self.selection = 0;
+            self.position = self.references.len();
+        }
     }
 
     /// La sélection des flèches est-elle sur les clés, plutôt que sur une
@@ -212,6 +222,9 @@ impl Composeur {
     /// les lignes de la note d'abord — et poser sur l'une d'elles la remet
     /// sous les doigts, prête à s'éditer — puis les clés filtrées.
     pub fn deplacer(&mut self, delta: isize) {
+        if self.etape == Etape::Page {
+            return;
+        }
         let total = (self.references.len() + self.visibles().len()) as isize;
 
         if total == 0 {
@@ -245,91 +258,73 @@ impl Composeur {
         };
 
         self.brouillon.cle = cle;
-        self.saisie = self.brouillon.page.clone().unwrap_or_default();
+        self.recherche = std::mem::replace(
+            &mut self.saisie,
+            self.brouillon.page.clone().unwrap_or_default(),
+        );
         self.etape = Etape::Page;
+    }
+
+    /// Revenir au choix sans ajouter la référence ni perdre la page saisie.
+    fn revenir(&mut self) {
+        self.brouillon.page = self.page_saisie();
+        self.saisie = std::mem::take(&mut self.recherche);
+        self.etape = Etape::Reference;
+    }
+
+    fn page_saisie(&self) -> Option<String> {
+        let page = self.saisie.trim();
+        (!page.is_empty()).then(|| page.to_owned())
     }
 
     /// Valide la mention de page — même vide, une page n'est pas obligatoire
     /// — range la référence à son rang, et propose une autre référence dans la
     /// même note.
     fn valider_page(&mut self) {
-        let page = self.saisie.trim().to_string();
-
-        self.brouillon.page = (!page.is_empty()).then_some(page);
-        self.ranger();
-
-        self.brouillon = Reference::new("");
-        self.rang = None;
+        self.brouillon.page = self.page_saisie();
+        let reference = std::mem::replace(&mut self.brouillon, Reference::new(""));
+        Self::ranger(&mut self.references, self.rang.take(), reference);
         self.etape = Etape::Reference;
-        self.saisie.clear();
-        self.selection = 0;
-        self.position = self.references.len();
+        self.saisir(String::new());
     }
 
-    /// Range le brouillon dans la note, à la place qu'il s'est choisie.
-    fn ranger(&mut self) {
-        match self.rang {
-            Some(index) if index < self.references.len() => {
-                self.references[index] = self.brouillon.clone();
-            }
-            _ => self.references.push(self.brouillon.clone()),
+    /// Une correction remplace la référence à son rang, sans déplacer les autres.
+    fn ranger(references: &mut Vec<Reference>, rang: Option<usize>, reference: Reference) {
+        if let Some(ligne) = rang.and_then(|i| references.get_mut(i)) {
+            *ligne = reference;
+        } else {
+            references.push(reference);
         }
     }
 
-    /// Entrée : terminer, et dire ce qui s'insère.
-    ///
-    /// À l'étape « page », la page saisie valide la référence en cours. À
-    /// l'étape « référence », la clé **tenue dans le champ** rejoint la note à
-    /// son rang ; un champ vide, lui, ne prend rien : la dernière liste
-    /// n'était qu'une proposition. C'est le geste d'hier : `@dup` + Entrée
-    /// insère `@dupont2023`.
-    pub fn terminer(&mut self, intermediaire: bool) -> Option<String> {
+    /// Après Tab sur la page, la première suggestion n'est pas un ajout :
+    /// Entrée termine la note tant qu'on n'a pas cherché ou déplacé le choix.
+    pub fn ajout_en_attente(&self) -> bool {
+        self.etape == Etape::Reference
+            && !self.references.is_empty()
+            && self.saisie.trim().is_empty()
+            && self.selection == 0
+            && self.brouillon.cle.is_empty()
+    }
+
+    /// Entrée et l'aperçu utilisent la même projection. On ne copie que les
+    /// quelques références de l'appel, jamais le catalogue du projet.
+    pub fn terminer(&self, intermediaire: bool) -> Option<String> {
+        if self.ajout_en_attente() {
+            return Some(texte_des(&self.references, intermediaire));
+        }
+        let mut reference = self.brouillon.clone();
         match self.etape {
-            Etape::Page => self.valider_page(),
-            Etape::Reference if !self.saisie.is_empty() => {
-                self.prendre();
-                self.valider_page();
-            }
-            Etape::Reference => {}
+            Etape::Reference => reference.cle = self.cle_tenue()?,
+            Etape::Page => reference.page = self.page_saisie(),
         }
-
-        (!self.references.is_empty()).then(|| self.texte_insere(intermediaire))
+        let mut references = self.references.clone();
+        Self::ranger(&mut references, self.rang, reference);
+        Some(texte_des(&references, intermediaire))
     }
 
-    /// Le texte de la note, dans la syntaxe du fichier ouvert.
-    ///
-    /// Un fichier intermédiaire reçoit l'appel de notre langage —
-    /// `@dupont2023[p. 45]; @martin2020` —, un fichier Typst brut les appels
-    /// qui rendent la même note — `#cite(<…>) #cite(<…>)`. Une seule source
-    /// pour chaque forme : le sérialiseur et le générateur, jamais une
-    /// recopie ici.
-    pub fn texte_insere(&self, intermediaire: bool) -> String {
-        texte_des(&self.references, intermediaire)
-    }
-
-    /// La note telle qu'elle se compose, brouillon tenu compris.
-    ///
-    /// C'est ce que la fenêtre montre : exactement ce que le document
-    /// recevra — la référence tenue y figure comme Entrée la rangerait, à son
-    /// rang.
     pub fn apercu(&self, intermediaire: bool) -> String {
-        let mut etat = self.clone();
-
-        match self.etape {
-            Etape::Reference if self.cle_tenue().is_some() => {
-                etat.prendre();
-                etat.valider_page();
-            }
-            Etape::Page => {
-                let page = self.saisie.trim().to_string();
-
-                etat.brouillon.page = (!page.is_empty()).then_some(page);
-                etat.ranger();
-            }
-            _ => {}
-        }
-
-        texte_des(&etat.references, intermediaire)
+        self.terminer(intermediaire).unwrap_or_default()
     }
 }
 
@@ -382,6 +377,8 @@ pub fn ouvrir_si_citation_au_curseur(state: &mut State) -> Option<Task<Message>>
         return None;
     }
 
+    rafraichir_bibliographie_si_vide(state);
+
     let contenu = state.editor.content();
     let offset = state.editor.cursor_offset();
 
@@ -390,6 +387,16 @@ pub fn ouvrir_si_citation_au_curseur(state: &mut State) -> Option<Task<Message>>
     }
 
     if let Some((references, debut, fin)) = crate::langage::parse::appel_autour(&contenu, offset) {
+        let prefixe_en_cours = references.len() == 1
+            && references[0].page.is_none()
+            && !state.bibliography.is_empty()
+            && !state
+                .bibliography
+                .iter()
+                .any(|entree| entree.key == references[0].cle);
+        if prefixe_en_cours {
+            return Some(ouvrir_plage(state, debut, fin));
+        }
         return Some(ouvrir_edition(state, references, debut, fin));
     }
 
@@ -397,21 +404,63 @@ pub fn ouvrir_si_citation_au_curseur(state: &mut State) -> Option<Task<Message>>
         .map(|(debut, fin)| ouvrir_plage(state, debut, fin))
 }
 
+/// Recharge la bibliographie depuis le disque si la mémoire est encore vide
+/// alors qu'un fichier `.bib` existe dans le projet (ex. synchro Zotero ou
+/// fichier ajouté après ouverture).
+fn rafraichir_bibliographie_si_vide(state: &mut State) {
+    if !state.bibliography.is_empty() {
+        return;
+    }
+    let candidats = [
+        state.project.bibliography.clone(),
+        Some(state.project.dir.join("references-zotero.bib")),
+        Some(state.project.dir.join("references.bib")),
+    ];
+    for chemin in candidats.into_iter().flatten() {
+        if chemin.is_file() {
+            let entrees = crate::project::parse_bibliography(&chemin);
+            if !entrees.is_empty() {
+                state.bibliography = entrees;
+                state.project.bibliography = Some(chemin);
+                state.project.bibliography_entries = state.bibliography.len();
+                return;
+            }
+        }
+    }
+}
+
 /// Ouvre le composeur sur une plage de citation incomplète.
 ///
 /// La plage reste dans le document ; elle ne sera remplacée qu'à la
 /// validation. C'est ce qui permet à `Tab` d'ouvrir un menu après `@exemple`
-/// sans jamais perdre le texte déjà tapé.
+/// sans jamais perdre le texte déjà tapé, tout en pré-filtrant les références
+/// correspondant au préfixe saisi.
 fn ouvrir_plage(state: &mut State, debut: usize, fin: usize) -> Task<Message> {
+    let contenu = state.editor.content();
+    let prefixe = contenu
+        .get(debut.saturating_add(1)..fin.min(contenu.len()))
+        .unwrap_or("")
+        .trim()
+        .to_string();
+
     let cles = cles_du_projet(state);
     state.editor.editor.lose_focus();
     state.completion = None;
+    state.plugins.personnes.completion = None;
 
     let mut composeur = Composeur::ouvert(cles, debut);
     composeur.edition = Some(fin);
+    let a_prefixe = !prefixe.is_empty();
+    if a_prefixe {
+        composeur.saisir(prefixe);
+    }
     state.composeur = Some(composeur);
 
-    champ_composeur()
+    if a_prefixe {
+        champ_composeur_fin()
+    } else {
+        champ_composeur()
+    }
 }
 
 /// Ouvre le composeur au curseur — ou sur la citation qui s'y trouve.
@@ -421,6 +470,8 @@ fn ouvrir_plage(state: &mut State, debut: usize, fin: usize) -> Task<Message> {
 /// le composeur le recharge pour le réécrire ; sinon il s'ouvre à la
 /// position du curseur et la citation sera insérée à la fermeture.
 pub fn ouvrir_au_curseur(state: &mut State) -> Task<Message> {
+    rafraichir_bibliographie_si_vide(state);
+
     let contenu = state.editor.content();
     let offset = state.editor.cursor_offset();
 
@@ -429,6 +480,16 @@ pub fn ouvrir_au_curseur(state: &mut State) -> Task<Message> {
     }
 
     if let Some((references, debut, fin)) = crate::langage::parse::appel_autour(&contenu, offset) {
+        let prefixe_en_cours = references.len() == 1
+            && references[0].page.is_none()
+            && !state.bibliography.is_empty()
+            && !state
+                .bibliography
+                .iter()
+                .any(|entree| entree.key == references[0].cle);
+        if prefixe_en_cours {
+            return ouvrir_plage(state, debut, fin);
+        }
         return ouvrir_edition(state, references, debut, fin);
     }
 
@@ -441,6 +502,7 @@ pub fn ouvrir_au_curseur(state: &mut State) -> Task<Message> {
     let cles = cles_du_projet(state);
     state.editor.editor.lose_focus();
     state.completion = None;
+    state.plugins.personnes.completion = None;
 
     let composeur = Composeur::ouvert(cles, offset);
     state.composeur = Some(composeur);
@@ -452,22 +514,21 @@ pub fn ouvrir_au_curseur(state: &mut State) -> Task<Message> {
 ///
 /// Une seule collecte pour le geste de création et celui d'édition : les
 /// deux fenêtres montrent exactement la même bibliographie.
-fn cles_du_projet(state: &State) -> Vec<(String, String, String)> {
+pub(crate) fn cles_du_projet(state: &State) -> Vec<(String, String, String)> {
     state
         .bibliography
         .iter()
         .map(|entry| {
-            let auteurs = entry
-                .auteurs
-                .iter()
-                .map(|(nom, prenom)| format!("{nom} {prenom}"))
-                .collect::<Vec<_>>()
-                .join(" ");
-            let recherche = format!(
-                "{auteurs} {} {}",
-                entry.titre,
-                entry.annee.clone().unwrap_or_default()
-            );
+            let auteurs = entry.noms_auteurs();
+            let recherche = [
+                auteurs.as_str(),
+                entry.annee.as_deref().unwrap_or_default(),
+                &entry.titre,
+            ]
+            .into_iter()
+            .filter(|champ| !champ.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
             (entry.key.clone(), entry.kind.clone(), recherche)
         })
         .collect()
@@ -489,6 +550,7 @@ pub fn ouvrir_edition(
     // Toute réponse tinymist encore en vol n'a plus lieu d'être.
     state.editor.editor.lose_focus();
     state.completion = None;
+    state.plugins.personnes.completion = None;
 
     let mut composeur = Composeur::ouvert(cles, debut);
     composeur.charger(references);
@@ -500,7 +562,18 @@ pub fn ouvrir_edition(
 
 /// Le champ de saisie du composeur, prêt à recevoir la frappe.
 fn champ_composeur() -> Task<Message> {
+    // Une clé ou une page rechargée se remplace dès la première frappe.
     iced::widget::operation::focus(Composeur::champ_id())
+        .chain(iced::widget::operation::select_all(Composeur::champ_id()))
+}
+
+/// Focus sur le champ du composeur avec le curseur placé en fin de saisie
+/// (utilisé lors d'un pré-remplissage ou d'une frappe rapide pendant la
+/// transition de focus).
+fn champ_composeur_fin() -> Task<Message> {
+    iced::widget::operation::focus(Composeur::champ_id()).chain(
+        iced::widget::operation::move_cursor_to_end(Composeur::champ_id()),
+    )
 }
 
 /// Les touches du composeur, quand il est ouvert.
@@ -508,7 +581,8 @@ fn champ_composeur() -> Task<Message> {
 /// Tab avance d'une étape, Entrée insère la note, Échap ne laisse rien, et
 /// les flèches déplacent la sélection. Elles arrivent d'autant plus sûrement
 /// qu'elles ne servent à rien dans le champ de saisie — qui, lui, prend la
-/// frappe entière.
+/// frappe entière. Si une frappe arrive dans la fenêtre de transition avant
+/// que le champ ait reçu le focus, elle est reprise ici pour n'en perdre aucune.
 pub fn composeur_touche(
     state: &mut State,
     key: &iced::keyboard::Key,
@@ -519,16 +593,52 @@ pub fn composeur_touche(
     // Le composeur fermé ne prend rien : sans cette garde, il volait
     // Tab, Entrée et Échap à toutes les fenêtres — la fiche de
     // référence ne pouvait ni naviguer, ni valider, ni fermer.
-    state.composeur.as_ref()?;
+    let composeur = state.composeur.as_mut()?;
 
     let message = match key {
+        Key::Named(Named::Tab) if modifiers.shift() && composeur.etape == Etape::Page => {
+            Message::ComposeurRevenir
+        }
         Key::Named(Named::Tab) => Message::ComposeurAvancer,
         Key::Named(Named::Enter) => Message::ComposeurTerminer,
         Key::Named(Named::Escape) => Message::ComposeurFermer,
         Key::Named(Named::ArrowUp) => Message::ComposeurDeplacer(-1),
         Key::Named(Named::ArrowDown) => Message::ComposeurDeplacer(1),
+        Key::Named(Named::Space) if modifiers == iced::keyboard::Modifiers::CTRL => {
+            Message::ComposeurTerminer
+        }
         Key::Character(texte) if modifiers.control() && texte.as_str() == " " => {
             Message::ComposeurTerminer
+        }
+        // Frappe rapide juste après `@`, avant la fin de l'opération de focus :
+        // `RawKey` n'arrive ici que si `text_input` n'a PAS capturé la touche.
+        Key::Character(texte)
+            if !modifiers.control()
+                && !modifiers.alt()
+                && !modifiers.logo()
+                && !texte.is_empty()
+                && !texte.chars().any(char::is_control) =>
+        {
+            let mut nouvelle = composeur.saisie.clone();
+            nouvelle.push_str(texte.as_str());
+            composeur.saisir(nouvelle);
+            return Some(champ_composeur_fin());
+        }
+        Key::Named(Named::Space)
+            if !modifiers.control() && !modifiers.alt() && !modifiers.logo() =>
+        {
+            let mut nouvelle = composeur.saisie.clone();
+            nouvelle.push(' ');
+            composeur.saisir(nouvelle);
+            return Some(champ_composeur_fin());
+        }
+        Key::Named(Named::Backspace)
+            if !modifiers.control() && !modifiers.alt() && !modifiers.logo() =>
+        {
+            let mut nouvelle = composeur.saisie.clone();
+            nouvelle.pop();
+            composeur.saisir(nouvelle);
+            return Some(champ_composeur_fin());
         }
         _ => return None,
     };
@@ -552,30 +662,41 @@ pub fn composeur_update(state: &mut State, message: Message) -> Task<Message> {
         }
         Message::ComposeurDeplacer(delta) => {
             composeur.deplacer(delta);
-
-            Task::none()
+            if composeur.etape == Etape::Reference && !composeur.sur_palette() {
+                champ_composeur()
+            } else {
+                Task::none()
+            }
         }
         Message::ComposeurPrendre(index) => {
-            let dernier = composeur.visibles().len().saturating_sub(1);
-            composeur.selection = index.min(dernier);
+            if composeur.etape != Etape::Reference || index >= composeur.visibles().len() {
+                return Task::none();
+            }
+            composeur.selection = index;
+            composeur.position = composeur.references.len() + index;
             composeur.avancer();
-
-            Task::none()
+            champ_composeur()
         }
         Message::ComposeurChoisir(index) => {
             composeur.choisir(index);
-
-            Task::none()
+            champ_composeur()
         }
         Message::ComposeurAvancer => {
             composeur.avancer();
-
-            Task::none()
+            champ_composeur()
+        }
+        Message::ComposeurRevenir => {
+            if composeur.etape == Etape::Page {
+                composeur.revenir();
+            }
+            champ_composeur()
         }
         Message::ComposeurTerminer => {
-            let texte = composeur.terminer(intermediaire);
-
-            fermer_composeur(state, texte)
+            let Some(texte) = composeur.terminer(intermediaire) else {
+                // Une recherche sans résultat n'est pas une clé : laisser corriger.
+                return Task::none();
+            };
+            fermer_composeur(state, Some(texte))
         }
         Message::ComposeurFermer => fermer_composeur(state, None),
         _ => Task::none(),
@@ -592,7 +713,8 @@ pub fn fermer_composeur(state: &mut State, texte: Option<String>) -> Task<Messag
         return Task::none();
     };
 
-    // Le clavier revient à l'éditeur.
+    // L'identifiant de l'éditeur actif et le focus du canevas sont distincts.
+    state.editor.editor.request_focus();
     let refocus = state
         .editor
         .update(iced_code_editor::Message::CanvasFocusGained)
@@ -602,49 +724,33 @@ pub fn fermer_composeur(state: &mut State, texte: Option<String>) -> Task<Messag
         return refocus;
     };
 
-    // Ce qui précède le curseur depuis l'ancre : rien, en création, puisque
-    // l'ouverture n'a rien retiré. En édition, c'est la plage de la citation
-    // d'origine qui est remplacée.
     state.mots_a_recalculer();
-
-    let edition = match composeur.edition {
-        Some(fin) => {
-            let texte = separer(state, fin, texte);
-
-            state
-                .editor
-                .replace_span(composeur.ancre, fin, &texte)
-                .map(Message::Editor)
-        }
-        None => {
-            // En création, l'ancre et le curseur sont au même endroit :
-            // la citation s'insère, sans avoir à effacer quoi que ce soit.
-            let fin = state.editor.cursor_offset();
-            let texte = separer(state, fin, texte);
-
-            state
-                .editor
-                .replace_span(composeur.ancre, fin, &texte)
-                .map(Message::Editor)
-        }
-    };
-
+    let fin = composeur
+        .edition
+        .unwrap_or_else(|| state.editor.cursor_offset());
+    let texte = separer(state, composeur.ancre, fin, texte);
+    let edition = state
+        .editor
+        .replace_span(composeur.ancre, fin, &texte)
+        .map(Message::Editor);
     Task::batch([edition, refocus])
 }
 
-/// Un espace après la note, si ce qui suit viendrait s'y coller.
-///
-/// Une clé de citation court jusqu'au premier caractère qui n'en est pas un :
-/// `@martin2020` suivi de « Un texte » donnerait la clé « martin2020Un ». Ce
-/// qui suit est donc protégé d'un espace, comme la main l'aurait laissé.
-fn separer(state: &State, offset: usize, mut texte: String) -> String {
-    let content = state.editor.content();
-    let suite = content.get(offset..).and_then(|reste| reste.chars().next());
-
+/// La grammaire `.tw` lit `mot@cle` comme une adresse et `@cleMot` comme
+/// une seule clé. Ajouter les séparateurs à la validation, jamais à l'ouverture.
+pub(super) fn separer(state: &State, debut: usize, fin: usize, mut texte: String) -> String {
+    let contenu = state.editor.content();
+    if state.editor.is_intermediate()
+        && texte.starts_with('@')
+        && let Some(avant) = contenu.get(..debut)
+        && !crate::langage::citation::frontiere(avant)
+    {
+        texte.insert(0, ' ');
+    }
+    let suite = contenu.get(fin..).and_then(|reste| reste.chars().next());
     if suite.is_some_and(|c| c.is_alphanumeric() || c == '-' || c == '_') {
         texte.push(' ');
     }
-
     texte
 }
 
@@ -730,6 +836,117 @@ mod tests {
         assert_eq!(note.visibles(), vec![1], "la clé se trouve");
         note.saisir("nulle part".to_string());
         assert!(note.visibles().is_empty(), "rien d'autre ne ment");
+    }
+
+    #[test]
+    fn la_recherche_croise_les_mots_sans_ordre_ni_accents() {
+        let mut note = composeur();
+        note.saisir("  2023  THEOlogie  jéan  ".into());
+        assert_eq!(note.visibles(), vec![0]);
+        assert_eq!(note.choisie(), Some("dupont2023"));
+        note.saisir("theo 2020".into());
+        assert!(
+            note.visibles().is_empty(),
+            "tous les mots doivent correspondre"
+        );
+        note.saisir("  ".into());
+        assert_eq!(note.visibles(), vec![0, 1, 2]);
+    }
+
+    #[test]
+    #[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+    fn le_clavier_va_de_la_recherche_a_la_page_puis_reprend_la_phrase() {
+        use iced::keyboard::{Key, Modifiers, key::Named};
+        use iced_code_editor::Message::{CharacterInput, Paste};
+
+        assert_eq!(
+            std::env::var("TYPST_WRITER_TEST_ESPACE").as_deref(),
+            Ok("1")
+        );
+        assert!(Path::new(&std::env::var_os("HOME").unwrap()).starts_with(std::env::temp_dir()));
+        let mut state = State::new();
+        if state.accueil.is_some() {
+            let _ = update(&mut state, Message::AccueilPasser);
+        }
+        state.reglages.fonctionnalites.bibliographie = true;
+        std::fs::write(
+            state.project.dir.join("references.bib"),
+            "@book{dup23, title = {Théologie}, author = {Dupont, Jean}, year = {2023}}\n",
+        )
+        .unwrap();
+        let _ = update(&mut state, Message::RefreshProject);
+        let _ = update(&mut state, Message::Editor(Paste("Voir ".into())));
+        let _ = update(&mut state, Message::CitationOuvrir);
+        let touche = |touche| Message::RawKey(Key::Named(touche), Modifiers::empty());
+        let _ = update(
+            &mut state,
+            Message::ComposeurSaisie("theo 2023 dupont".into()),
+        );
+        let _ = update(&mut state, touche(Named::Tab));
+        assert_eq!(state.composeur.as_ref().unwrap().brouillon.cle, "dup23");
+        let _ = update(&mut state, Message::ComposeurSaisie("42".into()));
+        let _ = update(
+            &mut state,
+            Message::RawKey(Key::Named(Named::Tab), Modifiers::SHIFT),
+        );
+        assert_eq!(state.composeur.as_ref().unwrap().saisie, "theo 2023 dupont");
+        let _ = update(&mut state, touche(Named::Tab));
+        assert_eq!(state.composeur.as_ref().unwrap().saisie, "42");
+        assert_eq!(state.editor.content(), "Voir ");
+        // Même si un autre champ a reçu le clavier, le document le récupère.
+        let autre = iced_code_editor::CodeEditor::new("", "tw");
+        autre.request_focus();
+        let _ = update(&mut state, touche(Named::Enter));
+        assert!(state.composeur.is_none());
+        assert!(state.editor.editor.is_focused());
+        assert_eq!(state.editor.cursor_offset(), "Voir @dup23[42]".len());
+        let _ = update(&mut state, Message::Editor(CharacterInput(',')));
+        assert_eq!(state.editor.content(), "Voir @dup23[42],");
+
+        let _ = update(&mut state, Message::CitationOuvrir);
+        let _ = update(&mut state, Message::ComposeurSaisie("theo 1890".into()));
+        let _ = update(&mut state, touche(Named::Enter));
+        assert!(state.composeur.is_some(), "le filtre reste à corriger");
+        let _ = update(&mut state, touche(Named::Escape));
+        assert!(state.composeur.is_none());
+        assert!(state.editor.editor.is_focused());
+        assert_eq!(state.editor.content(), "Voir @dup23[42],");
+
+        let _ = update(&mut state, Message::Editor(CharacterInput(' ')));
+        let _ = update(&mut state, Message::CitationOuvrir);
+        let _ = update(&mut state, Message::ComposeurSaisie("dup23".into()));
+        let _ = update(
+            &mut state,
+            Message::RawKey(Key::Named(Named::Space), Modifiers::CTRL),
+        );
+        assert_eq!(state.editor.content(), "Voir @dup23[42], @dup23");
+    }
+
+    #[test]
+    fn entree_insere_exactement_l_apercu_sans_reference_fantome() {
+        let mut note = composeur();
+        note.deplacer(1);
+        assert_eq!(note.apercu(true), "@martin2020");
+        assert_eq!(note.terminer(true).as_deref(), Some("@martin2020"));
+
+        let mut note = composeur();
+        note.avancer();
+        note.saisir("42–44".into());
+        note.avancer();
+        assert_eq!(note.apercu(true), "@dupont2023[42–44]");
+        assert_eq!(note.terminer(true), Some(note.apercu(true)));
+    }
+
+    #[test]
+    fn une_recherche_infructueuse_ne_devient_pas_une_cle() {
+        let mut note = composeur();
+        note.saisir("théologie 1890".into());
+        assert!(note.apercu(true).is_empty());
+        note.avancer();
+        assert_eq!(note.etape, Etape::Reference);
+        assert_eq!(note.terminer(true), None);
+        note.saisir("hors-catalogue:1890".into());
+        assert_eq!(note.terminer(true).as_deref(), Some("@hors-catalogue:1890"));
     }
 
     /// La boucle complète : Tab donne la page, Tab propose une autre

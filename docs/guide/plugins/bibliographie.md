@@ -13,6 +13,28 @@ supprime la notice. **Tout supprimer** vide la bibliothèque locale après
 confirmation ; le fichier complet part à la corbeille et les commentaires du
 `.bib` restent en place.
 
+## Vérifier une source sans quitter sa phrase
+
+Ouvrez `Ctrl+K`, puis tapez `@` dans la palette. Sans autre texte, vous
+pouvez parcourir toutes les notices de la bibliographie chargée. Pour en
+retrouver une, ajoutez des mots de l’auteur, du titre, de l’année ou de la
+clé. Par exemple, `@theo 2021 dupont` retrouve un titre contenant « Théologie »
+de Dupont paru en 2021. L’ordre et les accents n’importent pas.
+
+La fiche présente le titre, les auteurs, le lieu, l’éditeur et l’année quand
+ils sont disponibles, ainsi que la clé. `↑` et `↓` changent de fiche. `Échap`
+revient au texte sans rien insérer. La recherche ne contacte pas Zotero :
+synchronisez la collection pour retrouver vos ajouts récents. Si la bibliothèque
+est vide, `Tab` ou **Importer un fichier .bib…** ouvre le sélecteur de fichier
+en édition. Une recherche sans résultat dans une bibliothèque déjà remplie
+ne déclenche jamais cet import.
+
+En édition d’un `.tw` modifiable, `Entrée` ou `Tab` ouvre directement la
+page facultative du [composeur](../ecrire/citations.md). Tapez `42`, puis
+`Entrée` pour citer la page 42. `Maj+Tab` retrouve la recherche et le choix ;
+`Échap` annule encore sans écrire. En rendu ou en lecture seule, vous pouvez
+consulter les notices sans insérer de citation.
+
 ## La fiche de référence
 
 Le crayon d'une ligne ouvre sa fiche ; **Nouvelle référence** en crée une. La

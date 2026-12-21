@@ -6,7 +6,7 @@ geste quand elles peuvent surprendre.
 
 ## PDF
 
-`Ctrl+E` ouvre la boîte d'enregistrement du PDF ; le nom proposé est
+`Ctrl+K` puis « Exporter en PDF » ouvre la boîte d’enregistrement ; le nom proposé est
 `export.pdf`. L'export suit les normes du document
 — papier, marges, typographie, décor — et la bibliographie s'y imprime selon
 le style du projet.
@@ -35,13 +35,14 @@ un traitement de bibliographie par Pandoc.
 
 ## DOCX
 
-**Exporter en DOCX…** passe par LibreOffice. Titres, tableaux, citations et
-images y survivent, et **les notes de bas de page restent des notes de bas de
-page** : LibreOffice ne sait pas les lire dans le HTML intermédiaire, alors
-l'export les marque, puis les remet à leur place dans le `.docx` produit. Une
-structure de fichier imprévue ne casse rien : les notes redeviennent alors du
-texte lisible `[note: …]`, jamais perdues en silence. La composition exacte du
-document reste celle du PDF.
+**Exporter en DOCX…** s'exécute en arrière-plan via LibreOffice (sans figer
+l'interface). Titres, tableaux, citations et images relatives du projet y
+survivent, et **les notes de bas de page restent des notes de bas de page** :
+LibreOffice ne les lit pas dans le HTML intermédiaire, alors l'export les
+marque puis les remet à leur place dans le `.docx` produit. Une structure de
+fichier imprévue ne casse rien : les notes redeviennent alors du texte lisible
+`[note: …]`, jamais perdues en silence. La composition exacte du document reste
+celle du PDF.
 
 Sans LibreOffice, le geste propose son remède : installer LibreOffice, ou
 exporter en Markdown.

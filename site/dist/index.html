@@ -44,27 +44,85 @@
 </nav>
 <main>
 <h1>Utiliser Typst Writer</h1>
-<p>Cette documentation dit comment utiliser l&#x27;éditeur au quotidien : écrire, mettre en page, citer, chercher, exporter. Ce qui est ici décrit <strong>l&#x27;application telle qu&#x27;elle est</strong> ; les choix de conception sont ailleurs, dans <code>docs/design/</code>, et ne regardent pas l&#x27;usage.</p>
-<h2>Au sommaire</h2>
-<ol>
-<li><a href="prise-en-main.md">Prise en main</a> — lancer, écrire, voir, exporter.</li>
-<li><a href="ecrire.md">Écrire</a> — la syntaxe de <code>document.tw</code>, de la ligne au graphique, et les références bibliques.</li>
-<li><a href="bibliographie.md">La bibliographie</a> — les références, la fiche, Zotero.</li>
-<li><a href="glossaire.md">Le glossaire</a> — les termes, leurs formes, la liste finale.</li>
-<li><a href="normes.md">Les normes</a> — mise en page, typographie, décor, en-tête et pied, et les paramètres des plugins.</li>
-<li><a href="recherche.md">Rechercher et remplacer</a> — les expressions régulières.</li>
-<li><a href="raccourcis.md">Les raccourcis</a> — le clavier, entier.</li>
-<li><a href="fichiers.md">Les fichiers</a> — où tout vit, ce qu&#x27;on en garde, ce qui</li>
-</ol>
-<p>   voyage.</p>
-<ol>
-<li><a href="installation-linux.md">Installer sous Linux</a> — le paquet, d&#x27;un geste.</li>
-</ol>
+<p>Cette documentation décrit <strong>l&#x27;application telle qu&#x27;elle est</strong>. Chaque fonction, chaque plugin et chaque réglage a sa page ; les choix de conception restent dans <code>docs/design/</code>.</p>
+<h2>Démarrer</h2>
+<table><thead><tr>
+<th>Page</th>
+<th>Ce qu&#x27;elle couvre</th>
+</tr></thead><tbody>
+<tr><td><a href="prise-en-main.md">Prise en main</a></td><td>lancer, écrire, voir, exporter</td></tr>
+<tr><td><a href="premier-lancement.md">Le premier lancement</a></td><td>l&#x27;accueil, la première explication et les métadonnées</td></tr>
+<tr><td><a href="espace-travail.md">L&#x27;espace de travail</a></td><td>panneaux, onglets, bibliothèque</td></tr>
+<tr><td><a href="installation-linux.md">Installer sous Linux</a></td><td>le paquet et les sources</td></tr>
+</tbody></table>
+<h2>Écrire</h2>
+<table><thead><tr>
+<th>Page</th>
+<th>Ce qu&#x27;elle couvre</th>
+</tr></thead><tbody>
+<tr><td><a href="ecrire.md">Écrire — sommaire</a></td><td>le contrat de base et toutes les balises</td></tr>
+<tr><td><a href="ecrire/balises.md">Référence des balises</a></td><td>toutes les balises, toutes leurs options</td></tr>
+<tr><td><a href="ecrire/paragraphes.md">Paragraphes et pages</a></td><td>lignes, respirations, sauts de page</td></tr>
+<tr><td><a href="ecrire/texte.md">Texte et mise en forme</a></td><td>gras, italique, code, couleurs</td></tr>
+<tr><td><a href="ecrire/notes.md">Notes de bas de page</a></td><td><code>^[…]</code>, notes riches, export</td></tr>
+<tr><td><a href="ecrire/titres-listes.md">Titres et listes</a></td><td>niveaux, numérotation, listes</td></tr>
+<tr><td><a href="ecrire/citations.md">Citations et références</a></td><td>blocs <code>&gt;</code>, <code>@clé</code>, pages</td></tr>
+<tr><td><a href="ecrire/references-bibliques.md">Références bibliques</a></td><td>syntaxe, formes, traductions</td></tr>
+<tr><td><a href="ecrire/liens.md">Liens et renvois</a></td><td>liens internes, numéros de figure/page</td></tr>
+<tr><td><a href="ecrire/images.md">Images et figures</a></td><td>légendes, figures, import</td></tr>
+<tr><td><a href="ecrire/tableaux.md">Tableaux</a></td><td>grille, titres, édition</td></tr>
+<tr><td><a href="ecrire/formules-typst.md">Formules et Typst brut</a></td><td>formules inline et à part, blocs Typst</td></tr>
+<tr><td><a href="ecrire/decor.md">Décor explicite</a></td><td>propriétés <code>clé=valeur</code> devant un bloc</td></tr>
+<tr><td><a href="ecrire/pages-garde-placement.md">Pages de garde et placement</a></td><td><code>{{garde}}</code>, <code>{{place}}</code></td></tr>
+<tr><td><a href="ecrire/dates-metadonnees.md">Dates et métadonnées</a></td><td><code>{{d …}}</code>, <code>{{m …}}</code></td></tr>
+<tr><td><a href="ecrire/diagnostic-compilation.md">Erreurs de compilation</a></td><td>diagnostics et corrections</td></tr>
+</tbody></table>
+<h2>Mettre en page</h2>
+<table><thead><tr>
+<th>Page</th>
+<th>Ce qu&#x27;elle couvre</th>
+</tr></thead><tbody>
+<tr><td><a href="normes.md">Les normes</a></td><td>la fenêtre, les onglets, le principe</td></tr>
+<tr><td><a href="normes/fichiers.md">Fichiers de normes</a></td><td>charger, importer, exporter, supprimer</td></tr>
+<tr><td><a href="normes/page.md">Page</a></td><td>papier, orientation, marges</td></tr>
+<tr><td><a href="normes/texte.md">Texte</a></td><td>police, interligne, paragraphes, listes</td></tr>
+<tr><td><a href="normes/citations.md">Citations</a></td><td>blocs <code>&gt;</code></td></tr>
+<tr><td><a href="normes/titres.md">Titres</a></td><td>numérotation et styles par niveau</td></tr>
+<tr><td><a href="normes/figures-dates.md">Figures et dates</a></td><td>légendes et formats de dates</td></tr>
+<tr><td><a href="normes/en-tete-pied.md">En-tête et pied</a></td><td>trois places, quick parts, numéros</td></tr>
+<tr><td><a href="normes/typographie.md">Typographie</a></td><td>espaces et guillemets</td></tr>
+<tr><td><a href="normes/couleurs-decor.md">Couleurs et décor</a></td><td>couleurs et mesures</td></tr>
+<tr><td><a href="normes/metadonnees.md">Métadonnées</a></td><td>quick parts et profils</td></tr>
+<tr><td><a href="normes/plugins.md">Plugins dans les normes</a></td><td>paramètres et add-ons</td></tr>
+</tbody></table>
+<h2>Les plugins</h2>
+<p>Chaque plugin a sa page, avec sa syntaxe, son panneau et ses exemples :</p>
+<ul>
+<li><a href="plugins/bibliographie.md">Bibliographie</a></li>
+<li><a href="plugins/references-bibliques.md">Références bibliques</a></li>
+<li><a href="plugins/bibles.md">Versions bibliques</a></li>
+<li><a href="plugins/glossaire.md">Glossaire</a></li>
+<li><a href="plugins/personnes.md">Personnes citées</a></li>
+<li><a href="plugins/graphiques.md">Graphiques</a></li>
+<li><a href="plugins/callouts.md">Callouts</a></li>
+<li><a href="plugins/index.md">Index des plugins</a></li>
+</ul>
+<h2>L&#x27;application</h2>
+<table><thead><tr>
+<th>Page</th>
+<th>Ce qu&#x27;elle couvre</th>
+</tr></thead><tbody>
+<tr><td><a href="palette.md">La palette</a></td><td>commandes, balises, snippets préfabriqués</td></tr>
+<tr><td><a href="recherche.md">Rechercher et remplacer</a></td><td>littéral, expression régulière</td></tr>
+<tr><td><a href="apercu.md">L&#x27;aperçu</a></td><td>lire le PDF, sélectionner, chercher</td></tr>
+<tr><td><a href="fichiers.md">Les fichiers</a></td><td>où tout vit, versions, verrou, corbeille</td></tr>
+<tr><td><a href="exports.md">Exporter</a></td><td>PDF, Markdown, DOCX, <code>.tw</code>, archive</td></tr>
+<tr><td><a href="parametres.md">Paramètres</a></td><td>barre, éditeur, apparence, données</td></tr>
+<tr><td><a href="raccourcis.md">Raccourcis</a></td><td>le clavier, entier</td></tr>
+</tbody></table>
 <h2>Le principe de l&#x27;écriture</h2>
 <p>Un document se compose dans une couche simple, <code>document.tw</code> : du markdown qu&#x27;on lit et qu&#x27;on compare ligne à ligne. Le Typst reste le maître du rendu — l&#x27;aperçu est celui du document final, compilé par le vrai compilateur — et tout ce que la couche ne couvre pas passe par un bloc brut, sans jamais se perdre.</p>
 <p>La mise en page ne se porte pas sur les épaules de l&#x27;écrivain : les mesures vivent dans les normes du document, et la source dit l&#x27;intention. Voir <a href="ecrire.md">Écrire</a> et <a href="normes.md">Les normes</a>.</p>
-<h2>L&#x27;espace de travail</h2>
-<p>L&#x27;éditeur se scinde en panneaux divisibles, chacun avec ses onglets. Le même document peut s&#x27;ouvrir dans plusieurs vues — texte partagé, aperçus indépendants. La disposition se retrouve au lancement. La bibliothèque de projets se parcourt en galerie plein écran. Voir <a href="prise-en-main.md">Prise en main</a>.</p>
 </main>
 </div>
 </body>

@@ -3,7 +3,7 @@ use iced_code_editor::{CodeEditor, Message as EditorMessage};
 use std::path::PathBuf;
 
 /// Mise en forme appliquée à la sélection ou au bloc courant du `document.tw`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormatAction {
     Gras,
     Italique,
@@ -416,26 +416,22 @@ impl EditorState {
             return task;
         }
 
-        // Un marqueur vide suivi d'Entrée sort de la liste au lieu d'en créer
-        // une nouvelle ligne vide, comme dans les éditeurs Markdown usuels.
+        // Un marqueur vide suivi d'Entrée sort de la liste en une seule action
+        // d'historique au lieu d'empiler un retour arrière par caractère.
         if column >= current.chars().count() && current[marker_bytes..].trim().is_empty() {
             let line_len = current.chars().count();
-            let mut tasks = vec![self.editor.set_cursor(line, line_len)];
-
-            for _ in 0..line_len {
-                tasks.push(self.editor.update(&EditorMessage::Backspace));
-            }
-
-            tasks.push(self.editor.update(&EditorMessage::Enter));
+            self.editor.selectionner((line, 0), (line, line_len));
+            let task = self.editor.update(&EditorMessage::Paste("\n".to_string()));
             self.refresh_document();
-            return Task::batch(tasks);
+            return task;
         }
 
-        let enter = self.editor.update(&EditorMessage::Enter);
-        let continuation = self.editor.update(&EditorMessage::Paste(marker));
+        let continuation = self
+            .editor
+            .update(&EditorMessage::Paste(format!("\n{marker}")));
         self.refresh_document();
 
-        Task::batch([enter, continuation])
+        continuation
     }
 
     pub fn filename(&self) -> &str {
@@ -643,17 +639,20 @@ impl EditorState {
         let task = match action {
             FormatAction::Gras => {
                 self.selectionner_le_mot_si_aucune_selection();
-                self.wrap_selection("**", "**")
+                self.toggle_wrap_selection("**", "**")
             }
             FormatAction::Italique => {
                 self.selectionner_le_mot_si_aucune_selection();
-                self.wrap_selection("*", "*")
+                self.toggle_wrap_selection("*", "*")
             }
             FormatAction::Souligne => {
                 self.selectionner_le_mot_si_aucune_selection();
-                self.wrap_selection("__", "__")
+                self.toggle_wrap_selection("__", "__")
             }
-            FormatAction::Barre => self.wrap_selection("~~", "~~"),
+            FormatAction::Barre => {
+                self.selectionner_le_mot_si_aucune_selection();
+                self.toggle_wrap_selection("~~", "~~")
+            }
             FormatAction::GrasItalique => self.wrap_selection("***", "***"),
             FormatAction::Code => self.wrap_selection("`", "`"),
             FormatAction::Formule => self.wrap_selection("$", "$"),
@@ -765,6 +764,57 @@ impl EditorState {
         }
 
         contenu.len()
+    }
+
+    /// Bascule une mise en forme inline (`**`, `*`, `__`, `~~`) autour de
+    /// la sélection tout en conservant le texte intérieur sélectionné afin de
+    /// pouvoir chaîner `Ctrl+B` puis `Ctrl+I` ou annuler d'une seconde pression.
+    fn toggle_wrap_selection(&mut self, prefix: &str, suffix: &str) -> Task<EditorMessage> {
+        let Some((debut, fin)) = self.selection_en_octets() else {
+            return self.wrap_selection(prefix, suffix);
+        };
+        let contenu = self.content();
+        let Some(selection) = contenu.get(debut..fin) else {
+            return self.wrap_selection(prefix, suffix);
+        };
+        let selection = selection.to_string();
+
+        let pref_etoile = prefix == "*" && suffix == "*";
+
+        // Cas 1 : la sélection inclut déjà les marqueurs.
+        let deja_dedans = selection.starts_with(prefix)
+            && selection.ends_with(suffix)
+            && selection.len() > prefix.len() + suffix.len()
+            && (!pref_etoile || (!selection.starts_with("**") || selection.starts_with("***")));
+        if deja_dedans {
+            let interieur = &selection[prefix.len()..selection.len() - suffix.len()];
+            let tache = self.replace_span(debut, fin, interieur);
+            let resel = self.selectionner_plage(debut, debut + interieur.len());
+            return Task::batch([tache, resel]);
+        }
+
+        // Cas 2 : les marqueurs encadrent immédiatement la sélection.
+        let avant = &contenu[..debut];
+        let apres = &contenu[fin..];
+        let deja_autour = avant.ends_with(prefix)
+            && apres.starts_with(suffix)
+            && (!pref_etoile
+                || ((avant.ends_with("***") && apres.starts_with("***"))
+                    || (!avant.ends_with("**") && !apres.starts_with("**"))));
+        if deja_autour {
+            let nouveau_debut = debut - prefix.len();
+            let nouveau_fin = fin + suffix.len();
+            let tache = self.replace_span(nouveau_debut, nouveau_fin, &selection);
+            let resel = self.selectionner_plage(nouveau_debut, nouveau_debut + selection.len());
+            return Task::batch([tache, resel]);
+        }
+
+        // Sinon : envelopper la sélection et conserver le texte intérieur sélectionné.
+        let remplace = format!("{prefix}{selection}{suffix}");
+        let tache = self.replace_span(debut, fin, &remplace);
+        let resel =
+            self.selectionner_plage(debut + prefix.len(), debut + prefix.len() + selection.len());
+        Task::batch([tache, resel])
     }
 
     /// Entoure la sélection ; sans sélection, insère deux marqueurs et place le
@@ -1099,6 +1149,9 @@ impl EditorState {
         editor.set_host_context_menu_enabled(true);
 
         // Repères de code : inutiles dans un texte, et visuellement bruyants.
+        editor.set_search_replace_enabled(false);
+        editor.set_command_palette_enabled(false);
+        editor.set_ide_shortcuts_enabled(false);
         editor.set_line_numbers_enabled(false);
         editor.set_bracket_match_highlight_enabled(false);
         editor.set_bracket_pair_colorization_enabled(false);

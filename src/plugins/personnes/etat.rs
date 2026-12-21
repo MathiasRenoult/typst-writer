@@ -3,6 +3,7 @@
 //! Les entrées appartiennent au projet (`personnes.toml`) ; ici vivent ce
 //! qu'une vue retient : le filtre, la fenêtre et la fiche ouverte.
 
+use crate::plugins::personnes::sources::{self, Portee};
 use crate::project::personnes::EntreePersonne;
 
 /// La fiche d'édition d'une personne.
@@ -198,13 +199,30 @@ impl PersonnePanneau {
     /// Les options visibles, filtrées par le champ de recherche. Le libellé
     /// contient le nom complet, le nom simple, l'alias et la clé : toutes les
     /// formes restent donc cherchables.
-    pub fn options(&self, entrees: &[EntreePersonne]) -> Vec<PersonneChoix> {
+    pub fn options(&self, entrees: &[EntreePersonne]) -> OptionsPanneau {
         let requete = self.recherche.trim().to_lowercase();
-        entrees
-            .iter()
-            .map(PersonneChoix::depuis)
-            .filter(|choix| requete.is_empty() || choix.libelle.to_lowercase().contains(&requete))
-            .collect()
+        let mut choix = Vec::new();
+        let mut total = 0;
+
+        for entree in entrees {
+            let option = PersonneChoix::depuis(entree);
+            if !requete.is_empty()
+                && !option.libelle.to_lowercase().contains(&requete)
+                && !entree
+                    .qualite
+                    .as_deref()
+                    .is_some_and(|q| q.to_lowercase().contains(&requete))
+            {
+                continue;
+            }
+
+            total += 1;
+            if choix.len() < MAX_OPTIONS {
+                choix.push(option);
+            }
+        }
+
+        OptionsPanneau { choix, total }
     }
 
     /// Le texte exact qui sera inséré, ou le motif qui l'empêche.
@@ -223,11 +241,36 @@ impl PersonnePanneau {
     }
 }
 
+/// Le nombre d'options qu'une liste montre d'un coup.
+///
+/// Le catalogue livre mille fiches : les dessiner toutes à chaque message
+/// coûterait la fluidité du panneau pour une liste que personne ne parcourt.
+/// Au-delà, la recherche doit préciser.
+pub const MAX_OPTIONS: usize = 60;
+
+/// Ce qu'une recherche propose : les premières options et le compte exact.
+#[derive(Debug, Clone, Default)]
+pub struct OptionsPanneau {
+    /// Les options à dessiner.
+    pub choix: Vec<PersonneChoix>,
+    /// Le nombre de personnes qui correspondent, sans plafond.
+    pub total: usize,
+}
+
 /// Ce qu'une vue retient des personnes citées.
 #[derive(Debug, Clone, Default)]
 pub struct PersonnesEtat {
     /// Les entrées du projet, dans l'ordre de l'auteur.
     pub entrees: Vec<EntreePersonne>,
+    /// L'étendue de la recherche du panneau : le document, l'application ou
+    /// tous les projets.
+    pub portee: Portee,
+    /// La liste de l'application — catalogue livré et ajouts —, lue une fois.
+    pub entrees_application: Option<Vec<EntreePersonne>>,
+    /// Les registres de tous les projets, lus à la demande.
+    pub entrees_projets: Option<Vec<EntreePersonne>>,
+    /// Les entrées de la portée courante, telles que la liste les montre.
+    pub portee_entrees: Vec<EntreePersonne>,
     /// La fenêtre du registre est-elle ouverte ?
     pub fenetre: bool,
     /// Le filtre de la liste.
@@ -236,6 +279,64 @@ pub struct PersonnesEtat {
     pub edition: Option<EditionPersonne>,
     /// Le panneau d'insertion d'une balise de personne.
     pub panneau: Option<PersonnePanneau>,
+    /// L'autocomplétion en ligne d'une balise `{{p …` tapée dans l'éditeur.
+    pub completion: Option<crate::plugins::personnes::completion::PersonneCompletion>,
+    /// Contexte explicitement fermé par Échap `(debut, requete)` pour ne pas
+    /// se rouvrir immédiatement sur la même frappe.
+    pub completion_ignoree: Option<(usize, String)>,
+}
+
+impl PersonnesEtat {
+    /// Recalcule la liste de la portée courante.
+    ///
+    /// La lecture des registres est paresseuse et retenue : la vue est
+    /// reconstruite à chaque message, et relire tous les projets à chaque fois
+    /// ramènerait les lenteurs qu'on vient de corriger.
+    pub fn rafraichir_les_entrees(&mut self, texte: &str) {
+        match self.portee {
+            Portee::Application => {
+                if self.entrees_application.is_none() {
+                    self.entrees_application = Some(sources::entrees_application());
+                }
+                self.portee_entrees = self.entrees_application.clone().unwrap_or_default();
+            }
+            Portee::Projets => {
+                if self.entrees_projets.is_none() {
+                    self.entrees_projets = Some(sources::registres_des_projets());
+                }
+                self.portee_entrees = self.entrees_projets.clone().unwrap_or_default();
+            }
+            Portee::Fichier => {
+                if self.entrees_projets.is_none() {
+                    self.entrees_projets = Some(sources::registres_des_projets());
+                }
+                let projets = self.entrees_projets.clone().unwrap_or_default();
+                self.portee_entrees =
+                    sources::entrees_pour(Portee::Fichier, texte, &self.entrees, &projets);
+            }
+        }
+    }
+
+    /// Oublie les listes lues sur le disque — un registre a changé.
+    pub fn invalider_les_sources(&mut self) {
+        self.entrees_application = None;
+        self.entrees_projets = None;
+    }
+
+    /// Change de portée et recalcule la liste.
+    pub fn choisir_la_portee(&mut self, portee: Portee, texte: &str) {
+        self.portee = portee;
+        self.rafraichir_les_entrees(texte);
+    }
+
+    /// La personne choisie, cherchée d'abord dans la portée courante, puis
+    /// dans le registre du projet.
+    pub fn trouver(&self, cle: &str) -> Option<&EntreePersonne> {
+        self.portee_entrees
+            .iter()
+            .chain(self.entrees.iter())
+            .find(|entree| entree.cle == cle)
+    }
 }
 
 #[cfg(test)]
@@ -255,6 +356,48 @@ mod tests {
             qualite: Some("évêque d'Hippone".into()),
             variantes: Vec::new(),
         }
+    }
+
+    fn un_catalogue(nombre: usize) -> Vec<EntreePersonne> {
+        (0..nombre)
+            .map(|rang| EntreePersonne {
+                cle: format!("p{rang}"),
+                nom: format!("Personne {rang}"),
+                ..Default::default()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn la_liste_plafonne_sans_mentir_sur_le_total() {
+        let entrees = un_catalogue(MAX_OPTIONS + 40);
+        let panneau = PersonnePanneau::nouveau(&entrees);
+        let options = panneau.options(&entrees);
+
+        assert_eq!(
+            options.choix.len(),
+            MAX_OPTIONS,
+            "la vue ne dessine que le plafond"
+        );
+        assert_eq!(
+            options.total,
+            MAX_OPTIONS + 40,
+            "le total dit la vérité, sans plafond"
+        );
+    }
+
+    #[test]
+    fn la_recherche_atteint_les_fiches_au_dela_du_plafond() {
+        let entrees = un_catalogue(MAX_OPTIONS + 40);
+        let mut panneau = PersonnePanneau::nouveau(&entrees);
+        panneau.recherche = "Personne 9".to_string();
+
+        let options = panneau.options(&entrees);
+        assert_eq!(options.total, 11, "Personne 9, 90 à 99");
+        assert_eq!(
+            options.choix[0].cle, "p9",
+            "le filtre passe avant le plafond"
+        );
     }
 
     #[test]
@@ -310,10 +453,10 @@ mod tests {
         let entrees = std::slice::from_ref(&entree);
 
         panneau.recherche = "saint".into();
-        assert_eq!(panneau.options(entrees).len(), 1);
+        assert_eq!(panneau.options(entrees).choix.len(), 1);
 
         panneau.recherche = "personne inconnue".into();
-        assert!(panneau.options(entrees).is_empty());
+        assert!(panneau.options(entrees).choix.is_empty());
     }
 
     #[test]

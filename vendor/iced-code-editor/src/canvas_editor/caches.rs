@@ -47,7 +47,12 @@ impl ResolvedSyntax {
         reference: Option<&'static SyntaxReference>,
         theme: Option<&'static Theme>,
     ) -> Self {
-        Self { syntax: syntax.to_string(), dark_background, reference, theme }
+        Self {
+            syntax: syntax.to_string(),
+            dark_background,
+            reference,
+            theme,
+        }
     }
 
     /// Returns the memoized resolution when it still matches both inputs.
@@ -64,8 +69,7 @@ impl ResolvedSyntax {
         &self,
         syntax: &str,
         dark_background: bool,
-    ) -> Option<(Option<&'static SyntaxReference>, Option<&'static Theme>)>
-    {
+    ) -> Option<(Option<&'static SyntaxReference>, Option<&'static Theme>)> {
         (self.syntax == syntax && self.dark_background == dark_background)
             .then_some((self.reference, self.theme))
     }
@@ -108,8 +112,7 @@ impl MaxContentWidthCache {
 
     fn remove_width(&mut self, width: f32) {
         let bits = width.to_bits();
-        let remove_entry = if let Some(count) = self.width_counts.get_mut(&bits)
-        {
+        let remove_entry = if let Some(count) = self.width_counts.get_mut(&bits) {
             *count = count.saturating_sub(1);
             *count == 0
         } else {
@@ -163,7 +166,10 @@ impl HighlightCache {
     ///
     /// * `syntax` - Active syntax/language identifier the cache is built for.
     pub(crate) fn new(syntax: String) -> Self {
-        Self { syntax, lines: Vec::new() }
+        Self {
+            syntax,
+            lines: Vec::new(),
+        }
     }
 
     /// Returns the syntax identifier these lines were highlighted with.
@@ -181,11 +187,10 @@ impl HighlightCache {
     /// # Arguments
     ///
     /// * `logical_line` - Index of the logical line to look up.
-    pub(crate) fn spans(
-        &self,
-        logical_line: usize,
-    ) -> Option<Rc<Vec<(Color, String)>>> {
-        self.lines.get(logical_line).map(|line| Rc::clone(&line.spans))
+    pub(crate) fn spans(&self, logical_line: usize) -> Option<Rc<Vec<(Color, String)>>> {
+        self.lines
+            .get(logical_line)
+            .map(|line| Rc::clone(&line.spans))
     }
 
     /// Returns the syntect state to resume highlighting the next line from.
@@ -194,9 +199,9 @@ impl HighlightCache {
     /// cache is empty (highlighting then starts from the syntax's initial
     /// state).
     pub(crate) fn resume_state(&self) -> Option<(ParseState, HighlightState)> {
-        self.lines.last().map(|line| {
-            (line.parse_state.clone(), line.highlight_state.clone())
-        })
+        self.lines
+            .last()
+            .map(|line| (line.parse_state.clone(), line.highlight_state.clone()))
     }
 
     /// Appends one highlighted line and its post-line state to the prefix.
@@ -257,19 +262,12 @@ impl BracketDepthCache {
     ///
     /// * `buffer` - The text buffer to scan for missing lines.
     /// * `line` - Logical line whose entering depth is requested.
-    pub(crate) fn depth_at_line_start(
-        &mut self,
-        buffer: &TextBuffer,
-        line: usize,
-    ) -> usize {
+    pub(crate) fn depth_at_line_start(&mut self, buffer: &TextBuffer, line: usize) -> usize {
         let target = line.min(buffer.line_count().saturating_sub(1));
         while self.depths.len() <= target {
             let idx = self.depths.len() - 1;
             let start = self.depths[idx];
-            let end = bracket_match::bracket_depth_after_line(
-                buffer.line(idx),
-                start,
-            );
+            let end = bracket_match::bracket_depth_after_line(buffer.line(idx), start);
             self.depths.push(end);
         }
         self.depths[target]
@@ -328,8 +326,7 @@ impl CodeEditor {
         }
 
         let gutter = self.gutter_width();
-        let max_line_width =
-            cache.as_ref().map_or(0.0, MaxContentWidthCache::max_width);
+        let max_line_width = cache.as_ref().map_or(0.0, MaxContentWidthCache::max_width);
 
         // gutter + left padding + text + right margin
         gutter + 5.0 + max_line_width + 20.0
@@ -352,10 +349,7 @@ impl CodeEditor {
     /// The returned `Rc<Vec<VisualLine>>` is cheap to clone and allows multiple
     /// rendering passes (content + overlay layers) to share the same computed
     /// layout without extra allocation.
-    pub(crate) fn visual_lines_cached(
-        &self,
-        viewport_width: f32,
-    ) -> Rc<Vec<wrapping::VisualLine>> {
+    pub(crate) fn visual_lines_cached(&self, viewport_width: f32) -> Rc<Vec<wrapping::VisualLine>> {
         let key = VisualLinesKey {
             buffer_revision: self.buffer_revision,
             viewport_width_bits: viewport_width.to_bits(),
@@ -406,24 +400,22 @@ impl CodeEditor {
     /// and suffix prevents wrapping work from scaling with total file size.
     /// Collapsed folds intentionally fall back to a full rebuild because an
     /// indentation edit can change which distant lines are hidden.
-    pub(crate) fn refresh_visual_lines_after_edit(
-        &self,
-        previous_revision: u64,
-    ) {
+    pub(crate) fn refresh_visual_lines_after_edit(&self, previous_revision: u64) {
         if !self.collapsed_folds.is_empty() {
             *self.visual_lines_cache.borrow_mut() = None;
             return;
         }
 
         let mut cache_guard = self.visual_lines_cache.borrow_mut();
-        let Some(cache) = cache_guard.as_mut() else { return };
+        let Some(cache) = cache_guard.as_mut() else {
+            return;
+        };
         if cache.key.buffer_revision != previous_revision {
             *cache_guard = None;
             return;
         }
 
-        let same_layout = cache.key.gutter_width_bits
-            == self.gutter_width().to_bits()
+        let same_layout = cache.key.gutter_width_bits == self.gutter_width().to_bits()
             && cache.key.wrap_enabled == self.wrap_enabled
             && cache.key.wrap_column == self.wrap_column
             && cache.key.folding_enabled == self.folding_enabled
@@ -437,10 +429,11 @@ impl CodeEditor {
 
         let old_line_count = cache.buffer_line_count;
         let new_line_count = self.buffer.line_count();
-        let start_line =
-            self.pre_edit_line.saturating_sub(1).min(old_line_count);
-        let old_end_line =
-            self.pre_edit_last_line.saturating_add(2).min(old_line_count);
+        let start_line = self.pre_edit_line.saturating_sub(1).min(old_line_count);
+        let old_end_line = self
+            .pre_edit_last_line
+            .saturating_add(2)
+            .min(old_line_count);
         let new_end_line = if new_line_count >= old_line_count {
             old_end_line
                 .saturating_add(new_line_count - old_line_count)
@@ -481,11 +474,8 @@ impl CodeEditor {
         // The overwhelmingly common typing case keeps both the logical-line
         // count and the number of wrapped segments stable. Update that tiny
         // slice in place, without allocating or moving the rest of the file.
-        if new_line_count == old_line_count
-            && old_segment_count == new_segment_count
-        {
-            visual_lines[prefix_end..suffix_start]
-                .clone_from_slice(&changed_visual_lines);
+        if new_line_count == old_line_count && old_segment_count == new_segment_count {
+            visual_lines[prefix_end..suffix_start].clone_from_slice(&changed_visual_lines);
         } else {
             visual_lines.splice(prefix_end..suffix_start, changed_visual_lines);
 
@@ -511,12 +501,11 @@ impl CodeEditor {
     ///
     /// This removes the final whole-file pass that used to happen after every
     /// keystroke when wrapping was disabled.
-    pub(crate) fn refresh_max_content_width_after_edit(
-        &self,
-        previous_revision: u64,
-    ) {
+    pub(crate) fn refresh_max_content_width_after_edit(&self, previous_revision: u64) {
         let mut cache_guard = self.max_content_width_cache.borrow_mut();
-        let Some(cache) = cache_guard.as_mut() else { return };
+        let Some(cache) = cache_guard.as_mut() else {
+            return;
+        };
         if cache.revision != previous_revision {
             *cache_guard = None;
             return;
@@ -524,10 +513,11 @@ impl CodeEditor {
 
         let old_line_count = cache.line_widths.len();
         let new_line_count = self.buffer.line_count();
-        let start_line =
-            self.pre_edit_line.saturating_sub(1).min(old_line_count);
-        let old_end_line =
-            self.pre_edit_last_line.saturating_add(2).min(old_line_count);
+        let start_line = self.pre_edit_line.saturating_sub(1).min(old_line_count);
+        let old_end_line = self
+            .pre_edit_last_line
+            .saturating_add(2)
+            .min(old_line_count);
         if start_line == 0 && old_end_line == old_line_count {
             *cache_guard = None;
             return;
@@ -560,7 +550,9 @@ impl CodeEditor {
         for width in &new_widths {
             cache.add_width(*width);
         }
-        cache.line_widths.splice(start_line..old_end_line, new_widths);
+        cache
+            .line_widths
+            .splice(start_line..old_end_line, new_widths);
         cache.revision = self.buffer_revision;
     }
 }
@@ -681,8 +673,7 @@ mod tests {
     #[test]
     fn test_max_content_width_increases_with_longer_lines() {
         let short = CodeEditor::new("ab", "rs");
-        let long =
-            CodeEditor::new("abcdefghijklmnopqrstuvwxyz0123456789", "rs");
+        let long = CodeEditor::new("abcdefghijklmnopqrstuvwxyz0123456789", "rs");
 
         assert!(
             long.max_content_width() > short.max_content_width(),
@@ -699,19 +690,13 @@ mod tests {
         // both a blank line and a long line reported the blank line's width
         // (0) as the max instead of the long line's — hiding the horizontal
         // scrollbar even though the long line clearly overflowed.
-        let with_blank_line = CodeEditor::new(
-            "short\n\nabcdefghijklmnopqrstuvwxyz0123456789\n\n",
-            "rs",
-        );
-        let without_blank_line = CodeEditor::new(
-            "short\nabcdefghijklmnopqrstuvwxyz0123456789",
-            "rs",
-        );
+        let with_blank_line =
+            CodeEditor::new("short\n\nabcdefghijklmnopqrstuvwxyz0123456789\n\n", "rs");
+        let without_blank_line =
+            CodeEditor::new("short\nabcdefghijklmnopqrstuvwxyz0123456789", "rs");
 
         assert!(
-            (with_blank_line.max_content_width()
-                - without_blank_line.max_content_width())
-            .abs()
+            (with_blank_line.max_content_width() - without_blank_line.max_content_width()).abs()
                 < f32::EPSILON,
             "blank lines must not affect the reported max content width"
         );
@@ -732,8 +717,7 @@ mod tests {
         // Bump revision to simulate edit
         editor.buffer_revision = editor.buffer_revision.wrapping_add(1);
         // Update the buffer to reflect a longer line
-        editor.buffer =
-            crate::buffer::TextBuffer::new("hello world with extra content");
+        editor.buffer = crate::buffer::TextBuffer::new("hello world with extra content");
         let w3 = editor.max_content_width();
         assert!(
             w3 > w1,
@@ -743,8 +727,7 @@ mod tests {
 
     #[test]
     fn test_max_content_width_cache_updates_incrementally_after_newline() {
-        let mut editor =
-            CodeEditor::new("short\nthis is the longest line\ntail", "rs");
+        let mut editor = CodeEditor::new("short\nthis is the longest line\ntail", "rs");
         editor.set_wrap_enabled(false);
         editor.request_focus();
         editor.has_canvas_focus = true;
@@ -756,9 +739,7 @@ mod tests {
         let incremental = editor.max_content_width();
         let expected = CodeEditor::new(&editor.content(), "rs");
 
-        assert!(
-            (incremental - expected.max_content_width()).abs() < f32::EPSILON
-        );
+        assert!((incremental - expected.max_content_width()).abs() < f32::EPSILON);
         let cache = editor.max_content_width_cache.borrow();
         assert_eq!(
             cache.as_ref().map(|cache| cache.line_widths.len()),

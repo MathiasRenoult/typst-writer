@@ -23,7 +23,7 @@ Typst Writer et propose le titre et l'auteur du document. Voir
 2. **Voir** à droite : la page se compose dès que l'écriture s'arrête,
    et l'aperçu suit le curseur. `Ctrl+=`, `Ctrl+-` et
    `Ctrl+0` en gouvernent la taille ; voir [L’aperçu](apercu.md).
-3. **Exporter** en PDF — `Ctrl+E` — quand le document est prêt. Les autres
+3. **Exporter** en PDF — `Ctrl+K`, puis « Exporter en PDF » — quand le document est prêt. Les autres
    formats sont décrits dans [Exporter](exports.md).
 
 ## L'espace de travail
@@ -61,9 +61,11 @@ n'écrasent jamais un fichier existant.
 Chaque couverture est la **première page réelle** du projet, toujours
 présentée au format A4 — même si le document est composé en Letter, en A5
 ou en paysage. Les pages déjà rendues sont mises en cache : la galerie
-s'ouvre sans recompiler les projets. Le bouton « Changer la miniature »
-accepte une image **PNG ou JPG**, la recadre au centre au format A4 et la
-garde avec le projet ; elle remplace alors la première page.
+s'ouvre sans recompiler les projets. On peut déplacer un projet vers une
+autre étagère par glisser-déposer (un simple clic sans déplacement ouvre le
+projet). Le bouton « Changer la miniature » accepte une image **PNG ou JPG**,
+la recadre au centre au format A4 et la garde avec le projet ; elle remplace
+alors la première page.
 
 ## Ce qui se voit tout de suite
 
@@ -71,9 +73,11 @@ garde avec le projet ; elle remplace alors la première page.
   centre les gestes d'écriture, à droite les normes, les paramètres et
   l'apparence — les contrôles de la barre se règlent dans **Paramètres**
   (`Ctrl+,`) ;
-- la **barre d'état**, en bas : le compte de mots, les diagnostics du
-  compilateur, et ce que l'application a à dire (une erreur, une
-  confirmation) — jamais de silence ;
+- la **barre d'état**, en bas : le nom du projet, la norme appliquée, la
+  position du curseur (`Ligne · Col`), les diagnostics cliquables, le témoin
+  d'enregistrement (cliquable pour enregistrer immédiatement) et le **compteur
+  de mots** interactif (un clic ouvre ses options : catégories comptées, mode
+  de découpage, temps de lecture et comptage en direct du texte sélectionné) ;
 - à gauche, le **panneau de travail** : un bloc **Repères** en tête (nom
   du document, volume, références, notices, glossaire), puis le sommaire
   en arborescence, les statistiques bibliques, la bibliographie, le

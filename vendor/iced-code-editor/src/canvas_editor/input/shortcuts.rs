@@ -34,11 +34,7 @@ use crate::canvas_editor::{CodeEditor, Message};
 /// // On AZERTY, `.` is Shift+`;`: `key` is `;`, `modified_key` is `.`.
 /// assert!(is_key_char(&semicolon_key, &dot_key, "."));
 /// ```
-fn is_key_char(
-    key: &keyboard::Key,
-    modified_key: &keyboard::Key,
-    ch: &str,
-) -> bool {
+fn is_key_char(key: &keyboard::Key, modified_key: &keyboard::Key, ch: &str) -> bool {
     matches!(key, keyboard::Key::Character(c) if c.as_str() == ch)
         || matches!(modified_key, keyboard::Key::Character(c) if c.as_str() == ch)
 }
@@ -121,10 +117,7 @@ fn clipboard_shortcut(
 ) -> Option<Action<Message>> {
     if (command_pressed(modifiers) && is_key_char(key, modified_key, "c"))
         || (modifiers.control()
-            && matches!(
-                key,
-                keyboard::Key::Named(keyboard::key::Named::Insert)
-            ))
+            && matches!(key, keyboard::Key::Named(keyboard::key::Named::Insert)))
     {
         return Some(Action::publish(Message::Copy).and_capture());
     }
@@ -138,11 +131,7 @@ fn clipboard_shortcut(
     }
 
     if (command_pressed(modifiers) && is_key_char(key, modified_key, "v"))
-        || (modifiers.shift()
-            && matches!(
-                key,
-                keyboard::Key::Named(keyboard::key::Named::Insert)
-            ))
+        || (modifiers.shift() && matches!(key, keyboard::Key::Named(keyboard::key::Named::Insert)))
     {
         return Some(Action::publish(Message::Paste(String::new())));
     }
@@ -158,9 +147,7 @@ fn multi_cursor_shortcut(
     modifiers: &keyboard::Modifiers,
 ) -> Option<Action<Message>> {
     if command_pressed(modifiers) && is_key_char(key, modified_key, "d") {
-        return Some(
-            Action::publish(Message::SelectNextOccurrence).and_capture(),
-        );
+        return Some(Action::publish(Message::SelectNextOccurrence).and_capture());
     }
 
     if modifiers.control()
@@ -187,41 +174,34 @@ fn editing_shortcut(
     key: &keyboard::Key,
     modified_key: &keyboard::Key,
     modifiers: &keyboard::Modifiers,
+    ide_shortcuts_enabled: bool,
 ) -> Option<Action<Message>> {
     // On French AZERTY `/` is Shift+`:` and only appears in `modified_key`;
     // see `is_key_char`.
-    if command_pressed(modifiers) && is_key_char(key, modified_key, "/") {
+    if ide_shortcuts_enabled && command_pressed(modifiers) && is_key_char(key, modified_key, "/") {
         return Some(Action::publish(Message::ToggleComment).and_capture());
     }
 
     // Ctrl+Delete : supprimer le mot après le curseur. Avant Shift+Delete
     // pour que Ctrl+Maj+Delete (le cas où les deux modifiers sont tenus)
     // choisisse la suppression de mot, plus ciblée.
-    if modifiers.control()
-        && matches!(key, keyboard::Key::Named(keyboard::key::Named::Delete))
-    {
+    if modifiers.control() && matches!(key, keyboard::Key::Named(keyboard::key::Named::Delete)) {
         return Some(Action::publish(Message::DeleteWord).and_capture());
     }
 
-    // Ctrl+L : basculer les numéros de ligne.
-    if modifiers.control()
-        && !modifiers.shift()
-        && is_key_char(key, modified_key, "l")
-    {
-        return Some(Action::publish(Message::ToggleLineNumbers).and_capture());
+    if ide_shortcuts_enabled {
+        // Ctrl+L : basculer les numéros de ligne.
+        if modifiers.control() && !modifiers.shift() && is_key_char(key, modified_key, "l") {
+            return Some(Action::publish(Message::ToggleLineNumbers).and_capture());
+        }
+
+        // Ctrl+Shift+L : basculer les caractères invisibles.
+        if modifiers.control() && modifiers.shift() && is_key_char(key, modified_key, "l") {
+            return Some(Action::publish(Message::ToggleWhitespace).and_capture());
+        }
     }
 
-    // Ctrl+Shift+L : basculer les caractères invisibles.
-    if modifiers.control()
-        && modifiers.shift()
-        && is_key_char(key, modified_key, "l")
-    {
-        return Some(Action::publish(Message::ToggleWhitespace).and_capture());
-    }
-
-    if modifiers.shift()
-        && matches!(key, keyboard::Key::Named(keyboard::key::Named::Delete))
-    {
+    if modifiers.shift() && matches!(key, keyboard::Key::Named(keyboard::key::Named::Delete)) {
         return Some(Action::publish(Message::DeleteSelection).and_capture());
     }
 
@@ -267,14 +247,12 @@ fn navigation_shortcut(
     key: &keyboard::Key,
     modifiers: &keyboard::Modifiers,
 ) -> Option<Action<Message>> {
-    if command_pressed(modifiers)
-        && matches!(key, keyboard::Key::Named(keyboard::key::Named::Home))
+    if command_pressed(modifiers) && matches!(key, keyboard::Key::Named(keyboard::key::Named::Home))
     {
         return Some(Action::publish(Message::CtrlHome).and_capture());
     }
 
-    if command_pressed(modifiers)
-        && matches!(key, keyboard::Key::Named(keyboard::key::Named::End))
+    if command_pressed(modifiers) && matches!(key, keyboard::Key::Named(keyboard::key::Named::End))
     {
         return Some(Action::publish(Message::CtrlEnd).and_capture());
     }
@@ -312,16 +290,34 @@ impl CodeEditor {
         modified_key: &keyboard::Key,
         modifiers: &keyboard::Modifiers,
     ) -> Option<Action<Message>> {
-        vim_toggle_shortcut(key, modified_key, modifiers)
+        let ide_hit = if self.ide_shortcuts_enabled {
+            vim_toggle_shortcut(key, modified_key, modifiers)
+        } else {
+            None
+        };
+
+        ide_hit
             .or_else(|| write_shortcut(key, modified_key, modifiers))
             .or_else(|| self.focus_navigation_shortcut(key, modifiers))
             .or_else(|| clipboard_shortcut(key, modified_key, modifiers))
             .or_else(|| self.history_shortcut(key, modified_key, modifiers))
             .or_else(|| self.dialog_shortcut(key, modified_key, modifiers))
             .or_else(|| self.escape_shortcut(key))
-            .or_else(|| multi_cursor_shortcut(key, modified_key, modifiers))
-            .or_else(|| editing_shortcut(key, modified_key, modifiers))
-            .or_else(|| line_move_shortcut(key, modifiers))
+            .or_else(|| {
+                if self.ide_shortcuts_enabled {
+                    multi_cursor_shortcut(key, modified_key, modifiers)
+                } else {
+                    None
+                }
+            })
+            .or_else(|| editing_shortcut(key, modified_key, modifiers, self.ide_shortcuts_enabled))
+            .or_else(|| {
+                if self.ide_shortcuts_enabled {
+                    line_move_shortcut(key, modifiers)
+                } else {
+                    None
+                }
+            })
             .or_else(|| navigation_shortcut(key, modifiers))
             .or_else(|| self.folding_shortcut(key, modified_key, modifiers))
     }
@@ -340,9 +336,7 @@ impl CodeEditor {
             && modifiers.shift()
             && !self.search_state.is_open
         {
-            return Some(
-                Action::publish(Message::FocusNavigationShiftTab).and_capture(),
-            );
+            return Some(Action::publish(Message::FocusNavigationShiftTab).and_capture());
         }
         None
     }
@@ -357,10 +351,7 @@ impl CodeEditor {
         modified_key: &keyboard::Key,
         modifiers: &keyboard::Modifiers,
     ) -> Option<Action<Message>> {
-        if command_pressed(modifiers)
-            && !modifiers.shift()
-            && is_key_char(key, modified_key, "z")
-        {
+        if command_pressed(modifiers) && !modifiers.shift() && is_key_char(key, modified_key, "z") {
             return Some(Action::publish(Message::Undo).and_capture());
         }
 
@@ -398,9 +389,7 @@ impl CodeEditor {
             && is_key_char(key, modified_key, "p")
             && self.command_palette_enabled
         {
-            return Some(
-                Action::publish(Message::OpenCommandPalette).and_capture(),
-            );
+            return Some(Action::publish(Message::OpenCommandPalette).and_capture());
         }
 
         if command_pressed(modifiers)
@@ -414,12 +403,13 @@ impl CodeEditor {
             && is_key_char(key, modified_key, "h")
             && self.search_replace_enabled
         {
-            return Some(
-                Action::publish(Message::OpenSearchReplace).and_capture(),
-            );
+            return Some(Action::publish(Message::OpenSearchReplace).and_capture());
         }
 
-        if command_pressed(modifiers) && is_key_char(key, modified_key, "g") {
+        if self.ide_shortcuts_enabled
+            && command_pressed(modifiers)
+            && is_key_char(key, modified_key, "g")
+        {
             return Some(Action::publish(Message::OpenGotoLine).and_capture());
         }
 
@@ -494,9 +484,7 @@ impl CodeEditor {
         // On French AZERTY `.` is Shift+`;` and only appears in
         // `modified_key`; see `is_key_char`.
         if modifiers.control() && is_key_char(key, modified_key, ".") {
-            return Some(
-                Action::publish(Message::ToggleFoldAtCursor).and_capture(),
-            );
+            return Some(Action::publish(Message::ToggleFoldAtCursor).and_capture());
         }
 
         // Exclude Alt so it doesn't clash with a future Ctrl+Alt+K binding,
@@ -585,11 +573,7 @@ mod tests {
         let key = keyboard::Key::Character("g".into());
 
         let message = editor
-            .handle_keyboard_shortcuts(
-                &key,
-                &key,
-                &keyboard::Modifiers::COMMAND,
-            )
+            .handle_keyboard_shortcuts(&key, &key, &keyboard::Modifiers::COMMAND)
             .map(|action| action.into_inner().0);
 
         assert!(matches!(message, Some(Some(Message::OpenGotoLine))));
@@ -620,11 +604,7 @@ mod tests {
         let modified_key = keyboard::Key::Character(".".into());
 
         let message = editor
-            .handle_keyboard_shortcuts(
-                &base_key,
-                &modified_key,
-                &keyboard::Modifiers::CTRL,
-            )
+            .handle_keyboard_shortcuts(&base_key, &modified_key, &keyboard::Modifiers::CTRL)
             .map(|action| action.into_inner().0);
 
         assert!(matches!(message, Some(Some(Message::ToggleFoldAtCursor))));
@@ -640,11 +620,7 @@ mod tests {
         let modified_key = keyboard::Key::Character("/".into());
 
         let message = editor
-            .handle_keyboard_shortcuts(
-                &base_key,
-                &modified_key,
-                &keyboard::Modifiers::CTRL,
-            )
+            .handle_keyboard_shortcuts(&base_key, &modified_key, &keyboard::Modifiers::CTRL)
             .map(|action| action.into_inner().0);
 
         assert!(matches!(message, Some(Some(Message::ToggleComment))));
@@ -669,8 +645,7 @@ mod tests {
         // catch the letters drifting back.
         /// One row of the table: the character, the modifiers it needs, and a
         /// predicate matching the message it must publish.
-        type ShortcutCase =
-            (&'static str, keyboard::Modifiers, fn(&Message) -> bool);
+        type ShortcutCase = (&'static str, keyboard::Modifiers, fn(&Message) -> bool);
 
         let cases: [ShortcutCase; 15] = [
             ("v", ctrl_alt, |m| matches!(m, Message::ToggleVimMode)),
@@ -692,11 +667,7 @@ mod tests {
 
         for (ch, modifiers, expected) in cases {
             let message = editor
-                .handle_keyboard_shortcuts(
-                    &unmatched,
-                    &character(ch),
-                    &modifiers,
-                )
+                .handle_keyboard_shortcuts(&unmatched, &character(ch), &modifiers)
                 .and_then(|action| action.into_inner().0);
             assert!(
                 message.as_ref().is_some_and(expected),
@@ -731,11 +702,7 @@ mod tests {
         assert!(!editor.cursors.is_multi());
 
         let key = keyboard::Key::Named(keyboard::key::Named::Escape);
-        let message = editor.handle_keyboard_shortcuts(
-            &key,
-            &key,
-            &keyboard::Modifiers::NONE,
-        );
+        let message = editor.handle_keyboard_shortcuts(&key, &key, &keyboard::Modifiers::NONE);
 
         // Nothing for the editor to do with Escape here, so the event must
         // be left uncaptured for the host application to handle.
@@ -843,11 +810,7 @@ mod tests {
             Some(Message::AddCursorAbove)
         ));
         assert!(matches!(
-            shortcut(
-                &editor,
-                &named(keyboard::key::Named::ArrowDown),
-                ctrl_alt
-            ),
+            shortcut(&editor, &named(keyboard::key::Named::ArrowDown), ctrl_alt),
             Some(Message::AddCursorBelow)
         ));
     }
@@ -905,11 +868,7 @@ mod tests {
             Some(Message::MoveLineUp | Message::DuplicateLineUp)
         ));
         assert!(!matches!(
-            shortcut(
-                &editor,
-                &named(keyboard::key::Named::ArrowDown),
-                ctrl_alt
-            ),
+            shortcut(&editor, &named(keyboard::key::Named::ArrowDown), ctrl_alt),
             Some(Message::MoveLineDown | Message::DuplicateLineDown)
         ));
     }
@@ -1109,8 +1068,7 @@ mod tests {
 
     #[test]
     fn test_folding_shortcuts_are_inert_when_folding_is_disabled() {
-        let editor =
-            CodeEditor::new("fn a() {\n}\n", "rs").with_folding_enabled(false);
+        let editor = CodeEditor::new("fn a() {\n}\n", "rs").with_folding_enabled(false);
         let ctrl = keyboard::Modifiers::CTRL;
 
         assert!(!editor.folding_enabled);

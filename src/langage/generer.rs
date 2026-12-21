@@ -638,10 +638,6 @@ fn generer_bloc(
             // Le manteau : `#block(...)` autour de ce que le bloc génère.
             // Les propriétés deviennent les arguments du bloc Typst — c'est
             // tout le décor, des bordures aux dégradés.
-            out.push_str("#block(");
-            ecrire_proprietes_typst(proprietes, decor, out);
-            out.push_str(")[\n");
-
             let mut interieur = String::new();
             generer_bloc(
                 bloc,
@@ -653,9 +649,26 @@ fn generer_bloc(
                 personnes_vues,
                 compteur_liens,
             );
-            out.push_str(interieur.trim_end());
+            let enveloppe = envelopper_proprietes_typst(proprietes, interieur.trim_end());
 
-            out.push_str("\n]\n\n");
+            let mut args_bloc = String::new();
+            ecrire_proprietes_typst(proprietes, decor, &mut args_bloc);
+            let rendu = if args_bloc.is_empty() {
+                enveloppe
+            } else {
+                format!("#block({args_bloc})[\n{enveloppe}\n]")
+            };
+
+            if let Some(placement) = placement_de(proprietes) {
+                out.push_str("#place(");
+                out.push_str(&placement);
+                out.push_str(")[\n");
+                out.push_str(&rendu);
+                out.push_str("\n]\n\n");
+            } else {
+                out.push_str(&rendu);
+                out.push_str("\n\n");
+            }
         }
         Bloc::Glossaire { tout } => {
             // La liste finale : glossarium ne montre que les termes
@@ -1398,6 +1411,100 @@ fn placement_de(proprietes: &crate::langage::schema::Proprietes) -> Option<Strin
     Some(arguments.join(", "))
 }
 
+fn est_booleen_vrai(valeur: &str) -> Option<bool> {
+    match valeur.trim().to_ascii_lowercase().as_str() {
+        "true" | "oui" | "vrai" | "1" => Some(true),
+        "false" | "non" | "faux" | "0" => Some(false),
+        _ => None,
+    }
+}
+
+fn envelopper_proprietes_typst(
+    proprietes: &crate::langage::schema::Proprietes,
+    contenu: &str,
+) -> String {
+    let mut texte_args: Vec<String> = Vec::new();
+    let mut par_args: Vec<String> = Vec::new();
+    let mut alignement: Option<&str> = None;
+    let mut colonnes: Option<String> = None;
+    let mut gouttiere: Option<String> = None;
+    let mut rotation: Option<String> = None;
+    let mut echelle: Option<String> = None;
+
+    for nom in &proprietes.noms {
+        match nom.as_str() {
+            "centré" | "centre" => alignement = Some("center"),
+            "droite" => alignement = Some("right"),
+            "gauche" => alignement = Some("left"),
+            "justifié" | "justifie" => par_args.push("justify: true".to_string()),
+            "italique" => texte_args.push("style: \"italic\"".to_string()),
+            "gras" => texte_args.push("weight: \"bold\"".to_string()),
+            _ => {}
+        }
+    }
+
+    for (cle, valeur) in &proprietes.paires {
+        match cle.as_str() {
+            "alignement" | "align" => {
+                alignement = match valeur.trim().to_ascii_lowercase().as_str() {
+                    "gauche" | "left" => Some("left"),
+                    "centre" | "centré" | "center" => Some("center"),
+                    "droite" | "right" => Some("right"),
+                    _ => None,
+                };
+            }
+            "police" | "font" => {
+                let mut echap = String::new();
+                echapper_chaine(valeur.trim().trim_matches('"'), &mut echap);
+                texte_args.push(format!("font: \"{echap}\""));
+            }
+            "taille" | "size" => texte_args.push(format!("size: {}", valeur.trim())),
+            "couleur" | "color" => {
+                texte_args.push(format!("fill: {}", couleur_en_typst(valeur)));
+            }
+            "interligne" | "leading" => par_args.push(format!("leading: {}", valeur.trim())),
+            "retrait" => par_args.push(format!("first-line-indent: {}", valeur.trim())),
+            "espacement_par" => par_args.push(format!("spacing: {}", valeur.trim())),
+            "justifie" | "justifié" | "justify" => {
+                let b = est_booleen_vrai(valeur).unwrap_or(true);
+                par_args.push(format!("justify: {b}"));
+            }
+            "colonnes" | "columns" => colonnes = Some(valeur.trim().to_string()),
+            "gouttiere" | "gouttière" | "gutter" => gouttiere = Some(valeur.trim().to_string()),
+            "rotation" | "angle" => rotation = Some(valeur.trim().to_string()),
+            "echelle" | "échelle" | "scale" => echelle = Some(valeur.trim().to_string()),
+            _ => {}
+        }
+    }
+
+    let mut resultat = contenu.to_string();
+
+    if !texte_args.is_empty() {
+        resultat = format!("#text({})[{resultat}]", texte_args.join(", "));
+    }
+    if !par_args.is_empty() {
+        resultat = format!("#par({})[{resultat}]", par_args.join(", "));
+    }
+    if let Some(n) = colonnes {
+        if let Some(g) = gouttiere {
+            resultat = format!("#columns({n}, gutter: {g})[\n{resultat}\n]");
+        } else {
+            resultat = format!("#columns({n})[\n{resultat}\n]");
+        }
+    }
+    if let Some(align) = alignement {
+        resultat = format!("#align({align})[\n{resultat}\n]");
+    }
+    if let Some(e) = echelle {
+        resultat = format!("#scale({e})[{resultat}]");
+    }
+    if let Some(r) = rotation {
+        resultat = format!("#rotate({r})[{resultat}]");
+    }
+
+    resultat
+}
+
 fn ecrire_proprietes_typst(
     proprietes: &crate::langage::schema::Proprietes,
     decor: &crate::mise_en_page::modele::Decor,
@@ -1421,9 +1528,19 @@ fn ecrire_proprietes_typst(
                 arguments.push(("inset", decor.marge.clone()));
             }
             "plein" => arguments.push(("fill", couleur_en_typst(&decor.remplissage))),
-            // Un nom que le vocabulaire ne connaît pas n'ajoute rien :
-            // il reste dans la source, et le jour où il prend sens, il
-            // prendra ses mesures ici.
+            "insécable" | "insecable" | "non-secable" => {
+                arguments.push(("breakable", "false".to_string()));
+            }
+            "collant" => arguments.push(("sticky", "true".to_string())),
+            "rogné" | "rogne" => arguments.push(("clip", "true".to_string())),
+            "ombre" => {
+                arguments.push(("fill", "luma(250)".to_string()));
+                arguments.push(("stroke", "0.5pt + luma(200)".to_string()));
+                arguments.push(("radius", "4pt".to_string()));
+                arguments.push(("inset", "10pt".to_string()));
+            }
+            // Un nom géré ailleurs (alignement, style de texte) ou inconnu
+            // n'ajoute rien à `#block(...)`.
             _ => {}
         }
     }
@@ -1431,28 +1548,77 @@ fn ecrire_proprietes_typst(
     // Les paires libres : la valeur d'une couleur se compose, le reste
     // est du Typst et ne bouge pas.
     for (cle, valeur) in &proprietes.paires {
-        // `position`, `x` et `y` sont des propriétés de page, pas des
-        // arguments de `#block`.
-        if matches!(cle.as_str(), "position" | "x" | "y") {
+        // Propriétés de page (`position`/`x`/`y`) ou d'enveloppe typographique.
+        if matches!(
+            cle.as_str(),
+            "position"
+                | "x"
+                | "y"
+                | "alignement"
+                | "align"
+                | "police"
+                | "font"
+                | "taille"
+                | "size"
+                | "couleur"
+                | "color"
+                | "interligne"
+                | "leading"
+                | "retrait"
+                | "espacement_par"
+                | "justifie"
+                | "justifié"
+                | "justify"
+                | "colonnes"
+                | "columns"
+                | "gouttiere"
+                | "gouttière"
+                | "gutter"
+                | "rotation"
+                | "angle"
+                | "echelle"
+                | "échelle"
+                | "scale"
+        ) {
             continue;
         }
 
-        let argument = match cle.as_str() {
-            "largeur" => "width",
-            "hauteur" => "height",
-            "bordure" => "stroke",
-            "remplissage" => "fill",
-            "rayon" => "radius",
-            "marge" => "inset",
-            "marge_ext" => "outset",
-            "espace" => "spacing",
-            autre => autre,
+        let (argument, valeur_typst) = match cle.as_str() {
+            "largeur" => ("width", valeur.clone()),
+            "hauteur" => ("height", valeur.clone()),
+            "bordure" => ("stroke", couleur_en_typst(valeur)),
+            "remplissage" | "fond" => ("fill", couleur_en_typst(valeur)),
+            "rayon" => ("radius", valeur.clone()),
+            "marge" | "marge_int" => ("inset", valeur.clone()),
+            "marge_ext" => ("outset", valeur.clone()),
+            "espace" => ("spacing", valeur.clone()),
+            "espace_avant" | "avant" => ("above", valeur.clone()),
+            "espace_apres" | "après" | "apres" => ("below", valeur.clone()),
+            "coupure" | "rupture" | "secable" | "sécable" => (
+                "breakable",
+                est_booleen_vrai(valeur)
+                    .map(|b| b.to_string())
+                    .unwrap_or_else(|| valeur.clone()),
+            ),
+            "rognage" => (
+                "clip",
+                est_booleen_vrai(valeur)
+                    .map(|b| b.to_string())
+                    .unwrap_or_else(|| valeur.clone()),
+            ),
+            "collant" => (
+                "sticky",
+                est_booleen_vrai(valeur)
+                    .map(|b| b.to_string())
+                    .unwrap_or_else(|| valeur.clone()),
+            ),
+            autre => (autre, valeur.clone()),
         };
 
         // La mesure explicite remplace la résolue : l'exception gagne.
         match arguments.iter_mut().find(|(nom, _)| *nom == argument) {
-            Some(place) => place.1 = valeur.clone(),
-            None => arguments.push((argument, valeur.clone())),
+            Some(place) => place.1 = valeur_typst,
+            None => arguments.push((argument, valeur_typst)),
         }
     }
 
@@ -1649,20 +1815,25 @@ mod tests {
         );
     }
 
-    /// Trois sauts de ligne ou `===` produisent un vrai saut de page.
+    /// Seul `===` produit un vrai saut de page ; trois lignes vides ne
+    /// déclenchent plus de saut de page automatique.
     #[test]
     fn les_sauts_de_page_se_composent() {
-        for source in ["Un\n\n\nDeux\n", "Un\n===\nDeux\n"] {
-            let document = parse(source);
-            let typst = generer(&document);
+        let document = parse("Un\n===\nDeux\n");
+        let typst = generer(&document);
+        assert!(
+            typst.contains("#pagebreak()"),
+            "le saut de page est généré pour === : {typst}"
+        );
+        let outcome = compiler(&typst);
+        assert!(outcome.errors.is_empty(), "vu : {:?}", outcome.errors);
 
-            assert!(
-                typst.contains("#pagebreak()"),
-                "le saut de page est généré pour {source:?} : {typst}"
-            );
-            let outcome = compiler(&typst);
-            assert!(outcome.errors.is_empty(), "vu : {:?}", outcome.errors);
-        }
+        let document_vides = parse("Un\n\n\nDeux\n");
+        let typst_vides = generer(&document_vides);
+        assert!(
+            !typst_vides.contains("#pagebreak()"),
+            "trois lignes vides ne doivent plus produire de saut de page : {typst_vides}"
+        );
     }
 
     /// Une ligne vide volontaire se compose comme une respiration, sans
@@ -3328,5 +3499,55 @@ mod tests_personnes {
             "{typst}"
         );
         assert!(!typst.contains("Ad Augustin"));
+    }
+
+    #[test]
+    fn les_proprietes_de_mise_en_page_enrichies_generent_le_typst() {
+        let regles = crate::langage::typographie::Regles::francaise();
+        let document = crate::langage::parse::parse(
+            "{{encadre fond=#f5f5f5 coupure=non alignement=centre taille=10pt}}\nTexte mis en valeur\n",
+        );
+        let typst = generer_avec(
+            &document,
+            &regles,
+            &crate::mise_en_page::modele::Decor::default(),
+        );
+
+        assert!(typst.contains("fill: rgb(\"#f5f5f5\")"), "{typst}");
+        assert!(typst.contains("breakable: false"), "{typst}");
+        assert!(typst.contains("#align(center)["), "{typst}");
+        assert!(typst.contains("#text(size: 10pt)["), "{typst}");
+    }
+
+    #[test]
+    fn les_colonnes_et_l_interligne_s_appliquent_sans_bloc_vide() {
+        let regles = crate::langage::typographie::Regles::francaise();
+        let document = crate::langage::parse::parse(
+            "{{colonnes=2 gouttiere=12pt interligne=0.9em justifie=oui}}\nTexte en deux colonnes\n",
+        );
+        let typst = generer_avec(
+            &document,
+            &regles,
+            &crate::mise_en_page::modele::Decor::default(),
+        );
+
+        assert!(!typst.contains("#block("), "{typst}");
+        assert!(typst.contains("#columns(2, gutter: 12pt)["), "{typst}");
+        assert!(typst.contains("leading: 0.9em"), "{typst}");
+        assert!(typst.contains("justify: true"), "{typst}");
+    }
+
+    #[test]
+    fn les_presets_insecable_et_ombre_s_appliquent() {
+        let regles = crate::langage::typographie::Regles::francaise();
+        let document = crate::langage::parse::parse("{{insecable ombre}}\nBloc protégé\n");
+        let typst = generer_avec(
+            &document,
+            &regles,
+            &crate::mise_en_page::modele::Decor::default(),
+        );
+
+        assert!(typst.contains("breakable: false"), "{typst}");
+        assert!(typst.contains("luma(250)"), "{typst}");
     }
 }

@@ -10,7 +10,7 @@ use crate::app::State;
 use crate::app::state::ParametresPanneau;
 use crate::base::theme::ThemeMode;
 use crate::ui::theme::{self, Palette};
-use iced::widget::{Space, button, checkbox, column, container, pick_list, row, scrollable};
+use iced::widget::{Space, button, column, container, row, scrollable};
 use iced::{Alignment, Element, Length, Theme};
 
 /// Largeur du rail vertical : les intitulés respirent, le contenu garde la
@@ -26,19 +26,19 @@ pub fn view(state: &State) -> Element<'_, Message> {
 
     let entete = row![
         column![
-            palette.label("Paramètres").size(28),
+            palette.label_gras("Paramètres").size(theme::jetons::HERO),
             palette
                 .label("L'application, pas le document.")
-                .size(theme::jetons::CORPS)
+                .size(theme::jetons::DETAIL)
                 .color(palette.text_muted),
         ]
-        .spacing(4),
+        .spacing(3),
         Space::new().width(Length::Fill),
         button(
             row![
                 theme::icon(
                     lucide_icons::iced::icon_arrow_left::<Theme>(),
-                    15.0,
+                    14.0,
                     palette.text_muted
                 ),
                 palette
@@ -49,8 +49,8 @@ pub fn view(state: &State) -> Element<'_, Message> {
             .align_y(Alignment::Center),
         )
         .on_press(Message::ParametresFermer)
-        .padding([9, 14])
-        .style(move |_, statut| bouton_secondaire(statut, palette)),
+        .padding([8, 14])
+        .style(move |_, statut| theme::bouton_secondaire(statut, palette)),
     ]
     .align_y(Alignment::Center)
     .width(Length::Fill);
@@ -65,28 +65,14 @@ pub fn view(state: &State) -> Element<'_, Message> {
 
     container(
         column![
-            entete,
-            iced::widget::rule::horizontal(1).style(move |_| {
-                iced::widget::rule::Style {
-                    color: palette.border,
-                    radius: 0.0.into(),
-                    fill_mode: iced::widget::rule::FillMode::Full,
-                    snap: true,
-                }
-            }),
+            container(entete).padding(iced::Padding::new(0.0).bottom(14.0)),
+            theme::separateur_horizontal(palette),
             row![
-                rail,
-                iced::widget::rule::vertical(1).style(move |_| {
-                    iced::widget::rule::Style {
-                        color: palette.border,
-                        radius: 0.0.into(),
-                        fill_mode: iced::widget::rule::FillMode::Full,
-                        snap: true,
-                    }
-                }),
+                container(rail).padding(iced::Padding::new(0.0).top(14.0).right(14.0)),
+                theme::separateur_vertical(palette),
                 scrollable(
                     container(contenu)
-                        .padding([24, 32])
+                        .padding([20, 28])
                         .width(Length::Fill)
                         .max_width(760.0)
                 )
@@ -153,7 +139,7 @@ fn rail(state: &State, palette: Palette) -> Element<'_, Message> {
             .on_press(Message::ParametresPanneau(panneau))
             .padding([10, 12])
             .width(Length::Fill)
-            .style(move |_, statut| bouton_rail(statut, palette, actif)),
+            .style(move |_, statut| theme::bouton_pilule(statut, palette, actif)),
         );
     }
 
@@ -198,6 +184,37 @@ fn panneau_barre<'a>(state: &'a State, palette: Palette) -> Element<'a, Message>
 }
 
 fn panneau_editeur<'a>(state: &'a State, palette: Palette) -> Element<'a, Message> {
+    use crate::app::atelier::{gestes, touches};
+    let mut clavier = column![].spacing(6);
+    for geste in gestes() {
+        clavier = clavier.push(
+            row![
+                palette
+                    .label(geste.nom())
+                    .size(theme::jetons::CORPS)
+                    .width(Length::Fill),
+                theme::selecteur(
+                    palette,
+                    touches(),
+                    Some(state.raccourcis.touche(geste)),
+                    move |touche| Message::RaccourciAffecter(geste, touche),
+                )
+                .text_size(theme::jetons::DETAIL)
+                .width(160),
+            ]
+            .align_y(Alignment::Center),
+        );
+    }
+    clavier = clavier.push(
+        button(
+            palette
+                .label("Rétablir les raccourcis d’origine")
+                .size(theme::jetons::DETAIL),
+        )
+        .on_press(Message::RaccourcisRetablir)
+        .padding(theme::jetons::PAD_BOUTON)
+        .style(move |_, statut| theme::bouton_secondaire(statut, palette)),
+    );
     column![
         titre(
             palette,
@@ -215,6 +232,12 @@ fn panneau_editeur<'a>(state: &'a State, palette: Palette) -> Element<'a, Messag
                 "Afficher les numéros de ligne",
                 "Utile pour se repérer dans une longue note ou retrouver une ligne signalée.",
             ),
+        ),
+        section(
+            palette,
+            "Raccourcis clavier",
+            "Choisir une touche échange deux raccourcis. Au clavier : Ctrl+K puis « raccourcis » depuis le document.",
+            clavier
         ),
     ]
     .spacing(22)
@@ -241,18 +264,21 @@ fn panneau_apparence<'a>(state: &'a State, palette: Palette) -> Element<'a, Mess
         boutons_modes = boutons_modes.push(
             button(
                 column![
-                    palette.label(libelle).size(theme::jetons::DETAIL),
-                    palette.label(detail).size(11).color(if actif {
-                        palette.accent
-                    } else {
-                        palette.text_muted
-                    }),
+                    palette.label_gras(libelle).size(theme::jetons::DETAIL),
+                    palette
+                        .label(detail)
+                        .size(theme::jetons::DETAIL)
+                        .color(if actif {
+                            palette.accent
+                        } else {
+                            palette.text_muted
+                        }),
                 ]
                 .spacing(2),
             )
             .on_press(Message::ParametresModeTheme(mode))
             .padding([8, 12])
-            .style(move |_, statut| bouton_mode(statut, palette, actif)),
+            .style(move |_, statut| theme::bouton_pilule(statut, palette, actif)),
         );
     }
 
@@ -263,24 +289,24 @@ fn panneau_apparence<'a>(state: &'a State, palette: Palette) -> Element<'a, Mess
                 .size(theme::jetons::DETAIL)
         )
         .on_press(Message::ThemeEditeurOuvrir)
-        .padding([7, 11])
-        .style(move |_, statut| bouton_secondaire(statut, palette)),
+        .padding(theme::jetons::PAD_BOUTON)
+        .style(move |_, statut| theme::bouton_secondaire(statut, palette)),
         button(
             palette
                 .label("Charger un thème…")
                 .size(theme::jetons::DETAIL)
         )
         .on_press(Message::LoadTheme)
-        .padding([7, 11])
-        .style(move |_, statut| bouton_secondaire(statut, palette)),
+        .padding(theme::jetons::PAD_BOUTON)
+        .style(move |_, statut| theme::bouton_secondaire(statut, palette)),
         button(
             palette
                 .label("Dossier des thèmes…")
                 .size(theme::jetons::DETAIL)
         )
         .on_press(Message::OpenThemesFolder)
-        .padding([7, 11])
-        .style(move |_, statut| bouton_secondaire(statut, palette)),
+        .padding(theme::jetons::PAD_BOUTON)
+        .style(move |_, statut| theme::bouton_secondaire(statut, palette)),
     ]
     .spacing(8);
 
@@ -295,8 +321,8 @@ fn panneau_apparence<'a>(state: &'a State, palette: Palette) -> Element<'a, Mess
                     .color(palette.danger),
             )
             .on_press(Message::DeleteTheme(courant.name.clone()))
-            .padding([7, 11])
-            .style(move |_, statut| bouton_secondaire(statut, palette)),
+            .padding(theme::jetons::PAD_BOUTON)
+            .style(move |_, statut| theme::bouton_danger(statut, palette)),
         );
     }
 
@@ -311,10 +337,7 @@ fn panneau_apparence<'a>(state: &'a State, palette: Palette) -> Element<'a, Mess
             "Thème",
             "Le thème choisi pour l'apparence en cours.",
             column![
-                pick_list(noms, courant, Message::SelectTheme)
-                    .text_size(12)
-                    .font(palette.interface)
-                    .padding([7, 9])
+                theme::selecteur(palette, noms, courant, Message::SelectTheme)
                     .width(Length::Fixed(260.0)),
                 Space::new().height(4),
                 boutons_modes,
@@ -346,8 +369,8 @@ fn panneau_donnees(palette: Palette) -> Element<'static, Message> {
                     .color(palette.accent),
                 button(palette.label("Ouvrir le dossier des données").size(theme::jetons::DETAIL))
                     .on_press(Message::OuvrirDossierDonnees)
-                    .padding([7, 11])
-                    .style(move |_, statut| bouton_secondaire(statut, palette)),
+                    .padding(theme::jetons::PAD_BOUTON)
+                    .style(move |_, statut| theme::bouton_secondaire(statut, palette)),
             ]
             .spacing(8),
         ),
@@ -365,7 +388,12 @@ fn apercu_barre(palette: Palette, state: &State) -> Element<'_, Message> {
         15.0,
         couleur,
     ));
-    barre = barre.push(palette.label("Projet").size(11).color(couleur));
+    barre = barre.push(
+        palette
+            .label("Projet")
+            .size(theme::jetons::DETAIL)
+            .color(couleur),
+    );
     barre = barre.push(theme::icon(
         lucide_icons::iced::icon_file_text::<Theme>(),
         15.0,
@@ -378,14 +406,29 @@ fn apercu_barre(palette: Palette, state: &State) -> Element<'_, Message> {
     ));
 
     if state.outils_mise_en_page {
-        barre = barre.push(palette.label("B I  H  •  1.  ❝").size(11).color(couleur));
+        barre = barre.push(
+            palette
+                .label("B I  H  •  1.  ❝")
+                .size(theme::jetons::DETAIL)
+                .color(couleur),
+        );
     }
     if state.outils_insertion {
-        barre = barre.push(palette.label("Insérer").size(11).color(couleur));
+        barre = barre.push(
+            palette
+                .label("Insérer")
+                .size(theme::jetons::DETAIL)
+                .color(couleur),
+        );
     }
 
     barre = barre.push(Space::new().width(Length::Fill));
-    barre = barre.push(palette.label("Paramètres").size(11).color(couleur));
+    barre = barre.push(
+        palette
+            .label("Paramètres")
+            .size(theme::jetons::DETAIL)
+            .color(couleur),
+    );
 
     container(
         column![
@@ -413,7 +456,7 @@ fn apercu_barre(palette: Palette, state: &State) -> Element<'_, Message> {
 
 fn titre<'a>(palette: Palette, titre: &'a str, detail: &'a str) -> Element<'a, Message> {
     column![
-        palette.label(titre).size(20),
+        palette.label_gras(titre).size(theme::jetons::GRAND_TITRE),
         palette
             .label(detail)
             .size(theme::jetons::DETAIL)
@@ -431,7 +474,7 @@ fn section<'a>(
 ) -> Element<'a, Message> {
     container(
         column![
-            palette.label(titre).size(theme::jetons::CORPS),
+            palette.label_gras(titre).size(theme::jetons::CORPS),
             palette
                 .label(detail)
                 .size(theme::jetons::DETAIL)
@@ -443,15 +486,7 @@ fn section<'a>(
     )
     .padding(14)
     .width(Length::Fill)
-    .style(move |_| container::Style {
-        background: Some(palette.surface.into()),
-        border: iced::Border {
-            color: palette.border,
-            width: 1.0,
-            radius: theme::jetons::RAYON.into(),
-        },
-        ..Default::default()
-    })
+    .style(theme::carte(palette))
     .into()
 }
 
@@ -463,11 +498,12 @@ fn preference<'a>(
     detail: &'a str,
 ) -> Element<'a, Message> {
     row![
-        checkbox(actif).on_toggle(move |_| message.clone()),
+        theme::case(palette, actif).on_toggle(move |_| message.clone()),
         column![
-            iced::widget::text(titre).size(theme::jetons::DETAIL),
-            iced::widget::text(detail)
-                .size(11)
+            palette.label(titre).size(theme::jetons::CORPS),
+            palette
+                .label(detail)
+                .size(theme::jetons::DETAIL)
                 .color(palette.text_muted),
         ]
         .spacing(2),
@@ -475,69 +511,4 @@ fn preference<'a>(
     .spacing(10)
     .align_y(Alignment::Start)
     .into()
-}
-
-fn bouton_rail(status: button::Status, palette: Palette, actif: bool) -> button::Style {
-    button::Style {
-        background: Some(
-            if actif || matches!(status, button::Status::Hovered) {
-                palette.surface_hover
-            } else {
-                palette.surface
-            }
-            .into(),
-        ),
-        text_color: if actif {
-            palette.accent
-        } else {
-            palette.text_muted
-        },
-        border: iced::Border {
-            color: if actif {
-                palette.accent
-            } else {
-                palette.border
-            },
-            width: 1.0,
-            radius: theme::jetons::RAYON.into(),
-        },
-        ..Default::default()
-    }
-}
-
-fn bouton_secondaire(status: button::Status, palette: Palette) -> button::Style {
-    button::Style {
-        background: matches!(status, button::Status::Hovered).then(|| palette.surface_hover.into()),
-        text_color: palette.text,
-        border: iced::Border {
-            color: palette.border,
-            width: 1.0,
-            radius: theme::jetons::RAYON.into(),
-        },
-        ..Default::default()
-    }
-}
-
-fn bouton_mode(status: button::Status, palette: Palette, actif: bool) -> button::Style {
-    button::Style {
-        background: Some(
-            if actif || matches!(status, button::Status::Hovered) {
-                palette.surface_hover
-            } else {
-                palette.surface
-            }
-            .into(),
-        ),
-        text_color: if actif { palette.accent } else { palette.text },
-        border: iced::Border {
-            color: if actif {
-                palette.accent
-            } else {
-                palette.border
-            },
-            width: 1.0,
-            radius: theme::jetons::RAYON.into(),
-        },
-        ..Default::default()
-    }
 }

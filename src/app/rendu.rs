@@ -785,6 +785,13 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             Task::done(Message::Editor(iced_code_editor::Message::MouseRelease))
         }
         Message::MouseMoved(at) => {
+            if state.drag_projet.is_some()
+                && !state.drag_projet_actif
+                && at.distance(state.drag_projet_origine) >= 6.0
+            {
+                state.drag_projet_actif = true;
+            }
+
             let Some(drag) = state.layout.dragging else {
                 // Aucun séparateur tenu : on retient seulement la position du
                 // curseur, pour que la prochaine saisie parte du bon endroit.

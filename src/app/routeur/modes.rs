@@ -107,7 +107,7 @@ fn entrer_dans_la_vue(state: &mut State) -> Task<Message> {
             // yeux. La reprise est appliquée au premier affichage de
             // l'éditeur, quand son scrollable reconstruit existe enfin.
             state.editor.demander_la_reprise();
-            Task::none()
+            crate::app::palette::redonner_le_clavier(state)
         }
         crate::app::state::ModeVue::Rendu => {
             if state.render.fenetre.is_some() {

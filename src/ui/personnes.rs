@@ -7,14 +7,11 @@
 use crate::app::Message;
 use crate::plugins::personnes::EditionPersonne;
 use crate::ui::theme::{self, Palette};
-use iced::widget::{Space, button, column, container, row, text_input};
+use iced::widget::{Space, column, container, row};
 use iced::{Alignment, Element, Length};
 
 /// La largeur de la fenêtre.
 const LARGEUR: f32 = 400.0;
-
-/// La largeur des boutons du pied.
-const LARGEUR_BOUTON: f32 = 104.0;
 
 /// L'identifiant du premier champ : la fiche s'ouvre prête à écrire.
 pub fn id_premier_champ() -> iced::widget::Id {
@@ -38,7 +35,7 @@ fn fenetre<'a>(edition: &'a EditionPersonne, palette: Palette) -> Element<'a, Me
     };
 
     let entete = row![
-        palette.label(titre).size(theme::jetons::TITRE),
+        palette.label_gras(titre).size(theme::jetons::TITRE),
         Space::new().width(Length::Fill),
         palette
             .label(if edition.creation {
@@ -60,16 +57,14 @@ fn fenetre<'a>(edition: &'a EditionPersonne, palette: Palette) -> Element<'a, Me
         let sur_saisie = move |texte| Message::EditionPersonneChamp(nom.to_string(), texte);
 
         if premier {
-            text_input(invite, valeur)
-                .padding(6)
+            theme::champ(palette, invite, valeur)
                 .width(Length::Fill)
                 .id(id_premier_champ())
                 .on_input(sur_saisie)
                 .on_submit(Message::EditionPersonneEnregistrer)
                 .into()
         } else {
-            text_input(invite, valeur)
-                .padding(6)
+            theme::champ(palette, invite, valeur)
                 .width(Length::Fill)
                 .on_input(sur_saisie)
                 .on_submit(Message::EditionPersonneEnregistrer)
@@ -133,20 +128,20 @@ fn fenetre<'a>(edition: &'a EditionPersonne, palette: Palette) -> Element<'a, Me
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
     );
+    formulaire = formulaire.push(
+        row![
+            champ(
+                "Naissance (ex. 354)",
+                &edition.naissance,
+                "naissance",
+                false
+            ),
+            champ("Mort (ex. 430)", &edition.mort, "mort", false),
+        ]
+        .spacing(theme::jetons::PAS),
+    );
     formulaire = formulaire.push(champ(
-        "Année de naissance (facultatif)",
-        &edition.naissance,
-        "naissance",
-        false,
-    ));
-    formulaire = formulaire.push(champ(
-        "Année de mort (facultatif)",
-        &edition.mort,
-        "mort",
-        false,
-    ));
-    formulaire = formulaire.push(champ(
-        "Dates libres (facultatif)",
+        "Dates libres (repli si période/siècle)",
         &edition.dates,
         "dates",
         false,
@@ -170,42 +165,43 @@ fn fenetre<'a>(edition: &'a EditionPersonne, palette: Palette) -> Element<'a, Me
         false,
     ));
 
-    let mut pied = row![
-        palette
-            .label("Tab · Entrée · Échap")
-            .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
-        Space::new().width(Length::Fill),
-    ]
-    .spacing(theme::jetons::PAS)
-    .align_y(Alignment::Center);
+    let mut pied = row![]
+        .spacing(theme::jetons::PAS)
+        .align_y(Alignment::Center);
 
     if !edition.creation {
-        pied = pied.push(
-            button(palette.label("Supprimer").size(theme::jetons::CORPS))
-                .on_press(Message::PersonnesSupprimer(edition.cle.clone()))
-                .width(Length::Fixed(LARGEUR_BOUTON))
-                .padding([6, 12]),
-        );
+        pied = pied.push(theme::action_danger(
+            palette,
+            "Supprimer",
+            Message::PersonnesSupprimer(edition.cle.clone()),
+        ));
     }
 
-    pied = pied.push(
-        button(palette.label("Fermer").size(theme::jetons::CORPS))
-            .on_press(Message::EditionPersonneFermer)
-            .width(Length::Fixed(LARGEUR_BOUTON))
-            .padding([6, 12]),
-    );
-    pied = pied.push(
-        button(palette.label("Enregistrer").size(theme::jetons::CORPS))
-            .on_press(Message::EditionPersonneEnregistrer)
-            .width(Length::Fixed(LARGEUR_BOUTON))
-            .padding([6, 12]),
-    );
+    pied = pied.push(Space::new().width(Length::Fill));
+    pied = pied.push(theme::action_secondaire(
+        palette,
+        "Annuler",
+        Message::EditionPersonneFermer,
+    ));
+    pied = pied.push(theme::action_principale(
+        palette,
+        "Enregistrer",
+        Some(Message::EditionPersonneEnregistrer),
+    ));
 
-    let fenetre = container(column![entete, formulaire, pied].spacing(theme::jetons::GRAND_PAS))
-        .width(Length::Fixed(LARGEUR))
-        .padding(16)
-        .style(theme::panneau(palette));
+    let fenetre = container(
+        column![
+            entete,
+            theme::separateur_horizontal(palette),
+            formulaire,
+            theme::separateur_horizontal(palette),
+            pied,
+        ]
+        .spacing(theme::jetons::GRAND_PAS),
+    )
+    .width(Length::Fixed(LARGEUR))
+    .padding(theme::jetons::PAD_DIALOGUE)
+    .style(theme::panneau(palette));
 
     crate::ui::voile(
         container(fenetre)

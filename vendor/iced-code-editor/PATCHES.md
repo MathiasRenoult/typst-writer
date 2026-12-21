@@ -1,7 +1,7 @@
 # iced-code-editor — copie vendorisée
 
 Ce dossier est une copie de `iced-code-editor` 0.5.2, dans laquelle ce projet
-apporte **vingt et une modifications**. Le reste du fichier est la version amont.
+apporte **vingt-huit modifications**. Le reste du fichier est la version amont.
 
 Le raccordement se fait par `[patch.crates-io]` dans le `Cargo.toml` racine :
 
@@ -458,3 +458,33 @@ défilement) fait désormais foi ; la toile n'est qu'un repli. Épreuve :
 `la_hauteur_de_vue_n_est_pas_celle_de_la_toile`.
 
 `canvas_editor/metrics.rs`.
+
+### 25. Rendre le clavier lors d'une ouverture de dialogue
+
+`lose_focus()` masquait le curseur mais `is_focused()` désignait toujours
+l'éditeur. Le dialogue biblique rendait ce décalage visible dès qu'une
+session restaurée recevait le clavier au démarrage. Libérer l'identifiant
+uniquement s'il appartient encore au canevas : un autre onglet a pu le
+prendre entre-temps. À la reprise, l'hôte rend l'identifiant et envoie
+`CanvasFocusGained`.
+
+`canvas_editor/focus.rs`.
+
+### 26. Profil rédaction : désactivation des raccourcis IDE/Vim et historique élargi
+
+L'option `ide_shortcuts_enabled` (défaut `true`, désactivable par `set_ide_shortcuts_enabled`) neutralise les raccourcis développeur surprenants en prose (`Ctrl+Alt+V` mode Vim, `Ctrl+Shift+P` palette interne, `Ctrl+L` / `Ctrl+Shift+L`, `Ctrl+G`, `Ctrl+/`, `Ctrl+D`, `Ctrl+Alt+Haut/Bas`, `Alt+Haut/Bas`). L'historique d'annulation passe de `100` à `500` opérations.
+
+`canvas_editor/mod.rs`, `bool_options.rs`, `config.rs`, `input/shortcuts.rs`.
+
+### 27. Ergonomie prose française : césure, double-clic, Début/Fin et IME/clics
+
+- `wrapping.rs` : `est_espace_secable` interdit de rompre une ligne après une espace insécable (`\u{00a0}`, `\u{202f}`, `\u{2007}`, `\u{2060}`), évitant les ponctuations françaises orphelines.
+- `editing/cursor.rs` : en `.tw` (`!auto_close_apostrophes`), le double-clic inclut apostrophes et traits d'union pour sélectionner `l'homme` ou `c'est-à-dire` d'un geste.
+- `input/update/navigation.rs` : `Début`/`Fin` (`Home`/`End`) visent la ligne visuelle affichée ; `Ctrl+Maj+Début/Fin` étendent la sélection.
+- `metrics.rs`, `mod.rs`, `input/events.rs`, `render/view.rs` : `last_canvas_width` part de `0.0`, les caractères de largeur nulle (`Some(0)`) valent `0.0` px, `offset_at_point` réutilise `calculate_cursor_from_point`, le rectangle IME utilise `calculate_segment_geometry` avec `Marques`, et les touches mortes multi-caractères sont conservées.
+
+### 28. Surlignement exact piloté par l'hôte
+
+`set_search_occurrences` et `set_search_current_match` permettent à l'application hôte d'injecter ses correspondances exactes (littéral, regex, casse, mot entier) et leurs longueurs individuelles (`custom_lengths`), tout en dessinant l'occurrence courante et le total dans `draw_search_highlights`.
+
+`canvas_editor/features/search/mod.rs`, `canvas_editor/render/overlays.rs`.

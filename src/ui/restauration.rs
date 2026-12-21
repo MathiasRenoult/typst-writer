@@ -25,17 +25,14 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
         );
         let bouton = button(
             palette
-                .label(if choisi {
-                    format!("▸ {libelle}")
-                } else {
-                    format!("  {libelle}")
-                })
-                .size(theme::jetons::DETAIL),
+                .label(libelle)
+                .size(theme::jetons::DETAIL)
+                .color(if choisi { palette.accent } else { palette.text }),
         )
         .on_press(Message::RestaurationChoisir(index))
-        .padding([4, 6])
+        .padding([6, 10])
         .width(Length::Fill)
-        .style(button::text);
+        .style(move |_, s| theme::bouton_liste(s, palette, choisi));
         liste = liste.push(bouton);
     }
     if restauration.versions.is_empty() {
@@ -64,7 +61,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
         .map(|version| {
             column![
                 palette
-                    .label(format!("Aperçu de {}", version.nom))
+                    .label_gras(format!("Aperçu de {}", version.nom))
                     .size(theme::jetons::CORPS),
                 palette
                     .label(if version.apercu.is_empty() {
@@ -80,16 +77,19 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
 
     let mut corps = column![
         palette
-            .label("Restaurer une version")
+            .label_gras("Restaurer une version")
             .size(theme::jetons::TITRE),
         palette
             .label(format!("Document : {}", restauration.cible.display()))
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
-        Space::new().height(4),
-        scrollable(liste).height(Length::Fixed(190.0)),
+        theme::separateur_horizontal(palette),
+        container(scrollable(liste).height(Length::Fixed(190.0)))
+            .padding(8)
+            .width(Length::Fill)
+            .style(theme::surface_douce(palette)),
     ]
-    .spacing(8);
+    .spacing(10);
 
     if let Some(apercu) = apercu {
         corps = corps.push(apercu);
@@ -101,39 +101,38 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
         corps = corps.push(comparaison_view(palette, comparaison));
     }
 
-    let restaurer = button(
-        palette
-            .label("Restaurer cette version")
-            .size(theme::jetons::DETAIL),
-    )
-    .padding([6, 12]);
-    let restaurer = if restauration.choisie.is_some() {
-        restaurer.on_press(Message::RestaurationRestaurer)
-    } else {
-        restaurer
-    };
+    let restaurer = theme::action_principale(
+        palette,
+        "Restaurer cette version",
+        restauration
+            .choisie
+            .is_some()
+            .then_some(Message::RestaurationRestaurer),
+    );
 
+    corps = corps.push(theme::separateur_horizontal(palette));
     corps = corps.push(
         row![
+            Space::new().width(Length::Fill),
+            theme::action_secondaire(palette, "Fermer", Message::RestaurationFermer),
             restaurer,
-            button(palette.label("Fermer").size(theme::jetons::DETAIL),)
-                .on_press(Message::RestaurationFermer)
-                .padding([6, 12]),
         ]
-        .spacing(8)
+        .spacing(theme::jetons::PAS)
         .align_y(Alignment::Center),
     );
 
     let fenetre = container(corps)
         .width(Length::Fixed(760.0))
-        .padding(16)
+        .padding(theme::jetons::PAD_DIALOGUE)
         .style(theme::panneau(palette));
 
     crate::ui::voile(
         container(fenetre)
+            .padding(20)
             .width(Length::Fill)
             .height(Length::Fill)
-            .center_x(Length::Fill),
+            .center_x(Length::Fill)
+            .center_y(Length::Fill),
     )
 }
 
@@ -145,7 +144,7 @@ fn comparaison_view(
 ) -> Element<'static, Message> {
     let mut colonne = column![
         palette
-            .label("Différences avec le texte actuel")
+            .label_gras("Différences avec le texte actuel")
             .size(theme::jetons::CORPS)
     ]
     .spacing(4);

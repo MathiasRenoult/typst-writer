@@ -17,16 +17,15 @@ use crate::buffer::TextBuffer;
 use crate::i18n::Translations;
 use crate::theme::Style;
 use caches::{
-    BracketDepthCache, HighlightCache, MaxContentWidthCache, ResolvedSyntax,
-    VisualLinesCache,
+    BracketDepthCache, HighlightCache, MaxContentWidthCache, ResolvedSyntax, VisualLinesCache,
 };
 use editing::cursor_set;
 pub use editing::history::CommandHistory;
 use features::{command_palette, folding, goto_line, search, vim};
 use metrics::{
-    CACHE_WINDOW_MARGIN_MULTIPLIER, CHAR_WIDTH, CURSOR_BLINK_INTERVAL,
-    FONT_SIZE, GUTTER_WIDTH, HIGHLIGHT_LINES_PER_FRAME, LINE_HEIGHT, TAB_WIDTH,
-    compare_floats, indent_width, measure_char_width, measure_text_width,
+    CACHE_WINDOW_MARGIN_MULTIPLIER, CHAR_WIDTH, CURSOR_BLINK_INTERVAL, FONT_SIZE, GUTTER_WIDTH,
+    HIGHLIGHT_LINES_PER_FRAME, LINE_HEIGHT, TAB_WIDTH, compare_floats, indent_width,
+    measure_char_width, measure_text_width,
 };
 
 #[cfg(target_arch = "wasm32")]
@@ -46,15 +45,15 @@ mod bool_options;
 mod caches;
 mod config;
 mod editing;
-pub mod grammaire_tw;
 pub(crate) mod features;
 mod focus;
+pub mod grammaire_tw;
 mod input;
-pub mod marques;
 pub mod lsp;
+pub mod marques;
 mod metrics;
-pub mod source_partagee;
 mod render;
+pub mod source_partagee;
 pub use render::highlighting::{SyntaxPalette, SyntaxRule};
 
 pub use features::context_menu::{ContextMenuEntry, ContextMenuItem};
@@ -232,8 +231,7 @@ pub struct CodeEditor {
     /// seul décide de l'ouvrir. `None` quand le clic ailleurs.
     pub(crate) dernier_clic_marque: Option<(usize, usize, usize)>,
     /// Cached foldable regions, keyed by `buffer_revision`.
-    pub(crate) foldable_regions_cache:
-        RefCell<Option<(u64, Rc<Vec<folding::FoldRegion>>)>>,
+    pub(crate) foldable_regions_cache: RefCell<Option<(u64, Rc<Vec<folding::FoldRegion>>)>>,
     /// Search state
     pub(crate) search_state: search::SearchState,
     /// Whether search matches stay highlighted without the built-in dialog.
@@ -247,12 +245,10 @@ pub struct CodeEditor {
     /// Whether the built-in editing actions are shown in the context menu.
     default_context_menu_enabled: bool,
     /// Whether the host draws its own context menu.
-    ///
-    /// When set, the widget leaves the right-click to the host instead of
-    /// placing the `iced_aw` menu over the canvas: the host can then open a
-    /// tag panel or a table action exactly where the click landed. The
-    /// canvas still publishes [`Message::ContextMenuRequested`].
     host_context_menu_enabled: bool,
+    /// Whether IDE/developer shortcuts (`Ctrl+Alt+V`, `Ctrl+L`, `Ctrl+Shift+L`,
+    /// `Ctrl+G`, `Ctrl+/`, `Ctrl+D`, `Alt+Up/Down`) are enabled.
+    pub(crate) ide_shortcuts_enabled: bool,
     /// Whether the built-in reveal-in-file-manager action is shown.
     reveal_in_file_manager_enabled: bool,
     /// Go-to-line dialog state
@@ -734,9 +730,9 @@ impl CodeEditor {
             viewport_scroll: 0.0,
             viewport_height: 600.0, // Default, will be updated
             viewport_width: 800.0,  // Default, will be updated
-            last_canvas_width: Cell::new(800.0),
+            last_canvas_width: Cell::new(0.0),
             last_canvas_height: Cell::new(0.0),
-            history: CommandHistory::new(100),
+            history: CommandHistory::new(500),
             is_grouping: false,
             wrap_enabled: true,
             auto_indent_enabled: true,
@@ -757,6 +753,7 @@ impl CodeEditor {
             custom_context_menu_entries: Vec::new(),
             default_context_menu_enabled: true,
             host_context_menu_enabled: false,
+            ide_shortcuts_enabled: true,
             reveal_in_file_manager_enabled: false,
             goto_line_state: goto_line::GotoLineState::new(),
             command_palette_state: command_palette::CommandPaletteState::new(),

@@ -3,7 +3,7 @@
 use crate::app::Message;
 use crate::ui::theme;
 use iced::widget::{Space, button, column, container, row, scrollable};
-use iced::{Alignment, Element, Length};
+use iced::{Alignment, Element, Length, Theme};
 
 pub fn view(state: &crate::app::State) -> Element<'_, Message> {
     let Some(corbeille) = state.corbeille.as_ref() else {
@@ -11,7 +11,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
     };
     let palette = state.resolved.palette;
 
-    let mut liste = column![].spacing(2);
+    let mut liste = column![].spacing(4);
     for (index, entree) in corbeille.entrees.iter().enumerate() {
         let choisi = corbeille.choisie == Some(index);
         let genre = if entree.est_dossier {
@@ -24,88 +24,134 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
             .as_ref()
             .map(|origine| origine.display().to_string())
             .unwrap_or_else(|| "origine inconnue".to_string());
-        let libelle = format!("{} — {} — {} — {}", entree.date, entree.nom, genre, origine);
-        let bouton = button(
-            palette
-                .label(if choisi {
-                    format!("▸ {libelle}")
+
+        let contenu = row![
+            theme::icon(
+                if entree.est_dossier {
+                    lucide_icons::iced::icon_folder::<Theme>()
                 } else {
-                    format!("  {libelle}")
-                })
-                .size(theme::jetons::DETAIL),
-        )
-        .on_press(Message::CorbeilleChoisir(index))
-        .padding([4, 6])
-        .width(Length::Fill)
-        .style(button::text);
-        liste = liste.push(bouton);
-    }
-    if corbeille.entrees.is_empty() {
+                    lucide_icons::iced::icon_file::<Theme>()
+                },
+                14.0,
+                if choisi {
+                    palette.accent
+                } else {
+                    palette.text_muted
+                },
+            ),
+            column![
+                row![
+                    palette
+                        .label_gras(&entree.nom)
+                        .size(theme::jetons::CORPS)
+                        .color(if choisi { palette.accent } else { palette.text }),
+                    theme::pastille(palette, genre, palette.text_muted),
+                    Space::new().width(Length::Fill),
+                    palette
+                        .label(&entree.date)
+                        .size(theme::jetons::CHAPEAU)
+                        .color(palette.text_muted),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+                palette
+                    .label(origine)
+                    .size(theme::jetons::CHAPEAU)
+                    .color(palette.text_muted),
+            ]
+            .spacing(2)
+            .width(Length::Fill),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center);
+
         liste = liste.push(
-            palette
-                .label("La corbeille est vide.")
-                .size(theme::jetons::DETAIL)
-                .color(palette.text_muted),
+            button(contenu)
+                .on_press(Message::CorbeilleChoisir(index))
+                .padding([8, 10])
+                .width(Length::Fill)
+                .style(move |_, s| theme::bouton_liste(s, palette, choisi)),
         );
     }
+
+    if corbeille.entrees.is_empty() {
+        liste = liste.push(
+            container(
+                column![
+                    theme::icon(
+                        lucide_icons::iced::icon_trash_2::<Theme>(),
+                        24.0,
+                        palette.text_muted,
+                    ),
+                    palette
+                        .label("La corbeille est vide.")
+                        .size(theme::jetons::CORPS)
+                        .color(palette.text_muted),
+                ]
+                .spacing(8)
+                .align_x(Alignment::Center),
+            )
+            .padding(28)
+            .width(Length::Fill)
+            .center_x(Length::Fill),
+        );
+    }
+
     if corbeille.illisibles > 0 {
         liste = liste.push(
             palette
                 .label(format!("{} entrée(s) illisible(s).", corbeille.illisibles))
                 .size(theme::jetons::DETAIL)
-                .color(palette.text_muted),
+                .color(palette.warning),
         );
     }
 
     let choisie = corbeille
         .choisie
         .and_then(|index| corbeille.entrees.get(index));
-    let restaurer = button(
-        palette
-            .label("Restaurer à l'emplacement d'origine")
-            .size(theme::jetons::DETAIL),
-    )
-    .padding([6, 12]);
-    let restaurer = if choisie.is_some_and(|entree| entree.origine.is_some()) {
-        restaurer.on_press(Message::CorbeilleRestaurer)
-    } else {
-        restaurer
-    };
-
-    let mut corps = column![
-        palette.label("Corbeille").size(theme::jetons::TITRE),
-        palette
-            .label("Une suppression reste réversible ; rien n'est écrasé au retour.")
-            .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
-        Space::new().height(4),
-        scrollable(liste).height(Length::Fixed(230.0)),
-    ]
-    .spacing(8);
-
-    corps = corps.push(
-        row![
-            restaurer,
-            button(palette.label("Dossier").size(theme::jetons::DETAIL),)
-                .on_press(Message::CorbeilleDossier)
-                .padding([6, 12]),
-            button(palette.label("Fermer").size(theme::jetons::DETAIL),)
-                .on_press(Message::CorbeilleFermer)
-                .padding([6, 12]),
-        ]
-        .spacing(8)
-        .align_y(Alignment::Center),
+    let peut_restaurer = choisie.is_some_and(|entree| entree.origine.is_some());
+    let restaurer = theme::action_principale(
+        palette,
+        "Restaurer à l'emplacement d'origine",
+        peut_restaurer.then_some(Message::CorbeilleRestaurer),
     );
 
+    let corps = column![
+        theme::entete_dialogue_icone(
+            palette,
+            lucide_icons::iced::icon_trash_2::<Theme>(),
+            "Corbeille",
+            Some("Une suppression reste réversible ; rien n'est écrasé au retour."),
+        ),
+        theme::separateur_horizontal(palette),
+        container(scrollable(liste).height(Length::Fixed(260.0)))
+            .padding(8)
+            .width(Length::Fill)
+            .style(theme::surface_douce(palette)),
+        theme::separateur_horizontal(palette),
+        row![
+            theme::action_secondaire(palette, "Ouvrir le dossier", Message::CorbeilleDossier),
+            Space::new().width(Length::Fill),
+            theme::action_secondaire(palette, "Fermer", Message::CorbeilleFermer),
+            restaurer,
+        ]
+        .spacing(theme::jetons::PAS)
+        .align_y(Alignment::Center),
+    ]
+    .spacing(theme::jetons::GRAND_PAS);
+
+    let largeur = 780.0_f32.min(state.window_size.width - 40.0).max(320.0);
     let fenetre = container(corps)
-        .width(Length::Fixed(860.0))
-        .padding(16)
+        .width(Length::Fixed(largeur))
+        .padding(theme::jetons::PAD_DIALOGUE)
         .style(theme::panneau(palette));
 
     crate::ui::voile(
         container(fenetre)
+            .padding(20)
             .width(Length::Fill)
             .height(Length::Fill)
-            .center_x(Length::Fill),
+            .center_x(Length::Fill)
+            .center_y(Length::Fill),
     )
 }

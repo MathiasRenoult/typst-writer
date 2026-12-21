@@ -29,9 +29,7 @@ Elle ne compte pas comme un paragraphe vide dans le compteur de mots.
 
 ## Saut de page
 
-Deux lignes vides entre deux paragraphes — donc trois sauts de ligne —
-ouvrent une nouvelle page. La forme explicite et stable est `===`, seule sur
-sa ligne :
+La forme explicite et stable du saut de page est `===`, seule sur sa ligne :
 
 ```text
 Premier paragraphe.
@@ -42,13 +40,8 @@ Second paragraphe.
 ```
 
 `===` fonctionne partout : devant un titre, une liste, une citation ou une
-image. C'est la forme que le sérialiseur écrit pour un saut de page, parce
-qu'elle ne dépend pas du voisinage.
-
-Trois lignes vides restent aussi un saut de page pour les documents plus
-anciens. Autour d'un titre, d'une liste, d'une citation ou d'un tableau, une
-ou deux lignes vides sont des séparateurs de blocs : elles ne doivent pas
-devenir une page blanche par accident.
+image. Les lignes vides, même répétées, restent une simple respiration entre
+paragraphes : elles n'ouvrent plus de page blanche par inadvertance.
 
 ## Séparateur horizontal
 

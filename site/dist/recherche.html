@@ -44,30 +44,40 @@
 </nav>
 <main>
 <h1>Rechercher et remplacer</h1>
-<p><code>Ctrl+F</code> ouvre la barre de recherche ; <code>Échap</code> la ferme. Dans une vue de rendu, <code>Ctrl+F</code> cherche dans le document composé — voir la section « Lire l&#x27;aperçu » du guide Écrire — et la barre de l&#x27;éditeur garde son rôle pour la source.</p>
-<h2>Deux modes : littéral ou expression régulière</h2>
-<p>Le bouton <code>Aa</code> / <code>.*</code> à gauche du motif bascule entre les deux modes :</p>
+<p><code>Ctrl+F</code> ouvre la barre de recherche (préremplie avec le texte sélectionné s&#x27;il tient sur une ligne), <code>Ctrl+H</code> l&#x27;ouvre directement avec le champ de remplacement, et <code>Échap</code> la referme depuis n&#x27;importe quel champ. La barre est non bloquante : vous pouvez cliquer, déplacer le curseur et faire défiler l&#x27;éditeur pendant qu&#x27;elle reste ouverte.</p>
+<p>Dans une vue de rendu, <code>Ctrl+F</code> cherche dans le document PDF composé.</p>
+<h2>Document ou projet</h2>
+<p>Le bouton <strong>Doc / Projet</strong> change la portée :</p>
 <ul>
-<li><strong>Littéral</strong> (<code>Aa</code>) : le motif est pris au pied de la lettre. Un point,</li>
+<li><strong>Doc</strong> : liste les occurrences du texte ouvert avec leur ligne, leur</li>
 </ul>
-<p>  un dollar, une parenthèse n&#x27;ont aucun sens spécial.</p>
+<p>  colonne et un extrait. L&#x27;occurrence visitée est mise en valeur ; cliquer sur   une ligne de la liste y saute aussitôt.</p>
 <ul>
-<li><strong>Expression régulière</strong> (<code>.*</code>) : le motif est une regex —</li>
+<li><strong>Projet</strong> : parcourt tous les fichiers <code>.tw</code> et <code>.typ</code> du projet en tenant</li>
 </ul>
-<p>  <code>chapitre \d+</code>, <code>^# </code>, <code>\bthéologie\b</code>.</p>
-<p>La barre compte les occurrences trouvées. La mise en évidence dans l&#x27;éditeur utilise un mécanisme distinct et peut ne pas correspondre au motif, notamment en mode regex : vérifiez la sélection courante.</p>
-<h2>Les champs</h2>
-<p>Les deux champs — le motif et le remplacement — sont conduits au clavier :</p>
+<p>  compte des <strong>tampons modifiés non encore enregistrés</strong>. Cliquer sur un   résultat ouvre ou active le fichier à l&#x27;occurrence sans fermer la recherche. Le   remplacement reste limité au document actif.</p>
+<h2>Options et surlignage exact</h2>
+<p>Trois pilules à droite du motif gouvernent l&#x27;interprétation :</p>
 <ul>
-<li><code>Entrée</code> dans le motif cherche le <strong>suivant</strong> ;</li>
-<li><code>Entrée</code> dans le remplacement <strong>remplace l&#x27;occurrence courante</strong> ;</li>
-<li><code>F3</code> et <code>Maj+F3</code> vont au suivant et au précédent, même la barre fermée</li>
+<li>**<code>Aa</code>** : respecter la casse ;</li>
+<li>**<code>Mot</code>** : ne retenir que les mots entiers (<code>\b…\b</code>) ;</li>
+<li>**<code>.*</code>** : interpréter le motif comme une expression régulière (<code>chapitre \d+</code>, <code>^# </code>…). Par défaut, la recherche est <strong>littérale</strong> : <code>.</code> ou <code>(</code> ne sont jamais interprétés comme métacaractères.</li>
 </ul>
-<p>  — <code>F3</code> la rouvre au besoin.</p>
-<p>Le compte — <code>3/17</code> — suit ce qu&#x27;on visite.</p>
-<h2>Le remplacement rappelle ses groupes</h2>
-<p>En mode regex, un motif peut <strong>capturer</strong> : <code>(\w+)@(\w+)</code> prend deux groupes. Le remplacement les rappelle au dollar : <code>$1-$2</code>. Tout se fait du dernier au premier — <strong>Tout remplacer</strong> ne décale jamais les occurrences restantes.</p>
-<p>Un motif fautif se dit dans la barre, en rouge, sans jamais effacer ce qui est cherché.</p>
+<p>Le surlignage dans l&#x27;éditeur suit <strong>exactement 1:1</strong> les résultats et les options choisies (<code>Aa</code>, <code>Mot</code>, <code>.*</code>), en distinguant l&#x27;occurrence courante des autres.</p>
+<h2>Navigation et remplacement</h2>
+<ul>
+<li><code>Entrée</code> dans le motif passe au <strong>suivant</strong> (<code>F3</code> / <code>Maj+F3</code> fonctionnent</li>
+</ul>
+<p>  aussi barre fermée).</p>
+<ul>
+<li><code>Entrée</code> dans le remplacement ou le bouton dédié remplace **l&#x27;occurrence</li>
+</ul>
+<p>  courante** (les groupes regex <code>$1</code>, <code>$2</code>… sont rappelés).</p>
+<ul>
+<li><strong>Tout remplacer</strong> demande d&#x27;abord confirmation avec le compte exact</li>
+</ul>
+<p>  d&#x27;occurrences et modifie la plage en une seule étape annulable (<code>Ctrl+Z</code>).</p>
+<p>Un motif régulier invalide s&#x27;affiche en rouge dans la barre sans rien effacer.</p>
 </main>
 </div>
 </body>

@@ -4,10 +4,35 @@ L'éditeur se divise en panneaux, chaque panneau porte des onglets, et le
 même document peut s'ouvrir dans plusieurs vues. La disposition est
 retrouvée au lancement.
 
+## Choisir son atelier
+
+Dans la barre, ouvrez le menu qui porte le nom de l’atelier actif. Au
+clavier, utilisez les touches ci-dessous ou `Ctrl+K`, puis « atelier ».
+Le choix est commun aux onglets et conservé au redémarrage. Il change
+les outils, jamais le texte, les normes ni la vue de l’onglet.
+
+| Touche par défaut | Atelier | À portée de main |
+| --- | --- | --- |
+| `F4` | Rédaction | Écrire sans panneau latéral, citer et poser une note |
+| `F5` | Recherche | Bibliographie en tête, Bible, glossaire et personnes |
+| `F6` | Relecture | Volume, sommaire, termes, personnes et recherche |
+| `F7` | Organisation | Sommaire et projets |
+| `F8` | Publication | Volume, sommaire, rendu et export PDF |
+| `F9` | Classique | Tous les modules actifs, dans votre ordre habituel |
+
+Les modules désactivés dans les normes restent masqués. L’atelier Classique
+est le réglage initial. En rédaction, vous pouvez rouvrir le panneau complet
+sans changer d’atelier. Sur une petite fenêtre, la barre se raccourcit :
+`Ctrl+K` reste disponible. `F11` masque les barres, mais garde les formulaires.
+
+**Exemple.** Rédigez avec `F4`, passez à `F5` pour vérifier une source,
+puis à `F8` pour la publication. `Ctrl+E` affiche le rendu et revient au texte ;
+`Ctrl+Maj+E` montre le code Typst généré. La [carte des raccourcis](raccourcis.md)
+et les [paramètres](parametres.md) permettent de retrouver vos touches.
+
 ## Les panneaux
 
-Glisser un bord de 8 px divise le panneau en deux. `Ctrl+Maj+N` scinde
-verticalement, `Ctrl+Maj+O` horizontalement. Un panneau vide montre une page
+`Ctrl+\` scinde le panneau vers la droite, `Ctrl+Maj+\` vers le bas. Un panneau vide montre une page
 d'accueil : **Créer**, **Ouvrir**, **Bibliothèque**.
 
 ## Les onglets
@@ -21,7 +46,7 @@ Chaque panneau a ses onglets. Un onglet peut être :
 Un clic sur un projet remplace l'onglet actif après sauvegarde ; `Maj+clic`
 l'ouvre dans un nouvel onglet. Glisser un onglet le déplace d'un panneau à
 l'autre, le détache ou divise le panneau cible. `Ctrl+Tab` passe à l'onglet
-suivant, `Ctrl+Maj+Tab` au panneau suivant, `Ctrl+Maj+W` ferme l'onglet actif.
+suivant, `Ctrl+Maj+Tab` au panneau suivant.
 
 ## La bibliothèque
 
@@ -47,8 +72,9 @@ au centre au format A4 et le garde avec le projet.
 
 - **Repères** : nom du document, volume, références, notices, glossaire ;
 - le **Sommaire** en arborescence — il vient de la composition (titres, pages),
-  et retombe sur les titres écrits dans le document si la composition n'a rien
-  donné : un document qui a des titres a toujours son sommaire. Chaque titre
+  et retombe automatiquement sur les titres vivants du document s'il n'y a pas
+  encore d'aperçu ou en cas d'erreur de compilation : un document qui a des
+  titres a toujours son sommaire à jour. Chaque titre
   mène à sa ligne dans l'éditeur (et à sa page dans l'aperçu quand elle est
   connue), les titres trop longs sont abrégés par des points de suspension, et
   un titre qui a des sous-titres porte une **flèche** à sa gauche : elle replie
@@ -78,13 +104,18 @@ Le panneau se masque par la commande **Afficher ou masquer le panneau**.
 
 ## Les barres
 
-La **barre supérieure** porte à gauche le projet et le document, au centre les
-gestes d'écriture, à droite les normes, les paramètres et l'apparence. Les
-contrôles de la barre se règlent dans [Paramètres](parametres.md).
+La **barre supérieure** porte à gauche le projet, les gestes rapides
+(*Enregistrer*, *Annuler*, *Rétablir*, *Rechercher*), au centre les gestes
+d'écriture (**Mise en forme** et **Insérer**), et à droite les commandes, les
+normes, les plugins, le panneau de travail et l'apparence. Les contrôles de la
+barre se règlent dans [Paramètres](parametres.md) ; sur une fenêtre étroite,
+les actions masquées restent accessibles dans le menu de débordement (`⋯`).
 
-La **barre d'état** montre le compte de mots, les diagnostics du compilateur
-et les messages de l'application. Un message n'est jamais silencieux : erreur,
-confirmation ou remède proposé.
+La **barre d'état** montre le projet courant, la norme associée, la position
+du curseur (`Ligne · Col`), les diagnostics cliquables, le témoin
+d'enregistrement et le compteur de mots personnalisable (y compris pour la
+sélection). Un message flottant s'affiche également au-dessus des fenêtres
+modales si une erreur ou confirmation survient.
 
 ## Voir aussi
 

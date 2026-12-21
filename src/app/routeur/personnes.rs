@@ -49,7 +49,15 @@ pub(crate) fn ouvrir_panneau_sur(
     state.plugins.personnes.panneau = Some(panneau);
     state.balise_dialogue = None;
     state.editor.editor.lose_focus();
+    let texte = state.editor.content();
+    state.plugins.personnes.rafraichir_les_entrees(&texte);
     iced::widget::operation::focus(crate::ui::personne_panneau::id_recherche())
+}
+
+/// Recalcule la liste de la portée courante à partir du texte ouvert.
+fn rafraichir(state: &mut State) {
+    let texte = state.editor.content();
+    state.plugins.personnes.rafraichir_les_entrees(&texte);
 }
 
 pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
@@ -63,7 +71,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             state.plugins.personnes.panneau = None;
             state.balise_dialogue = None;
             state.editor.editor.lose_focus();
-            Task::none()
+            iced::widget::operation::focus(crate::ui::personnes_fenetre::id_filtre())
         }
         Message::PersonnesFenetreFermer => {
             state.plugins.personnes.fenetre = false;
@@ -123,6 +131,8 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                     Ok(()) => {
                         state.plugins.personnes.entrees = personnes.entrees;
                         state.plugins.personnes.edition = None;
+                        state.plugins.personnes.invalider_les_sources();
+                        rafraichir(state);
                         state.note = Some(crate::app::state::Note::info("Personne supprimée."));
                     }
                     Err(erreur) => {
@@ -199,7 +209,13 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             state.plugins.personnes.panneau = Some(panneau);
             state.balise_dialogue = None;
             state.editor.editor.lose_focus();
+            rafraichir(state);
             iced::widget::operation::focus(crate::ui::personne_panneau::id_recherche())
+        }
+        Message::PersonnePanneauPortee(portee) => {
+            let texte = state.editor.content();
+            state.plugins.personnes.choisir_la_portee(portee, &texte);
+            Task::none()
         }
         Message::PersonnePanneauFermer => {
             state.plugins.personnes.panneau = None;
@@ -219,7 +235,8 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 .as_ref()
                 .and_then(|panneau| {
                     panneau
-                        .options(&state.plugins.personnes.entrees)
+                        .options(&state.plugins.personnes.portee_entrees)
+                        .choix
                         .first()
                         .map(|choix| choix.cle.clone())
                 });
@@ -229,13 +246,9 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::PersonnePanneauChoisir(cle) => {
-            let entree = state
-                .plugins
-                .personnes
-                .entrees
-                .iter()
-                .find(|entree| entree.cle == cle)
-                .cloned();
+            // La fiche choisie peut venir du catalogue ou d'un autre projet :
+            // le registre du projet n'est pas la seule source du panneau.
+            let entree = state.plugins.personnes.trouver(&cle).cloned();
 
             if let (Some(panneau), Some(entree)) =
                 (state.plugins.personnes.panneau.as_mut(), entree)
@@ -290,6 +303,8 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                         panneau.selection = Some(panneau.edition.cle.trim().to_string());
                         panneau.edition.creation = false;
                     }
+                    state.plugins.personnes.invalider_les_sources();
+                    rafraichir(state);
                     state.note = Some(crate::app::state::Note::info("Personne enregistrée."));
                 }
                 Err(erreur) => {
@@ -302,6 +317,9 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::PersonnePanneauInserer => {
+            // Tout ce que le panneau donne est copié avant de toucher au
+            // registre : la fiche ne doit pas rester empruntée pendant qu'on
+            // écrit dans l'état.
             let Some(panneau) = state.plugins.personnes.panneau.as_ref() else {
                 return Task::none();
             };
@@ -312,19 +330,38 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                     return Task::none();
                 }
             };
+            let entree = panneau.edition.entree();
+            let remplacement = panneau.remplacement.clone();
+
+            // La personne choisie peut venir du catalogue ou d'un autre
+            // projet : l'insérer l'écrit d'abord dans le registre de celui-ci,
+            // sans quoi la balise posée ne se résoudrait nulle part.
             if !state
                 .plugins
                 .personnes
                 .entrees
                 .iter()
-                .any(|entree| entree.cle == panneau.edition.cle.trim())
+                .any(|connue| connue.cle == entree.cle)
             {
-                state.note = Some(crate::app::state::Note::erreur(
-                    "Enregistrez la fiche avant d'insérer sa balise.".to_string(),
-                ));
-                return Task::none();
+                let mut personnes = Personnes {
+                    entrees: state.plugins.personnes.entrees.clone(),
+                };
+                personnes.definir(entree);
+
+                match personnes.sauver(&state.project.dir) {
+                    Ok(()) => {
+                        state.plugins.personnes.entrees = personnes.entrees;
+                        state.plugins.personnes.invalider_les_sources();
+                    }
+                    Err(erreur) => {
+                        state.note = Some(crate::app::state::Note::erreur(format!(
+                            "Insertion impossible : {erreur}"
+                        )));
+                        return Task::none();
+                    }
+                }
             }
-            let remplacement = panneau.remplacement.clone();
+
             state.plugins.personnes.panneau = None;
 
             let insertion = if let Some(plage) = remplacement {
@@ -338,8 +375,131 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
 
             Task::batch([insertion, crate::app::palette::redonner_le_clavier(state)])
         }
+        Message::PersonneCompletionDeplacer(delta) => {
+            if let Some(completion) = state.plugins.personnes.completion.as_mut() {
+                completion.deplacer(delta);
+            }
+            Task::none()
+        }
+        Message::PersonneCompletionAccepter(index) => accepter_completion(state, index),
+        Message::PersonneCompletionFermer => {
+            if let Some(completion) = state.plugins.personnes.completion.take() {
+                state.plugins.personnes.completion_ignoree =
+                    Some((completion.contexte.debut, completion.contexte.requete));
+            }
+            Task::none()
+        }
         _ => Task::none(),
     }
+}
+
+/// Met à jour (ou ferme) la bulle d'autocomplétion `{{p …` à partir de la
+/// position courante du curseur dans l'éditeur.
+pub(crate) fn rafraichir_completion(state: &mut State) {
+    if !state.editor.is_intermediate()
+        || !state
+            .reglages
+            .fonctionnalites
+            .actif(crate::base::valeurs::CLE_PERSONNES)
+        || state.composeur.is_some()
+        || crate::app::pointeur_bloque(state)
+        || state
+            .editor
+            .editor
+            .selected_text()
+            .is_some_and(|texte| !texte.is_empty())
+    {
+        state.plugins.personnes.completion = None;
+        return;
+    }
+
+    let contenu = state.editor.content();
+    let offset = state.editor.cursor_offset();
+    let Some(contexte) =
+        crate::plugins::personnes::completion::contexte_balise_personne(&contenu, offset)
+    else {
+        state.plugins.personnes.completion = None;
+        state.plugins.personnes.completion_ignoree = None;
+        return;
+    };
+
+    if state
+        .plugins
+        .personnes
+        .completion_ignoree
+        .as_ref()
+        .is_some_and(|(debut, requete)| *debut == contexte.debut && *requete == contexte.requete)
+    {
+        state.plugins.personnes.completion = None;
+        return;
+    }
+
+    state.plugins.personnes.completion_ignoree = None;
+    let precedente = state
+        .plugins
+        .personnes
+        .completion
+        .as_ref()
+        .filter(|c| c.contexte.requete == contexte.requete)
+        .and_then(|c| c.choisie())
+        .map(|s| s.entree.cle.clone());
+
+    let completion = crate::plugins::personnes::completion::construire(
+        contexte,
+        &state.plugins.personnes.entrees,
+        precedente.as_deref(),
+    );
+    state.plugins.personnes.completion = Some(completion);
+}
+
+/// Insère la personne choisie dans l'éditeur, l'ajoute à `personnes.toml` si
+/// elle vient du catalogue et rend immédiatement la main au clavier.
+pub(crate) fn accepter_completion(state: &mut State, index: usize) -> Task<Message> {
+    let Some(completion) = state.plugins.personnes.completion.take() else {
+        return Task::none();
+    };
+    let Some(suggestion) = completion.suggestions.get(index) else {
+        return Task::none();
+    };
+
+    let entree = suggestion.entree.clone();
+    let (debut, fin, texte) = completion.contexte.remplacement_pour(&entree.cle);
+
+    if !state
+        .plugins
+        .personnes
+        .entrees
+        .iter()
+        .any(|connue| connue.cle == entree.cle)
+    {
+        let mut personnes = Personnes {
+            entrees: state.plugins.personnes.entrees.clone(),
+        };
+        personnes.definir(entree);
+
+        match personnes.sauver(&state.project.dir) {
+            Ok(()) => {
+                state.plugins.personnes.entrees = personnes.entrees;
+                state.plugins.personnes.invalider_les_sources();
+            }
+            Err(erreur) => {
+                state.note = Some(crate::app::state::Note::erreur(format!(
+                    "Enregistrement de la personne impossible : {erreur}"
+                )));
+                return Task::none();
+            }
+        }
+    }
+
+    state.plugins.personnes.completion_ignoree = None;
+    state.mots_a_recalculer();
+    let insertion = state
+        .editor
+        .replace_span(debut, fin, &texte)
+        .map(Message::Editor);
+    rafraichir(state);
+
+    Task::batch([insertion, crate::app::palette::redonner_le_clavier(state)])
 }
 
 /// Applique un champ de la fiche au formulaire du panneau.

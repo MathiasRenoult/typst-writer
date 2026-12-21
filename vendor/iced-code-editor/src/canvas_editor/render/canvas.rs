@@ -41,37 +41,33 @@ impl canvas::Program<Message> for CodeEditor {
         self.last_canvas_width.set(bounds.width);
         self.last_canvas_height.set(bounds.height);
 
-        let visual_lines: Rc<Vec<VisualLine>> =
-            self.visual_lines_cached(bounds.width);
+        let visual_lines: Rc<Vec<VisualLine>> = self.visual_lines_cached(bounds.width);
 
         // Paint against the bounds of this frame, not a stale scroll event:
         // otherwise the last lines (text and gutter) are never drawn after a
         // resize or a pane split.
         let effective_viewport_height = bounds.height.max(1.0);
-        let first_visible_line =
-            (self.viewport_scroll / self.line_height).floor() as usize;
+        let first_visible_line = (self.viewport_scroll / self.line_height).floor() as usize;
         let visible_lines_count =
             (effective_viewport_height / self.line_height).ceil() as usize + 2;
-        let last_visible_line =
-            (first_visible_line + visible_lines_count).min(visual_lines.len());
+        let last_visible_line = (first_visible_line + visible_lines_count).min(visual_lines.len());
 
         // EDITOR-04-03 : l'étendue de rendu doit toujours couvrir la
         // plage visible, même si la fenêtre de cache est périmée après un
         // changement de contenu sans défilement.
-        let (start_idx, end_idx) =
-            if self.cache_window_end_line > self.cache_window_start_line {
-                let s = self
-                    .cache_window_start_line
-                    .min(first_visible_line)
-                    .min(visual_lines.len());
-                let e = self
-                    .cache_window_end_line
-                    .max(last_visible_line)
-                    .min(visual_lines.len());
-                (s, e)
-            } else {
-                (first_visible_line, last_visible_line)
-            };
+        let (start_idx, end_idx) = if self.cache_window_end_line > self.cache_window_start_line {
+            let s = self
+                .cache_window_start_line
+                .min(first_visible_line)
+                .min(visual_lines.len());
+            let e = self
+                .cache_window_end_line
+                .max(last_visible_line)
+                .min(visual_lines.len());
+            (s, e)
+        } else {
+            (first_visible_line, last_visible_line)
+        };
 
         // Split rendering into two cached layers:
         // - content: expensive, mostly static text/gutter rendering
@@ -80,82 +76,45 @@ impl canvas::Program<Message> for CodeEditor {
         // This keeps selection dragging and cursor blinking smooth by avoiding
         // invalidation of the text layer on every overlay update.
         let visual_lines_for_content = visual_lines.clone();
-        let content_geometry =
-            self.content_cache.draw(renderer, bounds.size(), |frame| {
-                // Bound sequential syntect catch-up work for this frame. This
-                // keeps a deep jump or a cache truncation in a huge file from
-                // blocking the UI while parsing every preceding line.
-                self.highlight_lines_remaining.set(HIGHLIGHT_LINES_PER_FRAME);
+        let content_geometry = self.content_cache.draw(renderer, bounds.size(), |frame| {
+            // Bound sequential syntect catch-up work for this frame. This
+            // keeps a deep jump or a cache truncation in a huge file from
+            // blocking the UI while parsing every preceding line.
+            self.highlight_lines_remaining
+                .set(HIGHLIGHT_LINES_PER_FRAME);
 
-                // Shared with the sticky-scroll layer, which colors the same
-                // lines outside the canvas.
-                let (syntax_set, syntax_ref, syntax_theme) =
-                    self.resolve_syntax();
+            // Shared with the sticky-scroll layer, which colors the same
+            // lines outside the canvas.
+            let (syntax_set, syntax_ref, syntax_theme) = self.resolve_syntax();
 
-                let ctx = RenderContext {
-                    visual_lines: visual_lines_for_content.as_ref(),
-                    bounds_width: bounds.width,
-                    gutter_width: self.gutter_width(),
-                    line_height: self.line_height,
-                    font_size: self.font_size,
-                    full_char_width: self.full_char_width,
-                    char_width: self.char_width,
-                    font: self.font,
-                    horizontal_scroll_offset: self.horizontal_scroll_offset,
-                };
+            let ctx = RenderContext {
+                visual_lines: visual_lines_for_content.as_ref(),
+                bounds_width: bounds.width,
+                gutter_width: self.gutter_width(),
+                line_height: self.line_height,
+                font_size: self.font_size,
+                full_char_width: self.full_char_width,
+                char_width: self.char_width,
+                font: self.font,
+                horizontal_scroll_offset: self.horizontal_scroll_offset,
+            };
 
-                // Clip code text to the code area (right of gutter) so that
-                // horizontal scrolling cannot cause text to bleed into the gutter.
-                // Note: iced renders ALL text on top of ALL geometry, so a
-                // fill_rectangle cannot mask text bleed — with_clip is required.
-                let code_clip = Rectangle {
-                    x: ctx.gutter_width,
-                    y: 0.0,
-                    width: (bounds.width - ctx.gutter_width).max(0.0),
-                    height: bounds.height,
-                };
-                frame.with_clip(code_clip, |f| {
-                    // Scoped to this pass: the memo is keyed on line index
-                    // alone, so it must not outlive a buffer that cannot
-                    // change underneath it.
-                    let mut color_literals =
-                        color_preview::LineLiterals::default();
+            // Clip code text to the code area (right of gutter) so that
+            // horizontal scrolling cannot cause text to bleed into the gutter.
+            // Note: iced renders ALL text on top of ALL geometry, so a
+            // fill_rectangle cannot mask text bleed — with_clip is required.
+            let code_clip = Rectangle {
+                x: ctx.gutter_width,
+                y: 0.0,
+                width: (bounds.width - ctx.gutter_width).max(0.0),
+                height: bounds.height,
+            };
+            frame.with_clip(code_clip, |f| {
+                // Scoped to this pass: the memo is keyed on line index
+                // alone, so it must not outlive a buffer that cannot
+                // change underneath it.
+                let mut color_literals = color_preview::LineLiterals::default();
 
-                    for (idx, visual_line) in visual_lines_for_content
-                        .iter()
-                        .enumerate()
-                        .skip(start_idx)
-                        .take(end_idx.saturating_sub(start_idx))
-                    {
-                        let y = idx as f32 * self.line_height;
-                        self.draw_indent_guides(f, &ctx, visual_line, y);
-                        self.draw_text_with_syntax_highlighting(
-                            f,
-                            &ctx,
-                            visual_line,
-                            y,
-                            syntax_ref,
-                            syntax_set,
-                            syntax_theme,
-                        );
-                        self.draw_bracket_pair_colors(f, &ctx, visual_line, y);
-                        self.draw_color_swatches(
-                            f,
-                            &ctx,
-                            visual_line,
-                            y,
-                            &mut color_literals,
-                        );
-                        self.draw_fold_collapsed_marker(
-                            f,
-                            &ctx,
-                            visual_line,
-                            y,
-                        );
-                    }
-                });
-
-                // Draw line numbers in the gutter (no clip — fixed position)
                 for (idx, visual_line) in visual_lines_for_content
                     .iter()
                     .enumerate()
@@ -163,49 +122,67 @@ impl canvas::Program<Message> for CodeEditor {
                     .take(end_idx.saturating_sub(start_idx))
                 {
                     let y = idx as f32 * self.line_height;
-                    self.draw_line_numbers(frame, &ctx, visual_line, y);
-                }
-            });
-
-        let visual_lines_for_overlay = visual_lines;
-        let overlay_geometry =
-            self.overlay_cache.draw(renderer, bounds.size(), |frame| {
-                // The overlay layer shares the same visual lines, but draws only
-                // elements that change without modifying the buffer content.
-                let ctx = RenderContext {
-                    visual_lines: visual_lines_for_overlay.as_ref(),
-                    bounds_width: bounds.width,
-                    gutter_width: self.gutter_width(),
-                    line_height: self.line_height,
-                    font_size: self.font_size,
-                    full_char_width: self.full_char_width,
-                    char_width: self.char_width,
-                    font: self.font,
-                    horizontal_scroll_offset: self.horizontal_scroll_offset,
-                };
-
-                for (idx, visual_line) in visual_lines_for_overlay
-                    .iter()
-                    .enumerate()
-                    .skip(start_idx)
-                    .take(end_idx.saturating_sub(start_idx))
-                {
-                    let y = idx as f32 * self.line_height;
-                    self.draw_current_line_highlight(
-                        frame,
+                    self.draw_indent_guides(f, &ctx, visual_line, y);
+                    self.draw_text_with_syntax_highlighting(
+                        f,
                         &ctx,
                         visual_line,
                         y,
+                        syntax_ref,
+                        syntax_set,
+                        syntax_theme,
                     );
+                    self.draw_bracket_pair_colors(f, &ctx, visual_line, y);
+                    self.draw_color_swatches(f, &ctx, visual_line, y, &mut color_literals);
+                    self.draw_fold_collapsed_marker(f, &ctx, visual_line, y);
                 }
-
-                self.draw_search_highlights(frame, &ctx, start_idx, end_idx);
-                self.draw_soulignements(frame, &ctx, start_idx, end_idx);
-                self.draw_matching_bracket_highlight(frame, &ctx);
-                self.draw_selection_highlight(frame, &ctx);
-                self.draw_jump_link_highlight(frame, &ctx, bounds, _cursor);
-                self.draw_cursor(frame, &ctx);
             });
+
+            // Draw line numbers in the gutter (no clip — fixed position)
+            for (idx, visual_line) in visual_lines_for_content
+                .iter()
+                .enumerate()
+                .skip(start_idx)
+                .take(end_idx.saturating_sub(start_idx))
+            {
+                let y = idx as f32 * self.line_height;
+                self.draw_line_numbers(frame, &ctx, visual_line, y);
+            }
+        });
+
+        let visual_lines_for_overlay = visual_lines;
+        let overlay_geometry = self.overlay_cache.draw(renderer, bounds.size(), |frame| {
+            // The overlay layer shares the same visual lines, but draws only
+            // elements that change without modifying the buffer content.
+            let ctx = RenderContext {
+                visual_lines: visual_lines_for_overlay.as_ref(),
+                bounds_width: bounds.width,
+                gutter_width: self.gutter_width(),
+                line_height: self.line_height,
+                font_size: self.font_size,
+                full_char_width: self.full_char_width,
+                char_width: self.char_width,
+                font: self.font,
+                horizontal_scroll_offset: self.horizontal_scroll_offset,
+            };
+
+            for (idx, visual_line) in visual_lines_for_overlay
+                .iter()
+                .enumerate()
+                .skip(start_idx)
+                .take(end_idx.saturating_sub(start_idx))
+            {
+                let y = idx as f32 * self.line_height;
+                self.draw_current_line_highlight(frame, &ctx, visual_line, y);
+            }
+
+            self.draw_search_highlights(frame, &ctx, start_idx, end_idx);
+            self.draw_soulignements(frame, &ctx, start_idx, end_idx);
+            self.draw_matching_bracket_highlight(frame, &ctx);
+            self.draw_selection_highlight(frame, &ctx);
+            self.draw_jump_link_highlight(frame, &ctx, bounds, _cursor);
+            self.draw_cursor(frame, &ctx);
+        });
 
         vec![content_geometry, overlay_geometry]
     }
@@ -242,27 +219,14 @@ impl canvas::Program<Message> for CodeEditor {
                 ..
             }) => {
                 self.modifiers.set(*modifiers);
-                self.handle_keyboard_event(
-                    key,
-                    modified_key,
-                    modifiers,
-                    text,
-                    bounds,
-                    &cursor,
-                )
+                self.handle_keyboard_event(key, modified_key, modifiers, text, bounds, &cursor)
             }
-            Event::Keyboard(keyboard::Event::KeyReleased {
-                modifiers, ..
-            }) => {
+            Event::Keyboard(keyboard::Event::KeyReleased { modifiers, .. }) => {
                 self.modifiers.set(*modifiers);
                 None
             }
-            Event::Mouse(mouse_event) => {
-                self.handle_mouse_event(mouse_event, bounds, &cursor)
-            }
-            Event::InputMethod(ime_event) => {
-                self.handle_ime_event(ime_event, bounds, &cursor)
-            }
+            Event::Mouse(mouse_event) => self.handle_mouse_event(mouse_event, bounds, &cursor),
+            Event::InputMethod(ime_event) => self.handle_ime_event(ime_event, bounds, &cursor),
             _ => None,
         }
     }
@@ -306,12 +270,7 @@ mod tests {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
-        canvas::Program::<Message>::mouse_interaction(
-            editor,
-            &(),
-            bounds,
-            cursor,
-        )
+        canvas::Program::<Message>::mouse_interaction(editor, &(), bounds, cursor)
     }
 
     #[test]
@@ -336,10 +295,7 @@ mod tests {
     fn test_mouse_interaction_uses_text_cursor_in_editable_area() {
         let editor = CodeEditor::new("fn main() {}", "rs");
         let bounds = Rectangle::new(Point::ORIGIN, Size::new(800.0, 600.0));
-        let cursor = mouse::Cursor::Available(Point::new(
-            editor.gutter_width() + 10.0,
-            10.0,
-        ));
+        let cursor = mouse::Cursor::Available(Point::new(editor.gutter_width() + 10.0, 10.0));
 
         assert_eq!(
             editor_mouse_interaction(&editor, bounds, cursor),

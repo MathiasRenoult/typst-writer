@@ -324,7 +324,11 @@ impl From<ContextMenuItem> for ContextMenuEntry {
 
 #[derive(Debug, Clone)]
 enum MenuEntry {
-    Item { label: String, shortcut: String, message: Option<Message> },
+    Item {
+        label: String,
+        shortcut: String,
+        message: Option<Message>,
+    },
     Separator,
 }
 
@@ -361,16 +365,9 @@ fn custom_entries(entries: &[ContextMenuEntry]) -> Vec<MenuEntry> {
 /// separators, and the choice to *dim* an unavailable action rather than drop
 /// it. A menu with a fixed shape is what lets muscle memory work, so a row
 /// that cannot be run right now still holds its place.
-fn default_entries(
-    context: ActionContext,
-    translations: &Translations,
-) -> Vec<MenuEntry> {
+fn default_entries(context: ActionContext, translations: &Translations) -> Vec<MenuEntry> {
     /// Turns a shared action into a menu row, dimmed when unavailable.
-    fn row(
-        action: SharedAction,
-        context: ActionContext,
-        translations: &Translations,
-    ) -> MenuEntry {
+    fn row(action: SharedAction, context: ActionContext, translations: &Translations) -> MenuEntry {
         MenuEntry::Item {
             label: action.label(translations),
             shortcut: action.shortcut().to_string(),
@@ -381,8 +378,7 @@ fn default_entries(
     // Reveal sits above everything, separated: it acts on the file rather than
     // on the text, and it is the only one the host can switch off entirely --
     // so it is absent, not dimmed, when unavailable.
-    let mut entries = if SharedAction::RevealInFileManager.is_available(context)
-    {
+    let mut entries = if SharedAction::RevealInFileManager.is_available(context) {
         vec![
             row(SharedAction::RevealInFileManager, context, translations),
             MenuEntry::Separator,
@@ -427,29 +423,24 @@ pub(crate) fn view(
     context: ActionContext,
     translations: Translations,
 ) -> Element<'static, Message> {
-    let items = build_entries(
-        custom,
-        default_context_menu_enabled,
-        context,
-        &translations,
-    )
-    .into_iter()
-    .map(|entry| match entry {
-        MenuEntry::Item { label, shortcut, message } => {
-            menu_item(label, shortcut, message)
-        }
-        MenuEntry::Separator => separator(),
-    })
-    .collect::<Vec<_>>();
+    let items = build_entries(custom, default_context_menu_enabled, context, &translations)
+        .into_iter()
+        .map(|entry| match entry {
+            MenuEntry::Item {
+                label,
+                shortcut,
+                message,
+            } => menu_item(label, shortcut, message),
+            MenuEntry::Separator => separator(),
+        })
+        .collect::<Vec<_>>();
 
     container(column(items).spacing(1).padding(4))
         .width(Length::Fixed(MENU_WIDTH))
         .style(|theme: &Theme| {
             let palette = theme.extended_palette();
             container::Style {
-                background: Some(Background::Color(
-                    palette.background.weak.color,
-                )),
+                background: Some(Background::Color(palette.background.weak.color)),
                 text_color: Some(palette.background.weak.text),
                 border: Border {
                     color: palette.background.strong.color,
@@ -491,16 +482,16 @@ fn menu_item(
             } else {
                 palette.background.weak.text.scale_alpha(0.35)
             };
-            let background = matches!(
-                status,
-                button::Status::Hovered | button::Status::Pressed
-            )
-            .then_some(Background::Color(palette.background.strong.color));
+            let background = matches!(status, button::Status::Hovered | button::Status::Pressed)
+                .then_some(Background::Color(palette.background.strong.color));
 
             button::Style {
                 background,
                 text_color,
-                border: Border { radius: 4.0.into(), ..Border::default() },
+                border: Border {
+                    radius: 4.0.into(),
+                    ..Border::default()
+                },
                 ..button::Style::default()
             }
         })
@@ -508,17 +499,15 @@ fn menu_item(
 }
 
 fn separator() -> Element<'static, Message> {
-    let line =
-        container(Space::new().width(Length::Fill).height(Length::Fixed(1.0)))
-            .style(|theme: &Theme| {
-                let palette = theme.extended_palette();
-                container::Style {
-                    background: Some(Background::Color(
-                        palette.background.strong.color,
-                    )),
-                    ..container::Style::default()
-                }
-            });
+    let line = container(Space::new().width(Length::Fill).height(Length::Fixed(1.0))).style(
+        |theme: &Theme| {
+            let palette = theme.extended_palette();
+            container::Style {
+                background: Some(Background::Color(palette.background.strong.color)),
+                ..container::Style::default()
+            }
+        },
+    );
 
     container(line).padding([3, 7]).into()
 }
@@ -566,8 +555,7 @@ mod tests {
         // this walks all seven and checks that they really are.
         let editor = editor_with_everything_available();
         let translations = Translations::default();
-        let menu =
-            build_entries(&[], true, editor.action_context(), &translations);
+        let menu = build_entries(&[], true, editor.action_context(), &translations);
         let palette = editor.command_palette_entries();
 
         for action in SharedAction::ALL {
@@ -576,11 +564,11 @@ mod tests {
             let menu_row = menu
                 .iter()
                 .find_map(|entry| match entry {
-                    MenuEntry::Item { label: found, shortcut, message }
-                        if *found == label =>
-                    {
-                        Some((shortcut, message))
-                    }
+                    MenuEntry::Item {
+                        label: found,
+                        shortcut,
+                        message,
+                    } if *found == label => Some((shortcut, message)),
                     _ => None,
                 })
                 .unwrap_or_else(|| panic!("{label:?} missing from the menu"));
@@ -588,9 +576,7 @@ mod tests {
             let palette_row = palette
                 .iter()
                 .find(|entry| entry.label == label)
-                .unwrap_or_else(|| {
-                    panic!("{label:?} missing from the palette")
-                });
+                .unwrap_or_else(|| panic!("{label:?} missing from the palette"));
 
             assert_eq!(
                 menu_row.0, &palette_row.shortcut,
@@ -622,8 +608,7 @@ mod tests {
     }
 
     #[test]
-    fn test_an_unavailable_action_is_dimmed_in_the_menu_but_absent_from_the_palette()
-     {
+    fn test_an_unavailable_action_is_dimmed_in_the_menu_but_absent_from_the_palette() {
         // The one thing the two surfaces are *meant* to disagree on. A fresh
         // editor has nothing to undo, and no file behind it to reveal.
         let editor = CodeEditor::new("hello", "rs");
@@ -631,8 +616,7 @@ mod tests {
         let undo = SharedAction::Undo.label(&translations);
         let reveal = SharedAction::RevealInFileManager.label(&translations);
 
-        let menu =
-            build_entries(&[], true, editor.action_context(), &translations);
+        let menu = build_entries(&[], true, editor.action_context(), &translations);
         let palette = editor.command_palette_entries();
 
         assert!(
@@ -701,10 +685,7 @@ mod tests {
         assert_eq!(entries[5].label(), Some("粘贴"));
         assert_eq!(entries[7].label(), Some("选择全部"));
 
-        let custom = custom_entries(&[ContextMenuEntry::item(
-            "custom.format",
-            "Format document",
-        )]);
+        let custom = custom_entries(&[ContextMenuEntry::item("custom.format", "Format document")]);
         assert_eq!(custom[0].label(), Some("Format document"));
     }
 

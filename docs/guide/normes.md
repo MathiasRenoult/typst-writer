@@ -12,19 +12,23 @@ appartiennent au **même fichier de normes** : `mise-en-page.toml` les emporte
 avec lui. Quand un document est ouvert, l'interface, l'éditeur et les plugins
 prennent sa mise en page et son paramétrage.
 
-Le nom du fichier est affiché dans la barre d'état, sous le nom du document :
-`Norme : mise-en-page.toml`. Quand une norme de la bibliothèque a été
-appliquée, son nom est retenu dans `norme.txt` à côté du document et il suit
-même après une retouche : `Norme : mise-en-page.toml · Thèse`. Un document
-antérieur, sans ce fichier, est reconnu par la comparaison exacte de ses
-réglages avec la bibliothèque. Une norme personnalisée n'affiche que le
-fichier ; une norme absente est dite `(absente)`.
+La fenêtre unifiée **Normes & Plugins** (`Ctrl+P` ou les boutons dédiés de la
+barre) garde toujours un modèle chargé et affiche en haut :
+
+- une bascule directe **Normes / Plugins** ;
+- un sélecteur compact de norme avec indicateur de modification et bouton de
+  mise à jour ;
+- un champ de recherche en direct permettant de filtrer ou sauter immédiatement
+  vers n'importe quel réglage ou onglet.
+
+Dans la barre d'état, le libellé affiche le nom lisible de la norme associée
+(`Norme : …`, ou `Norme : Standard (non enregistrée)` avant le premier enregistrement).
 
 ## Les onglets
 
 | Onglet | Ce qu'il règle | Page |
 | --- | --- | --- |
-| Métadonnées | quick parts, profils, valeurs du document | [Métadonnées](normes/metadonnees.md) |
+| Métadonnées | titre du document, quick parts, profils | [Métadonnées](normes/metadonnees.md) |
 | Page | papier, orientation, marges | [Page](normes/page.md) |
 | Texte | police, taille, interligne, paragraphes, listes | [Texte](normes/texte.md) |
 | Citations | apparence des blocs `>` | [Citations](normes/citations.md) |
@@ -35,10 +39,7 @@ fichier ; une norme absente est dite `(absente)`.
 | Typographie | espaces, guillemets, langue | [Typographie](normes/typographie.md) |
 | Couleurs et décor | couleurs et mesures du décor | [Couleurs et décor](normes/couleurs-decor.md) |
 | Add-ons | activation des plugins | [Plugins](normes/plugins.md) |
-
-Le bouton **Fichiers…** ouvre la bibliothèque des normes ; le bouton
-**Plugins** bascule vers la seconde vue de la même fenêtre. La copie de
-travail reste la même pendant la bascule.
+| Fichiers… | bibliothèque de normes `.toml` | [Fichiers de normes](normes/fichiers.md) |
 
 ## Les fichiers de normes
 

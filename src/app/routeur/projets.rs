@@ -213,6 +213,9 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             state.projets_vue = !state.projets_vue;
 
             if state.projets_vue {
+                state.projects = crate::project::list_projects();
+                state.etageres = crate::project::etageres();
+                state.etageres_ordre = crate::project::etageres_ordonnees();
                 let dirs: Vec<std::path::PathBuf> = state
                     .projects
                     .iter()
@@ -222,16 +225,29 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 // **Tout de suite** : la couverture choisie ou la
                 // première page déjà rendue. Aucune compilation ne retarde
                 // l'ouverture de la bibliothèque.
-                let immediates = crate::project::vignettes_immediates(&dirs);
+                let mut immediates = crate::project::vignettes_immediates(&dirs);
+                // Si le projet ouvert a déjà un PDF compilé en mémoire, on
+                // met sa miniature à jour directement sans le recompiler.
+                if let Some(pdf) = state.render.lecteur.as_deref()
+                    && let Some(vignette) =
+                        crate::project::vignette_depuis_pdf(&state.project.dir, pdf)
+                {
+                    immediates.retain(|(nom, ..)| nom != &vignette.0);
+                    immediates.push(vignette);
+                }
                 fusionner_vignettes(state, immediates);
 
                 // Le projet qu'on est en train d'écrire n'est pas recompilé
-                // pour une vignette : sa couverture en cache reste affichée.
-                // C'est le travail lourd qui, sinon, continuait après le
-                // retour à l'écriture.
+                // si sa couverture est déjà disponible ; s'il n'en a aucune
+                // (ni personnalisée, ni en cache, ni depuis le lecteur actif),
+                // on l'inclut tout de même dans le rafraîchissement.
+                let projet_ouvert_a_vignette = state
+                    .vignettes
+                    .iter()
+                    .any(|(nom, ..)| nom == &state.project.name);
                 let a_rafraichir: Vec<std::path::PathBuf> = dirs
                     .into_iter()
-                    .filter(|dir| dir != &state.project.dir)
+                    .filter(|dir| dir != &state.project.dir || !projet_ouvert_a_vignette)
                     .collect();
                 let generation = state.vignettes_generation.clone();
                 let depart = generation
@@ -259,6 +275,9 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             state.selection_projets.clear();
             state.dernier_projet_selectionne = None;
+            state.annuler_drag_projet();
+            state.bibliotheque_renommage_etagere = None;
+            state.bibliotheque_survol_carte = None;
 
             Task::none()
         }
@@ -296,6 +315,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
 
             state.selection_projets.clear();
             state.dernier_projet_selectionne = None;
+            state.annuler_drag_projet();
             crate::app::update(state, Message::OpenProject(dir))
         }
 
@@ -305,12 +325,131 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
 
+        Message::BibliothequeSelectionBasculer(dir) => {
+            if !state.selection_projets.remove(&dir) {
+                state.selection_projets.insert(dir.clone());
+            }
+            state.dernier_projet_selectionne = Some(dir);
+            Task::none()
+        }
+
+        Message::BibliothequeToutSelectionner => {
+            let filtre = state.bibliotheque_filtre.as_deref();
+            let recherche = state.bibliotheque_recherche.trim().to_lowercase();
+            let visibles: Vec<PathBuf> = ordre_librairie(state)
+                .into_iter()
+                .filter(|dir| {
+                    let Some(projet) = state.projects.iter().find(|p| p.dir == *dir) else {
+                        return false;
+                    };
+                    let etagere = state
+                        .etageres
+                        .get(&projet.name)
+                        .map(|s| s.trim())
+                        .unwrap_or("");
+                    if let Some(cible) = filtre
+                        && etagere != cible
+                    {
+                        return false;
+                    }
+                    if !recherche.is_empty() {
+                        let nom_ok = projet.name.to_lowercase().contains(&recherche);
+                        let etagere_ok = etagere.to_lowercase().contains(&recherche);
+                        if !nom_ok && !etagere_ok {
+                            return false;
+                        }
+                    }
+                    true
+                })
+                .collect();
+            state.selection_projets.extend(visibles);
+            Task::none()
+        }
+
+        Message::SelectionEtagere(etagere) => {
+            let dossiers = selection_dossiers(state);
+            if dossiers.is_empty() {
+                return Task::none();
+            }
+            let cible = if etagere == "Sans étagère" {
+                ""
+            } else {
+                etagere.trim()
+            };
+            let mut deplaces = 0usize;
+            let mut erreurs = Vec::new();
+            for dir in &dossiers {
+                let Some(projet) = state.projects.iter().find(|p| p.dir == *dir) else {
+                    continue;
+                };
+                match crate::project::definir_etagere(&projet.name, cible) {
+                    Ok(()) => deplaces += 1,
+                    Err(err) => erreurs.push(err),
+                }
+            }
+            state.etageres = crate::project::etageres();
+            state.etageres_ordre = crate::project::etageres_ordonnees();
+            if erreurs.is_empty() {
+                let dest = if cible.is_empty() {
+                    "Sans étagère"
+                } else {
+                    cible
+                };
+                state.note = Some(crate::app::state::Note::info(format!(
+                    "{deplaces} document(s) rangé(s) dans « {dest} »."
+                )));
+            } else {
+                state.note = Some(crate::app::state::Note::erreur(erreurs.join(" ; ")));
+            }
+            Task::none()
+        }
+
+        Message::BibliothequeFiltre(filtre) => {
+            state.bibliotheque_filtre = filtre;
+            state.bibliotheque_renommage_etagere = None;
+            Task::none()
+        }
+
+        Message::BibliothequeRecherche(valeur) => {
+            state.bibliotheque_recherche = valeur;
+            Task::none()
+        }
+
+        Message::BibliothequeTri(tri) => {
+            state.bibliotheque_tri = tri;
+            Task::none()
+        }
+
+        Message::BibliothequeAffichage(affichage) => {
+            state.bibliotheque_affichage = affichage;
+            Task::none()
+        }
+
+        Message::BibliothequeDragAnnuler => {
+            state.annuler_drag_projet();
+            Task::none()
+        }
+
+        Message::BibliothequeEtagereCreationOuvrir(ouvert) => {
+            state.bibliotheque_creation_etagere = ouvert;
+            if !ouvert {
+                state.etagere_brouillon.clear();
+            }
+            Task::none()
+        }
+
+        Message::SurvolCarteBibliotheque(dir) => {
+            state.bibliotheque_survol_carte = dir;
+            Task::none()
+        }
+
         Message::EtagereCreer => {
             let nom = state.etagere_brouillon.trim().to_string();
             match crate::project::creer_etagere(&nom) {
                 Ok(()) => {
                     state.etageres_ordre = crate::project::etageres_ordonnees();
                     state.etagere_brouillon.clear();
+                    state.bibliotheque_creation_etagere = false;
                     state.note = Some(crate::app::state::Note::info(format!(
                         "L'étagère « {nom} » est créée."
                     )));
@@ -339,6 +478,79 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                     state.note = Some(crate::app::state::Note::erreur(probleme));
                 }
             }
+            Task::none()
+        }
+
+        Message::EtagereSupprimer(nom) => {
+            if !state.geste_confirme {
+                state.confirmation = Some(crate::app::state::Confirmation {
+                    question: format!(
+                        "Supprimer l'étagère « {nom} » ? Ses projets seront conservés dans « Sans étagère »."
+                    ),
+                    action: Message::EtagereSupprimer(nom),
+                });
+                return Task::none();
+            }
+            state.geste_confirme = false;
+            match crate::project::supprimer_etagere(&nom) {
+                Ok(()) => {
+                    state.etageres = crate::project::etageres();
+                    state.etageres_ordre = crate::project::etageres_ordonnees();
+                    if state.bibliotheque_filtre.as_deref() == Some(nom.as_str()) {
+                        state.bibliotheque_filtre = None;
+                    }
+                    state.note = Some(crate::app::state::Note::info(format!(
+                        "L'étagère « {nom} » a été retirée."
+                    )));
+                }
+                Err(probleme) => {
+                    state.note = Some(crate::app::state::Note::erreur(probleme));
+                }
+            }
+            Task::none()
+        }
+
+        Message::EtagereRenommerDebut(nom) => {
+            state.bibliotheque_renommage_etagere = Some((nom.clone(), nom));
+            Task::none()
+        }
+
+        Message::EtagereRenommerChamp(valeur) => {
+            if let Some((_, brouillon)) = state.bibliotheque_renommage_etagere.as_mut() {
+                *brouillon = valeur;
+            }
+            Task::none()
+        }
+
+        Message::EtagereRenommerValider => {
+            let Some((ancien, brouillon)) = state.bibliotheque_renommage_etagere.take() else {
+                return Task::none();
+            };
+            let nouveau = brouillon.trim().to_string();
+            if nouveau.is_empty() || nouveau == ancien {
+                return Task::none();
+            }
+            match crate::project::renommer_etagere(&ancien, &nouveau) {
+                Ok(()) => {
+                    state.etageres = crate::project::etageres();
+                    state.etageres_ordre = crate::project::etageres_ordonnees();
+                    if state.bibliotheque_filtre.as_deref() == Some(ancien.as_str()) {
+                        state.bibliotheque_filtre = Some(nouveau.clone());
+                    }
+                    state.note = Some(crate::app::state::Note::info(format!(
+                        "L'étagère « {ancien} » s'appelle désormais « {nouveau} »."
+                    )));
+                }
+                Err(probleme) => {
+                    state.bibliotheque_renommage_etagere = Some((ancien, brouillon));
+                    state.note = Some(crate::app::state::Note::erreur(probleme));
+                }
+            }
+            Task::none()
+        }
+
+        Message::EtagereRenommerAnnuler => {
+            state.bibliotheque_renommage_etagere = None;
             Task::none()
         }
 
@@ -584,14 +796,26 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         }
 
         // Le glisser-déposer : prendre un projet, survoler une étagère,
-        // poser. Le geste dit où il en est — une ombre suit le projet.
+        // poser. Un clic court (< 6 px) ouvre le projet ou étend la sélection.
         Message::DragCommencer(nom) => {
+            let dir = state
+                .projects
+                .iter()
+                .find(|projet| projet.name == nom)
+                .map(|projet| projet.dir.clone());
             // Ctrl/Maj appartiennent à la sélection, pas au déplacement :
-            // un clic de sélection ne doit pas armer un glisser-déposer.
+            // un clic de sélection agit tout de suite sans armer de glissement.
             if state.controle_tenu || state.maj_tenu {
-                return Task::none();
+                return match dir {
+                    Some(dir) => traiter(state, Message::ProjetCliquer(dir)),
+                    None => Task::none(),
+                };
             }
             state.drag_projet = Some(nom);
+            state.drag_projet_dir = dir;
+            state.drag_projet_origine = state.layout.cursor;
+            state.drag_projet_actif = false;
+            state.drag_etagere = None;
             Task::none()
         }
 
@@ -620,20 +844,40 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         }
 
         Message::DragSurvol(etagere) => {
-            state.drag_etagere = Some(etagere);
+            if state.drag_projet.is_some() {
+                state.drag_etagere = Some(etagere);
+            }
+            Task::none()
+        }
+
+        Message::DragSortir(etagere) => {
+            if state.drag_etagere.as_deref() == Some(etagere.as_str()) {
+                state.drag_etagere = None;
+            }
             Task::none()
         }
 
         Message::DragPoser(etagere) => {
+            // Un clic simple (< 6 px de déplacement) ne doit jamais déclencher
+            // un rangement d'étagère à la place de l'ouverture du projet.
+            let etait_glisse = state.drag_projet_actif;
             if let Some(projet) = state.drag_projet.take() {
-                state.drag_etagere = None;
+                state.annuler_drag_projet();
+                if !etait_glisse {
+                    return Task::none();
+                }
 
                 match crate::project::definir_etagere(&projet, &etagere) {
                     Ok(()) => {
                         state.etageres = crate::project::etageres();
                         state.etageres_ordre = crate::project::etageres_ordonnees();
+                        let destination = if etagere.trim().is_empty() {
+                            "Sans étagère"
+                        } else {
+                            etagere.as_str()
+                        };
                         state.note = Some(crate::app::state::Note::info(format!(
-                            "« {projet} » rejoint « {etagere} »."
+                            "« {projet} » rejoint « {destination} »."
                         )));
                     }
                     Err(message) => {

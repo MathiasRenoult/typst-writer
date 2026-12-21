@@ -9,6 +9,62 @@ correspondante.
 > actuel ne les reconnaît plus : elles sont conservées ici comme histoire, pas
 > comme syntaxe disponible.
 
+## 0.7.0 — le studio d'écriture mûri (2026-12-21)
+
+- **Interface harmonisée et ateliers.** Six ateliers adaptés au moment
+  d'écrire (*Rédaction*, *Recherche*, *Relecture*, *Organisation*, *Publication*,
+  *Classique*, `F4`–`F9`), raccourcis clavier personnalisables dans les
+  paramètres ou par `Ctrl+K`, menu *Mise en forme* toujours accessible avec ses
+  raccourcis, menu de débordement sur fenêtre étroite, et barre d'état plus
+  humaine (*Nom du projet*, `Norme : Standard`, position `Ligne · Col`, témoin
+  *Non enregistré* et badge d'erreurs cliquables).
+- **Identité système et premier lancement.** Icône d'application officielle
+  (`assets/typst-writer.svg` et `.png` embarquée dans la fenêtre et
+  l'empaquetage Linux avec `.desktop` et type MIME `*.tw`). Au premier
+  lancement, valider l'accueil active la page de titre, amorce un premier
+  titre `# Introduction` sur document vide et rend le *Titre du document*
+  directement éditable dans *Normes → Métadonnées*.
+- **Bibliothèque retravaillée.** Couvertures par projet sur étagères
+  ordonnables, glisser-déposer sans confondre un clic simple avec un
+  déplacement (seuil de 6 px), filtrage, tris et sélection multiple pour
+  exporter ou normer un lot.
+- **Compteur de mots personnalisable.** Panneau flottant au clic pour choisir
+  les catégories comptées (corps, guillemets, citations de bloc, notes de bas
+  de page, titres, tableaux), trois modes de découpage (*Standard*, *Élisions
+  & tirets*, *Sans nombres*), temps de lecture et comptage en direct de la
+  sélection.
+- **Sommaire hiérarchique et panneau latéral.** Arborescence avec repères de
+  niveaux et défilement à gauche ; repli sur les titres vivants du document en
+  cas d'erreur de compilation ; infobulle sur les poignées de réorganisation.
+- **Normes & Plugins refondus.** Fenêtre unifiée avec recherche instantanée de
+  réglages (`MiseEnPageRecherche`), sélecteur compact de norme (modèle
+  toujours chargé) et bascule directe *Normes / Plugins*.
+- **Personnes citées, Bibliographie et Bible.** Catalogue porté à 2 000
+  fiches avec champs `naissance` et `mort` séparés, autocomplétion en ligne
+  dès `{{p …`, autocomplétion `@…` réactive sans perte à la frappe rapide, et
+  consultation de sources ou de versets depuis `Ctrl+K`.
+- **Tableaux Markdown et décor de blocs.** Menu contextuel au clic droit
+  défilable pour aligner, trier, insérer, déplacer et supprimer lignes ou
+  colonnes ; `Ctrl+Suppr` / `Maj+Suppr` conservent l'édition de texte dans la
+  cellule ; seule la ligne `===` déclenche un saut de page ; propriétés de
+  style enrichies (`centré`, `gauche`, `droite`, `justifié`, `gras`, `italique`,
+  `police`, `taille`, `couleur`, `interligne`, `retrait`, `colonnes`,
+  `rotation`, `echelle`, `ombre`, `insécable`, `collant`…).
+- **Éditeur prose, recherche et exports.** Césure française respectant les
+  espaces insécables, double-clic sur élisions/traits d'union, `Début`/`Fin`
+  visuels, neutralisation en prose des raccourcis IDE/Vim (`Ctrl+Alt+V`,
+  `Ctrl+Shift+P`…), `Ctrl+S` effectif, `Ctrl+H` pour remplacer, `Ctrl+B/I/U`
+  réversibles, support AZERTY et `Cmd` macOS ; recherche non-bloquante avec
+  casse (`Aa`), mot entier (`Mot`) et surlignage 1:1 synchronisé ; dépôt
+  d'images et d'archives `.zip` par glisser-déposer, export DOCX asynchrone et
+  correction de ses chemins d'images ; palette `/` défilable restituant le `/`
+  à l'annulation, `Tab` pour ouvrir l'utilitaire de balise et `Entrée` pour
+  insérer directement.
+- **Modales et fiabilité.** Notifications flottantes au-dessus des modales,
+  sélecteur de couleur correctement empilé et pilotable au clavier (`Échap`),
+  fermeture du dernier onglet vers la Bibliothèque, et mise à jour de
+  `serde_json` (`1.0.157`, `RUSTSEC-2026-0649`).
+
 ## 0.6.5 — le sommaire qui mène quelque part (2026-12-04)
 
 - **Sommaire du panneau.** Les titres trop longs sont abrégés selon la largeur

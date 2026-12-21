@@ -34,16 +34,16 @@ struct ResolvedEdit {
 /// position folds onto the *end* of the last line rather than its start, which
 /// is the position it actually denotes; a column past the end of a real line is
 /// clamped onto that line's end.
-fn clamp_position(
-    buffer: &TextBuffer,
-    position: LspPosition,
-) -> (usize, usize) {
+fn clamp_position(buffer: &TextBuffer, position: LspPosition) -> (usize, usize) {
     let last_line = buffer.line_count().saturating_sub(1);
     let line = position.line as usize;
     if line > last_line {
         return (last_line, buffer.line_len(last_line));
     }
-    (line, (position.character as usize).min(buffer.line_len(line)))
+    (
+        line,
+        (position.character as usize).min(buffer.line_len(line)),
+    )
 }
 
 /// Resolves `edits` against `buffer`, dropping the ones that change nothing.
@@ -51,10 +51,7 @@ fn clamp_position(
 /// The result is sorted by start position. Returns `None` when two edits
 /// overlap: LSP forbids that, and applying an overlapping pair would silently
 /// corrupt the buffer, so the whole reply is refused instead.
-fn resolve_edits(
-    buffer: &TextBuffer,
-    edits: &[LspTextChange],
-) -> Option<Vec<ResolvedEdit>> {
+fn resolve_edits(buffer: &TextBuffer, edits: &[LspTextChange]) -> Option<Vec<ResolvedEdit>> {
     let mut resolved: Vec<ResolvedEdit> = edits
         .iter()
         .map(|edit| {
@@ -62,9 +59,16 @@ fn resolve_edits(
             let end = clamp_position(buffer, edit.range.end);
             // A reversed range is not meaningful; normalise rather than
             // trusting the order the server sent the endpoints in.
-            let (start, end) =
-                if start <= end { (start, end) } else { (end, start) };
-            ResolvedEdit { start, end, text: edit.text.clone() }
+            let (start, end) = if start <= end {
+                (start, end)
+            } else {
+                (end, start)
+            };
+            ResolvedEdit {
+                start,
+                end,
+                text: edit.text.clone(),
+            }
         })
         .filter(|edit| !(edit.start == edit.end && edit.text.is_empty()))
         .collect();
@@ -188,8 +192,14 @@ mod tests {
     fn edit(start: (u32, u32), end: (u32, u32), text: &str) -> LspTextChange {
         LspTextChange {
             range: LspRange {
-                start: LspPosition { line: start.0, character: start.1 },
-                end: LspPosition { line: end.0, character: end.1 },
+                start: LspPosition {
+                    line: start.0,
+                    character: start.1,
+                },
+                end: LspPosition {
+                    line: end.0,
+                    character: end.1,
+                },
             },
             text: text.to_string(),
         }
@@ -199,7 +209,13 @@ mod tests {
     fn test_clamp_position_keeps_an_in_bounds_position() {
         let buffer = TextBuffer::new("abc\ndef");
         assert_eq!(
-            clamp_position(&buffer, LspPosition { line: 1, character: 2 }),
+            clamp_position(
+                &buffer,
+                LspPosition {
+                    line: 1,
+                    character: 2
+                }
+            ),
             (1, 2)
         );
     }
@@ -211,14 +227,20 @@ mod tests {
         assert_eq!(
             clamp_position(
                 &buffer,
-                LspPosition { line: u32::MAX, character: 0 }
+                LspPosition {
+                    line: u32::MAX,
+                    character: 0
+                }
             ),
             (1, 3)
         );
         assert_eq!(
             clamp_position(
                 &buffer,
-                LspPosition { line: 0, character: u32::MAX }
+                LspPosition {
+                    line: 0,
+                    character: u32::MAX
+                }
             ),
             (0, 3)
         );
@@ -278,11 +300,7 @@ mod tests {
     #[test]
     fn test_apply_replaces_the_whole_document() {
         let mut editor = CodeEditor::new("fn  main( ) {}", "rs");
-        let applied = editor.apply_lsp_text_edits(&[edit(
-            (0, 0),
-            (1, 0),
-            "fn main() {}",
-        )]);
+        let applied = editor.apply_lsp_text_edits(&[edit((0, 0), (1, 0), "fn main() {}")]);
 
         assert!(applied);
         assert_eq!(editor.content(), "fn main() {}");
@@ -293,10 +311,8 @@ mod tests {
         // Both ranges describe the document as it stands *before* either edit,
         // so applying the first must not shift the second.
         let mut editor = CodeEditor::new("aXbYc", "rs");
-        let applied = editor.apply_lsp_text_edits(&[
-            edit((0, 1), (0, 2), "1"),
-            edit((0, 3), (0, 4), "22"),
-        ]);
+        let applied =
+            editor.apply_lsp_text_edits(&[edit((0, 1), (0, 2), "1"), edit((0, 3), (0, 4), "22")]);
 
         assert!(applied);
         assert_eq!(editor.content(), "a1b22c");
@@ -305,8 +321,7 @@ mod tests {
     #[test]
     fn test_apply_across_lines_reflows_the_document() {
         let mut editor = CodeEditor::new("one\ntwo\nthree", "rs");
-        let applied =
-            editor.apply_lsp_text_edits(&[edit((0, 3), (2, 0), "\n")]);
+        let applied = editor.apply_lsp_text_edits(&[edit((0, 3), (2, 0), "\n")]);
 
         assert!(applied);
         assert_eq!(editor.content(), "one\nthree");
@@ -315,10 +330,8 @@ mod tests {
     #[test]
     fn test_apply_is_a_single_undo_step() {
         let mut editor = CodeEditor::new("a\nb\nc", "rs");
-        let applied = editor.apply_lsp_text_edits(&[
-            edit((0, 0), (0, 1), "A"),
-            edit((2, 0), (2, 1), "C"),
-        ]);
+        let applied =
+            editor.apply_lsp_text_edits(&[edit((0, 0), (0, 1), "A"), edit((2, 0), (2, 1), "C")]);
         assert!(applied);
         assert_eq!(editor.content(), "A\nb\nC");
 
@@ -353,10 +366,9 @@ mod tests {
     #[test]
     fn test_apply_reports_nothing_done_for_overlapping_edits() {
         let mut editor = CodeEditor::new("abcdef", "rs");
-        assert!(!editor.apply_lsp_text_edits(&[
-            edit((0, 0), (0, 3), "X"),
-            edit((0, 2), (0, 4), "Y"),
-        ]));
+        assert!(
+            !editor.apply_lsp_text_edits(&[edit((0, 0), (0, 3), "X"), edit((0, 2), (0, 4), "Y"),])
+        );
         assert_eq!(editor.content(), "abcdef");
     }
 

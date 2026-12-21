@@ -5,9 +5,29 @@ cliquée, les statistiques et l'index des citations. La syntaxe d'écriture est
 décrite dans [Références bibliques](../ecrire/references-bibliques.md) ; cette
 page décrit l'interface et les réglages.
 
+## Vérifier un verset sans quitter la phrase
+
+Ouvrez `Ctrl+K` et écrivez `Jn 3.16` ou `Rm 8,28-30`. La palette montre
+le passage disponible dans la traduction de consultation. `Échap` ferme
+sans insérer. Dans un document `.tw` modifiable, `Entrée` insère uniquement
+la référence, suivant les normes du projet. En rendu, la lecture reste
+possible sans modifier le document.
+
+Cette consultation rapide accepte un verset ou jusqu’à dix versets du même
+chapitre. Pour des groupes ou des chapitres entiers, utilisez le panneau.
+
 ## Le panneau d'insertion
 
-Le menu **Insérer → Référence biblique…** ouvre le panneau. On y choisit :
+`Ctrl+Maj+B` par défaut, **Insérer → Référence biblique…** ou la commande
+« Référence biblique » de la palette ouvrent le même panneau.
+
+Pour écrire au clavier, tapez par exemple `Jn 3.16 ; Rm 8,28` dans le champ de
+saisie directe, sans accolades. Vérifiez l’aperçu, puis appuyez sur `Entrée`.
+Le groupe suit les normes du document ; la frappe reprend **après** la balise.
+Une référence incomplète reste à corriger. `Échap` annule sans écrire.
+
+Pour une saisie guidée, laissez le premier champ vide. Le formulaire permet
+aussi d’ajouter du texte libre ou de changer la forme du nom. On y choisit :
 
 - un livre dans une **liste déroulante cherchable** — seuls les livres réels
   peuvent être choisis ;

@@ -7,7 +7,7 @@
 //! applique au document, les exporte et les supprime. Il ne double pas les
 //! onglets de réglage : il gère les **fichiers** que ces réglages composent.
 
-use iced::widget::{Space, button, column, container, row, text_input};
+use iced::widget::{Space, button, column, container, row};
 use iced::{Alignment, Length};
 
 use crate::app::message::Message;
@@ -23,7 +23,7 @@ pub(crate) fn corps<'a>(
 
     let entete = row![
         palette
-            .label("Fichiers de normes")
+            .label_gras("Fichiers de normes")
             .size(theme::jetons::SAILLANT),
         Space::new().width(Length::Fill),
         button(
@@ -32,7 +32,8 @@ pub(crate) fn corps<'a>(
                 .size(theme::jetons::DETAIL),
         )
         .on_press(Message::NormesFichierImporter)
-        .padding([5, 12]),
+        .padding([6, 12])
+        .style(move |_, s| theme::bouton_secondaire(s, palette)),
     ]
     .spacing(8)
     .align_y(Alignment::Center);
@@ -46,19 +47,24 @@ pub(crate) fn corps<'a>(
         .color(palette.text_muted);
 
     let nom_courant = row![
-        palette.label("Nom de la copie").size(theme::jetons::DETAIL),
-        text_input("nom du fichier de normes", &dialogue.norme)
+        palette
+            .label("Nom de la copie")
+            .size(theme::jetons::DETAIL)
+            .color(palette.text_muted),
+        theme::champ(palette, "Nom du fichier de normes", &dialogue.norme)
             .on_input(Message::NormesNom)
             .on_submit(Message::NormesEnregistrer(dialogue.norme.clone()))
-            .padding(5)
+            .size(theme::jetons::DETAIL)
             .width(Length::Fixed(220.0)),
         button(
             palette
-                .label("Enregistrer une copie")
-                .size(theme::jetons::DETAIL),
+                .label_gras("Enregistrer une copie")
+                .size(theme::jetons::DETAIL)
+                .color(theme::lisible_sur(palette.accent)),
         )
         .on_press(Message::NormesEnregistrer(dialogue.norme.clone()))
-        .padding([5, 12]),
+        .padding([6, 12])
+        .style(move |_, s| theme::bouton_principal(s, palette)),
         Space::new().width(Length::Fill),
         button(
             palette
@@ -66,7 +72,8 @@ pub(crate) fn corps<'a>(
                 .size(theme::jetons::DETAIL),
         )
         .on_press(Message::MiseEnPageExporter)
-        .padding([5, 12]),
+        .padding([6, 12])
+        .style(move |_, s| theme::bouton_secondaire(s, palette)),
     ]
     .spacing(8)
     .align_y(Alignment::Center);
@@ -105,16 +112,19 @@ pub(crate) fn corps<'a>(
         .align_y(Alignment::Center);
 
         let actions = row![
-            button(palette.label("Charger").size(theme::jetons::DETAIL),)
+            button(palette.label("Charger").size(theme::jetons::DETAIL))
                 .on_press(Message::NormesAppliquer(nom.clone()))
-                .padding([4, 10]),
+                .padding([5, 11])
+                .style(move |_, s| theme::bouton_secondaire(s, palette)),
             button(
                 palette
-                    .label("Appliquer au document")
-                    .size(theme::jetons::DETAIL),
+                    .label_gras("Appliquer au document")
+                    .size(theme::jetons::DETAIL)
+                    .color(theme::lisible_sur(palette.accent)),
             )
             .on_press(Message::NormesAppliquerAuDocument(nom.clone()))
-            .padding([4, 10]),
+            .padding([5, 11])
+            .style(move |_, s| theme::bouton_principal(s, palette)),
             Space::new().width(Length::Fill),
             button(theme::icon(
                 lucide_icons::iced::icon_download::<iced::Theme>(),
@@ -122,14 +132,16 @@ pub(crate) fn corps<'a>(
                 palette.text_muted,
             ))
             .on_press(Message::NormesExporter(nom.clone()))
-            .padding([4, 6]),
+            .padding([5, 7])
+            .style(move |_, s| theme::bouton_discret(s, palette)),
             button(theme::icon(
                 lucide_icons::iced::icon_trash_2::<iced::Theme>(),
                 13.0,
                 palette.text_muted,
             ))
             .on_press(Message::NormesSupprimerDemande(nom.clone()))
-            .padding([4, 6]),
+            .padding([5, 7])
+            .style(move |_, s| theme::bouton_danger(s, palette)),
         ]
         .spacing(6)
         .align_y(Alignment::Center);

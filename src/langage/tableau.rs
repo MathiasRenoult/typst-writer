@@ -44,17 +44,42 @@ pub struct FormatageTableau {
     pub curseur: usize,
 }
 
+/// L'alignement d'une colonne de tableau Markdown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Alignement {
+pub enum Alignement {
     Gauche,
     Centre,
     Droite,
 }
 
+/// Renseignements sur la cellule et le tableau sous un offset donné.
+///
+/// Sert au menu contextuel pour indiquer les coordonnées, l'alignement actif
+/// et quelles opérations sont disponibles sans recalculer ailleurs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InfoTableau {
+    /// Rangée dans le bloc (0 = en-tête, 1 = séparateur, >= 2 = données).
+    pub rangee: usize,
+    /// Colonne (à partir de 0).
+    pub colonne: usize,
+    /// Nombre de lignes de données (hors en-tête et séparateur).
+    pub lignes_donnees: usize,
+    /// Nombre de colonnes du tableau.
+    pub colonnes: usize,
+    /// Alignement courant de la colonne.
+    pub alignement: Alignement,
+    pub peut_monter_ligne: bool,
+    pub peut_descendre_ligne: bool,
+    pub peut_gauche_colonne: bool,
+    pub peut_droite_colonne: bool,
+    pub peut_supprimer_ligne: bool,
+    pub peut_supprimer_colonne: bool,
+    pub peut_trier: bool,
+}
+
 #[derive(Debug)]
 struct LigneTableau {
     debut: usize,
-    fin: usize,
     cellules: Vec<(usize, usize)>,
     brutes: Vec<(usize, usize)>,
 }
@@ -93,21 +118,17 @@ fn cellule_de_ligne(source: &str, debut: usize, fin: usize) -> Option<LigneTable
 
     // Une ligne se termine normalement par `|`; le segment qui suit ce dernier
     // pipe est vide et ne doit pas devenir une cellule.
-    if debut_cellule < base + contenu.len() {
-        let fin_cellule = rogner(source, debut_cellule, base + contenu.len()).1;
-        if fin_cellule > debut_cellule
-            || !source[debut_cellule..base + contenu.len()]
-                .trim()
-                .is_empty()
-        {
-            cellules.push(rogner(source, debut_cellule, base + contenu.len()));
-            brutes.push((debut_cellule, base + contenu.len()));
-        }
+    if debut_cellule < base + contenu.len()
+        && !source[debut_cellule..base + contenu.len()]
+            .trim()
+            .is_empty()
+    {
+        cellules.push(rogner(source, debut_cellule, base + contenu.len()));
+        brutes.push((debut_cellule, base + contenu.len()));
     }
 
     Some(LigneTableau {
         debut,
-        fin,
         cellules,
         brutes,
     })
@@ -240,6 +261,30 @@ fn est_dans_un_bloc_de_code(source: &str, ligne_cible: usize) -> bool {
     false
 }
 
+/// Détermine l'indice de colonne correspondant à `offset` sur `ligne`, en
+/// utilisant les bornes brutes entre `|` afin que les cellules vides et les
+/// espaces de remplissage restent toujours attribués à leur vraie colonne.
+fn colonne_pour_offset(ligne: &LigneTableau, offset: usize, colonnes_table: usize) -> usize {
+    if ligne.brutes.is_empty() {
+        return 0;
+    }
+    if let Some(index) = ligne
+        .brutes
+        .iter()
+        .position(|(debut, fin)| offset >= *debut && offset <= *fin)
+    {
+        return index;
+    }
+    if offset < ligne.brutes[0].0 {
+        return 0;
+    }
+    if ligne.brutes.len() < colonnes_table {
+        ligne.brutes.len().min(colonnes_table.saturating_sub(1))
+    } else {
+        ligne.brutes.len() - 1
+    }
+}
+
 /// La cible d'un déplacement dans une grille, avant tout formatage.
 ///
 /// `(rangée, colonne, début)` : la rangée est comptée dans le bloc de
@@ -264,25 +309,39 @@ fn cible_navigation(
         rangees.push(ligne);
     }
 
-    let position = rangees
+    let position = ligne_courante.checked_sub(premier)?;
+    let ligne_active = rangees.get(position)?;
+    let colonnes_table = rangees
         .iter()
-        .position(|ligne| offset >= ligne.debut && offset < ligne.fin)?;
-    let colonne = rangees[position]
-        .cellules
-        .iter()
-        .position(|(debut, fin)| offset >= *debut && offset <= *fin)
-        .or_else(|| {
-            // Le curseur est sur une barre verticale : il appartient à la
-            // cellule qui la précède, ou à la première cellule de la ligne.
-            rangees[position]
-                .cellules
-                .iter()
-                .rposition(|(_, fin)| offset >= *fin)
-                .or(Some(0))
-        })?;
+        .map(|l| l.brutes.len())
+        .max()
+        .unwrap_or(1)
+        .max(1);
+    let colonne = colonne_pour_offset(ligne_active, offset, colonnes_table);
 
     match sens {
         SensNavigation::CelluleSuivante | SensNavigation::CellulePrecedente => {
+            if est_separateur(source, ligne_active) {
+                return match sens {
+                    SensNavigation::CelluleSuivante => rangees
+                        .iter()
+                        .enumerate()
+                        .skip(position + 1)
+                        .find(|(_, l)| !est_separateur(source, l) && !l.cellules.is_empty())
+                        .map(|(idx, l)| (idx, 0, l.cellules[0].0)),
+                    SensNavigation::CellulePrecedente => rangees[..position]
+                        .iter()
+                        .enumerate()
+                        .rev()
+                        .find(|(_, l)| !est_separateur(source, l) && !l.cellules.is_empty())
+                        .map(|(idx, l)| {
+                            let col = l.cellules.len() - 1;
+                            (idx, col, l.cellules[col].0)
+                        }),
+                    _ => None,
+                };
+            }
+
             let mut plat = Vec::new();
             for (index, ligne) in rangees.iter().enumerate() {
                 if est_separateur(source, ligne) {
@@ -292,9 +351,17 @@ fn cible_navigation(
                     plat.push((index, colonne, *debut));
                 }
             }
-            let position_plat = plat.iter().position(|(index, colonne_cellule, _)| {
-                *index == position && *colonne_cellule == colonne
-            });
+            let position_plat = plat
+                .iter()
+                .position(|(index, colonne_cellule, _)| {
+                    *index == position && *colonne_cellule == colonne
+                })
+                .or_else(|| {
+                    // Si le curseur était dans une colonne manquante d'une
+                    // ligne incomplète, on se rattache à la dernière cellule
+                    // de cette ligne.
+                    plat.iter().rposition(|(index, _, _)| *index == position)
+                });
             let cible = match sens {
                 SensNavigation::CelluleSuivante => position_plat?.checked_add(1),
                 SensNavigation::CellulePrecedente => position_plat?.checked_sub(1),
@@ -312,10 +379,14 @@ fn cible_navigation(
             while index >= 0 && (index as usize) < rangees.len() {
                 let ligne = &rangees[index as usize];
                 if !est_separateur(source, ligne) {
-                    return ligne
+                    let col_cible = colonne.min(colonnes_table.saturating_sub(1));
+                    let debut_fallback = ligne
                         .cellules
-                        .get(colonne)
-                        .map(|(debut, _)| (index as usize, colonne, *debut));
+                        .get(col_cible)
+                        .or_else(|| ligne.cellules.last())
+                        .map(|(debut, _)| *debut)
+                        .unwrap_or(ligne.debut);
+                    return Some((index as usize, col_cible, debut_fallback));
                 }
                 index += pas;
             }
@@ -396,15 +467,16 @@ pub fn naviguer_et_formater(
     // Le saut de ligne final reste dans la source : `replace_span` remplace
     // le contenu du bloc, pas la ligne qui le termine. Le garder ici ferait
     // une ligne vide de plus après chaque tabulation.
-    let texte = if let Some(sans) = bloc.strip_suffix("\r\n") {
+    if source[debut_bloc..fin_bloc].ends_with("\r\n") {
         fin_bloc = fin_bloc.saturating_sub(2);
-        sans.to_string()
-    } else if let Some(sans) = bloc.strip_suffix('\n') {
+    } else if source[debut_bloc..fin_bloc].ends_with('\n') {
         fin_bloc = fin_bloc.saturating_sub(1);
-        sans.to_string()
-    } else {
-        bloc
-    };
+    }
+    let texte = bloc
+        .strip_suffix("\r\n")
+        .or_else(|| bloc.strip_suffix('\n'))
+        .unwrap_or(&bloc)
+        .to_string();
     let curseur = offset_de_cellule(&texte, rangee_cible, colonne_cible)?;
 
     Some(FormatageTableau {
@@ -436,20 +508,15 @@ fn situation_tableau(source: &str, offset: usize) -> Option<SituationTableau> {
         rangees.push(cellule_de_ligne(source, *debut, *fin)?);
     }
 
-    let rangee = rangees
+    let rangee = ligne_courante.checked_sub(premier)?;
+    let ligne_active = rangees.get(rangee)?;
+    let colonnes_table = rangees
         .iter()
-        .position(|ligne| offset >= ligne.debut && offset < ligne.fin)?;
-    let colonne = rangees[rangee]
-        .cellules
-        .iter()
-        .position(|(debut, fin)| offset >= *debut && offset <= *fin)
-        .or_else(|| {
-            rangees[rangee]
-                .cellules
-                .iter()
-                .rposition(|(_, fin)| offset >= *fin)
-        })
-        .or(Some(0))?;
+        .map(|l| l.brutes.len())
+        .max()
+        .unwrap_or(1)
+        .max(1);
+    let colonne = colonne_pour_offset(ligne_active, offset, colonnes_table);
 
     Some(SituationTableau {
         premier,
@@ -531,21 +598,375 @@ fn formatage_depuis_cellules(
     let bloc = formate.join("");
     let debut = lignes_tableau(source)[situation.premier].0;
     let mut fin = lignes_tableau(source)[situation.dernier].1;
-    let texte = if let Some(sans) = bloc.strip_suffix("\r\n") {
+    if source[debut..fin].ends_with("\r\n") {
         fin = fin.saturating_sub(2);
-        sans.to_string()
-    } else if let Some(sans) = bloc.strip_suffix('\n') {
+    } else if source[debut..fin].ends_with('\n') {
         fin = fin.saturating_sub(1);
-        sans.to_string()
-    } else {
-        bloc
-    };
+    }
+    let texte = bloc
+        .strip_suffix("\r\n")
+        .or_else(|| bloc.strip_suffix('\n'))
+        .unwrap_or(&bloc)
+        .to_string();
     let curseur = offset_de_cellule(&texte, rangee_cible, colonne_cible)?;
 
     Some(FormatageTableau {
         plage: debut..fin,
         texte,
         curseur: debut + curseur,
+    })
+}
+
+/// Décrit la position et les opérations possibles sur le tableau sous `offset`.
+pub fn info_tableau(source: &str, offset: usize) -> Option<InfoTableau> {
+    let situation = situation_tableau(source, offset)?;
+    let cellules = cellules_du_contexte(&situation);
+    let colonnes = colonnes_du_contexte(&situation);
+    let a_separateur = cellules.get(1).is_some_and(|l| est_ligne_de_separation(l));
+    let debut_donnees = if a_separateur { 2 } else { 1 };
+    let lignes_donnees = cellules.len().saturating_sub(debut_donnees);
+    let align = if a_separateur {
+        cellules
+            .get(1)
+            .and_then(|sep| sep.get(situation.colonne))
+            .map_or(Alignement::Gauche, |c| alignement(c))
+    } else {
+        Alignement::Gauche
+    };
+
+    let sur_donnee = situation.rangee >= 2;
+    Some(InfoTableau {
+        rangee: situation.rangee,
+        colonne: situation.colonne.min(colonnes.saturating_sub(1)),
+        lignes_donnees,
+        colonnes,
+        alignement: align,
+        peut_monter_ligne: sur_donnee && situation.rangee > 2,
+        peut_descendre_ligne: sur_donnee && situation.rangee + 1 < cellules.len(),
+        peut_gauche_colonne: situation.colonne > 0,
+        peut_droite_colonne: situation.colonne + 1 < colonnes,
+        peut_supprimer_ligne: sur_donnee,
+        peut_supprimer_colonne: colonnes > 1,
+        peut_trier: a_separateur && lignes_donnees >= 2,
+    })
+}
+
+/// Normalise la matrice de cellules pour que toutes les rangées aient le même
+/// nombre de colonnes.
+fn normaliser_cellules(cellules: &mut [Vec<String>], colonnes: usize) {
+    for ligne in cellules.iter_mut() {
+        while ligne.len() < colonnes {
+            ligne.push(String::new());
+        }
+    }
+}
+
+/// Insère une colonne vide à gauche de la colonne du curseur.
+pub fn inserer_colonne_a_gauche(source: &str, offset: usize) -> Option<FormatageTableau> {
+    let situation = situation_tableau(source, offset)?;
+    let colonnes = colonnes_du_contexte(&situation);
+    let nouvelle = situation.colonne.min(colonnes);
+    let mut cellules = cellules_du_contexte(&situation);
+
+    for (index, ligne) in cellules.iter_mut().enumerate() {
+        while ligne.len() < colonnes {
+            ligne.push(String::new());
+        }
+        let valeur = if index == 1 { "---" } else { "" };
+        ligne.insert(nouvelle, valeur.to_string());
+    }
+
+    formatage_depuis_cellules(source, &situation, cellules, situation.rangee, nouvelle)
+}
+
+/// Duplique la colonne du curseur juste à sa droite.
+pub fn dupliquer_colonne(source: &str, offset: usize) -> Option<FormatageTableau> {
+    let situation = situation_tableau(source, offset)?;
+    let colonnes = colonnes_du_contexte(&situation);
+    let col = situation.colonne.min(colonnes.saturating_sub(1));
+    let mut cellules = cellules_du_contexte(&situation);
+    normaliser_cellules(&mut cellules, colonnes);
+
+    for ligne in &mut cellules {
+        let copie = ligne[col].clone();
+        ligne.insert(col + 1, copie);
+    }
+
+    formatage_depuis_cellules(source, &situation, cellules, situation.rangee, col + 1)
+}
+
+/// Insère une ligne vide au-dessus de la ligne du curseur.
+///
+/// Depuis l'en-tête ou la ligne de séparation, insère en première ligne de données.
+pub fn inserer_ligne_au_dessus(source: &str, offset: usize) -> Option<FormatageTableau> {
+    let situation = situation_tableau(source, offset)?;
+    let colonnes = colonnes_du_contexte(&situation);
+    let mut cellules = cellules_du_contexte(&situation);
+    normaliser_cellules(&mut cellules, colonnes);
+
+    let insertion = if situation.rangee < 2 {
+        if cellules.len() > 1 { 2 } else { 1 }
+    } else {
+        situation.rangee
+    };
+    if insertion > cellules.len() {
+        return None;
+    }
+    cellules.insert(insertion, vec![String::new(); colonnes]);
+
+    formatage_depuis_cellules(
+        source,
+        &situation,
+        cellules,
+        insertion,
+        situation.colonne.min(colonnes.saturating_sub(1)),
+    )
+}
+
+/// Duplique la rangée de données courante juste en dessous.
+pub fn dupliquer_ligne(source: &str, offset: usize) -> Option<FormatageTableau> {
+    let situation = situation_tableau(source, offset)?;
+    if situation.rangee < 2 {
+        return None;
+    }
+    let colonnes = colonnes_du_contexte(&situation);
+    let mut cellules = cellules_du_contexte(&situation);
+    normaliser_cellules(&mut cellules, colonnes);
+    if situation.rangee >= cellules.len() {
+        return None;
+    }
+    let copie = cellules[situation.rangee].clone();
+    let insertion = situation.rangee + 1;
+    cellules.insert(insertion, copie);
+
+    formatage_depuis_cellules(
+        source,
+        &situation,
+        cellules,
+        insertion,
+        situation.colonne.min(colonnes.saturating_sub(1)),
+    )
+}
+
+/// Ajoute une rangée vide à la fin du tableau et place le curseur dans sa
+/// première cellule (geste `Tab` depuis la toute dernière cellule).
+pub fn ajouter_ligne_en_fin(source: &str, offset: usize) -> Option<FormatageTableau> {
+    let situation = situation_tableau(source, offset)?;
+    let colonnes = colonnes_du_contexte(&situation);
+    let mut cellules = cellules_du_contexte(&situation);
+    normaliser_cellules(&mut cellules, colonnes);
+
+    let insertion = cellules.len();
+    cellules.push(vec![String::new(); colonnes]);
+
+    formatage_depuis_cellules(source, &situation, cellules, insertion, 0)
+}
+
+/// Indique si le curseur se trouve sur la dernière rangée de données et que
+/// toutes ses cellules sont vides (permet à `Entrée` de sortir proprement).
+pub fn est_derniere_ligne_vide(source: &str, offset: usize) -> bool {
+    let Some(situation) = situation_tableau(source, offset) else {
+        return false;
+    };
+    let cellules = cellules_du_contexte(&situation);
+    situation.rangee >= 2
+        && situation.rangee + 1 == cellules.len()
+        && cellules
+            .last()
+            .is_some_and(|ligne| ligne.iter().all(|c| c.trim().is_empty()))
+}
+
+/// Sort proprement du tableau vers une ligne vide juste dessous.
+///
+/// Si la dernière rangée de données est entièrement vide (typiquement après un
+/// `Tab` de trop), elle est retirée automatiquement pour laisser un tableau net.
+pub fn sortir_du_tableau(source: &str, offset: usize) -> Option<FormatageTableau> {
+    let situation = situation_tableau(source, offset)?;
+    let colonnes = colonnes_du_contexte(&situation);
+    let mut cellules = cellules_du_contexte(&situation);
+    normaliser_cellules(&mut cellules, colonnes);
+
+    let retirer_vide = cellules.len() > 2
+        && situation.rangee + 1 == cellules.len()
+        && cellules
+            .last()
+            .is_some_and(|ligne| ligne.iter().all(|c| c.trim().is_empty()));
+    if retirer_vide {
+        cellules.pop();
+    }
+
+    let indentation = situation
+        .lignes
+        .first()
+        .map(|ligne| &ligne[..ligne.len() - ligne.trim_start().len()])
+        .unwrap_or("");
+    let derniere_sans_saut = situation
+        .lignes
+        .last()
+        .is_some_and(|ligne| !ligne.ends_with('\n'));
+    let lignes = lignes_depuis_cellules(indentation, &cellules, derniere_sans_saut);
+    let references: Vec<&str> = lignes.iter().map(String::as_str).collect();
+    let formate = formater_tableau(&references);
+    let bloc = formate.join("");
+
+    let toutes = lignes_tableau(source);
+    let debut = toutes[situation.premier].0;
+    let mut fin = toutes[situation.dernier].1;
+    let corps = if let Some(sans) = bloc.strip_suffix("\r\n") {
+        fin = fin.saturating_sub(2);
+        sans
+    } else if let Some(sans) = bloc.strip_suffix('\n') {
+        fin = fin.saturating_sub(1);
+        sans
+    } else {
+        bloc.as_str()
+    };
+
+    let texte = if source[fin..].starts_with('\n') || source[fin..].starts_with("\r\n") {
+        format!("{corps}\n")
+    } else {
+        format!("{corps}\n\n")
+    };
+    let curseur = debut + texte.len();
+
+    Some(FormatageTableau {
+        plage: debut..fin,
+        texte,
+        curseur,
+    })
+}
+
+/// Vide le contenu de la cellule courante sans déformer le tableau.
+pub fn vider_cellule(source: &str, offset: usize) -> Option<FormatageTableau> {
+    let situation = situation_tableau(source, offset)?;
+    let colonnes = colonnes_du_contexte(&situation);
+    let mut cellules = cellules_du_contexte(&situation);
+    normaliser_cellules(&mut cellules, colonnes);
+    if situation.rangee == 1 && est_ligne_de_separation(&cellules[1]) {
+        return None;
+    }
+    let col = situation.colonne.min(colonnes.saturating_sub(1));
+    cellules[situation.rangee][col].clear();
+    formatage_depuis_cellules(source, &situation, cellules, situation.rangee, col)
+}
+
+/// Vide toutes les cellules de la rangée de données courante.
+pub fn vider_ligne(source: &str, offset: usize) -> Option<FormatageTableau> {
+    let situation = situation_tableau(source, offset)?;
+    if situation.rangee < 2 {
+        return None;
+    }
+    let colonnes = colonnes_du_contexte(&situation);
+    let mut cellules = cellules_du_contexte(&situation);
+    normaliser_cellules(&mut cellules, colonnes);
+    for cellule in &mut cellules[situation.rangee] {
+        cellule.clear();
+    }
+    formatage_depuis_cellules(
+        source,
+        &situation,
+        cellules,
+        situation.rangee,
+        situation.colonne.min(colonnes.saturating_sub(1)),
+    )
+}
+
+/// Aligne uniquement le tableau courant, en laissant le curseur dans sa cellule.
+pub fn formater_ce_tableau(source: &str, offset: usize) -> Option<FormatageTableau> {
+    let situation = situation_tableau(source, offset)?;
+    let colonnes = colonnes_du_contexte(&situation);
+    let mut cellules = cellules_du_contexte(&situation);
+    normaliser_cellules(&mut cellules, colonnes);
+    formatage_depuis_cellules(
+        source,
+        &situation,
+        cellules,
+        situation.rangee,
+        situation.colonne.min(colonnes.saturating_sub(1)),
+    )
+}
+
+/// Définit explicitement l'alignement de la colonne courante, depuis n'importe
+/// quelle cellule de cette colonne.
+pub fn definir_alignement_colonne(
+    source: &str,
+    offset: usize,
+    cible: Alignement,
+) -> Option<FormatageTableau> {
+    let situation = situation_tableau(source, offset)?;
+    let colonnes = colonnes_du_contexte(&situation);
+    let mut cellules = cellules_du_contexte(&situation);
+    normaliser_cellules(&mut cellules, colonnes);
+    let separation = cellules.get(1)?;
+    if !est_ligne_de_separation(separation) {
+        return None;
+    }
+
+    let col = situation.colonne.min(colonnes.saturating_sub(1));
+    cellules[1][col] = match cible {
+        Alignement::Gauche => ":---".to_string(),
+        Alignement::Centre => ":-:".to_string(),
+        Alignement::Droite => "---:".to_string(),
+    };
+
+    formatage_depuis_cellules(source, &situation, cellules, situation.rangee, col)
+}
+
+/// Trie les rangées de données du tableau selon la colonne courante.
+///
+/// L'en-tête et le séparateur restent en place. Deux valeurs numériques
+/// (y compris avec virgule décimale) se comparent numériquement ; le texte se
+/// compare sans tenir compte de la casse.
+pub fn trier_par_colonne(source: &str, offset: usize, croissant: bool) -> Option<FormatageTableau> {
+    let situation = situation_tableau(source, offset)?;
+    let colonnes = colonnes_du_contexte(&situation);
+    let mut cellules = cellules_du_contexte(&situation);
+    normaliser_cellules(&mut cellules, colonnes);
+
+    let separation = cellules.get(1)?;
+    if !est_ligne_de_separation(separation) || cellules.len() < 4 {
+        return None;
+    }
+
+    let col = situation.colonne.min(colonnes.saturating_sub(1));
+    let donnees = &mut cellules[2..];
+    donnees.sort_by(|a, b| {
+        let va = a[col].trim();
+        let vb = b[col].trim();
+        let na = va.replace(',', ".").parse::<f64>().ok();
+        let nb = vb.replace(',', ".").parse::<f64>().ok();
+        let ordre = match (na, nb) {
+            (Some(x), Some(y)) => x.total_cmp(&y),
+            _ => va.to_lowercase().cmp(&vb.to_lowercase()),
+        };
+        if croissant { ordre } else { ordre.reverse() }
+    });
+
+    formatage_depuis_cellules(source, &situation, cellules, situation.rangee, col)
+}
+
+/// Supprime le tableau courant dans son intégralité, ainsi que sa balise de
+/// titre `{{t …}}` si elle le précède immédiatement.
+pub fn supprimer_tableau(source: &str, offset: usize) -> Option<FormatageTableau> {
+    let situation = situation_tableau(source, offset)?;
+    let toutes = lignes_tableau(source);
+    let mut premier = situation.premier;
+
+    if premier > 0 {
+        let (d, f) = toutes[premier - 1];
+        let precedente = source[d..f].trim();
+        if precedente == "{{t}}" || (precedente.starts_with("{{t ") && precedente.ends_with("}}")) {
+            premier -= 1;
+        }
+    }
+
+    let debut = toutes[premier].0;
+    let fin = toutes[situation.dernier].1;
+
+    Some(FormatageTableau {
+        plage: debut..fin,
+        texte: String::new(),
+        curseur: debut,
     })
 }
 
@@ -628,7 +1049,8 @@ pub fn supprimer_ligne(source: &str, offset: usize) -> Option<FormatageTableau> 
         cellules.len().saturating_sub(1)
     };
     let cible = if cible < 2 { 0 } else { cible };
-    formatage_depuis_cellules(source, &situation, cellules, cible, situation.colonne)
+    let col = situation.colonne.min(colonnes.saturating_sub(1));
+    formatage_depuis_cellules(source, &situation, cellules, cible, col)
 }
 
 /// Supprime la colonne du curseur, sur toutes les rangées du tableau.
@@ -683,7 +1105,10 @@ pub fn deplacer_ligne(
     }
     cellules.swap(situation.rangee, cible);
 
-    formatage_depuis_cellules(source, &situation, cellules, cible, situation.colonne)
+    let col = situation
+        .colonne
+        .min(colonnes_du_contexte(&situation).saturating_sub(1));
+    formatage_depuis_cellules(source, &situation, cellules, cible, col)
 }
 
 /// Déplace la colonne du curseur vers la gauche ou vers la droite.
@@ -739,18 +1164,19 @@ pub fn aligner_colonne(source: &str, offset: usize) -> Option<FormatageTableau> 
         return None;
     }
 
-    let suivant = match alignement(&separation[situation.colonne]) {
+    let col = situation.colonne.min(colonnes.saturating_sub(1));
+    let suivant = match alignement(&separation[col]) {
         Alignement::Gauche => Alignement::Centre,
         Alignement::Centre => Alignement::Droite,
         Alignement::Droite => Alignement::Gauche,
     };
-    cellules[1][situation.colonne] = match suivant {
+    cellules[1][col] = match suivant {
         Alignement::Gauche => "---".to_string(),
         Alignement::Centre => ":-:".to_string(),
         Alignement::Droite => "---:".to_string(),
     };
 
-    formatage_depuis_cellules(source, &situation, cellules, 0, situation.colonne)
+    formatage_depuis_cellules(source, &situation, cellules, 0, col)
 }
 
 fn decouper_ligne(ligne: &str) -> Option<Vec<String>> {
@@ -1286,5 +1712,148 @@ mod tests {
         assert!(dans_un_tableau(source, y));
         assert_eq!(naviguer(source, y, SensNavigation::CelluleSuivante), None);
         assert_eq!(naviguer(source, y, SensNavigation::LigneSuivante), None);
+    }
+
+    #[test]
+    fn les_operations_de_menu_contextuel_enrichissent_et_trient_le_tableau() {
+        let source =
+            "{{t \"Notes\"}}\n| Nom | Score |\n| --- | ---: |\n| Zoé | 10 |\n| Abel | 2 |\n";
+        let zoe = source.find("Zoé").unwrap();
+
+        let info = info_tableau(source, zoe).expect("info");
+        assert_eq!(info.rangee, 2);
+        assert_eq!(info.colonne, 0);
+        assert_eq!(info.lignes_donnees, 2);
+        assert_eq!(info.colonnes, 2);
+        assert_eq!(info.alignement, Alignement::Gauche);
+        assert!(info.peut_trier);
+
+        // Alignement explicite depuis une cellule de données (pas besoin d'être sur l'en-tête).
+        let centre = definir_alignement_colonne(source, zoe, Alignement::Centre).expect("aligner");
+        let res = appliquer(source, &centre);
+        assert!(res.contains("| :--: | ----: |"), "{res}");
+
+        // Tri numérique croissant sur la colonne Score (2 avant 10).
+        let score = res.find("10").unwrap();
+        let trie = trier_par_colonne(&res, score, true).expect("tri");
+        let res_trie = appliquer(&res, &trie);
+        assert!(
+            res_trie.find("Abel").unwrap() < res_trie.find("Zoé").unwrap(),
+            "2 précède 10 : {res_trie}"
+        );
+
+        // Insertion au-dessus, duplication de ligne et de colonne, colonne à gauche.
+        let dessus =
+            inserer_ligne_au_dessus(&res_trie, res_trie.find("Abel").unwrap()).expect("dessus");
+        let res_dessus = appliquer(&res_trie, &dessus);
+        assert!(
+            res_dessus.contains("| ----: |\n|      |       |\n| Abel |"),
+            "{res_dessus}"
+        );
+
+        let dup_l = dupliquer_ligne(source, zoe).expect("dupliquer ligne");
+        let res_dup_l = appliquer(source, &dup_l);
+        assert_eq!(res_dup_l.matches("Zoé").count(), 2);
+
+        let gauche = inserer_colonne_a_gauche(source, zoe).expect("colonne à gauche");
+        let res_g = appliquer(source, &gauche);
+        assert!(res_g.contains("|      | Nom  | Score |"), "{res_g}");
+
+        let dup_c = dupliquer_colonne(source, zoe).expect("dupliquer colonne");
+        let res_dc = appliquer(source, &dup_c);
+        assert!(res_dc.contains("| Nom  | Nom  | Score |"), "{res_dc}");
+
+        // Suppression du tableau entier (y compris la balise {{t ...}} juste au-dessus).
+        let sup = supprimer_tableau(source, zoe).expect("supprimer");
+        assert_eq!(appliquer(source, &sup), "");
+    }
+
+    #[test]
+    fn tab_en_fin_ajoute_une_ligne_et_entree_sur_ligne_vide_sort_du_tableau() {
+        let source = "| A | B |\n| --- | --- |\n| x | y |\n";
+        let y = source.find('y').unwrap();
+        let ajoute = ajouter_ligne_en_fin(source, y).expect("ajout fin");
+        let avec_ligne = appliquer(source, &ajoute);
+        assert_eq!(
+            avec_ligne,
+            "| A    | B    |\n| :--- | :--- |\n| x    | y    |\n|      |      |\n"
+        );
+        assert!(est_derniere_ligne_vide(&avec_ligne, ajoute.curseur));
+
+        let sortie = sortir_du_tableau(&avec_ligne, ajoute.curseur).expect("sortie");
+        let apres_sortie = appliquer(&avec_ligne, &sortie);
+        assert_eq!(
+            apres_sortie,
+            "| A    | B    |\n| :--- | :--- |\n| x    | y    |\n\n"
+        );
+    }
+
+    #[test]
+    fn derniere_colonne_vide_et_fin_de_ligne_sont_bien_reconnues() {
+        // Tableau de 3 colonnes dont les cellules de la dernière colonne sont vides.
+        let source = "| A    | B    |      |\n| :--- | :--- | :--- |\n| x    | y    |      |\n";
+        let fin_ligne_0 = source.find('\n').unwrap();
+        let dans_derniere_col_0 = fin_ligne_0 - 3; // à l'intérieur de "|      |"
+        let info_0 = info_tableau(source, dans_derniere_col_0).expect("info en-tête");
+        assert_eq!(info_0.colonne, 2, "doit être en colonne 3 (index 2)");
+        assert!(!info_0.peut_droite_colonne);
+        assert!(info_0.peut_gauche_colonne);
+
+        // `Tab` depuis la dernière colonne de l'en-tête va à la ligne suivante col 0.
+        let nav =
+            naviguer_et_formater(source, dans_derniere_col_0, SensNavigation::CelluleSuivante)
+                .expect("nav");
+        let res = appliquer(source, &nav);
+        assert_eq!(nav.curseur, res.find('x').unwrap());
+
+        // Dans la dernière cellule de la dernière rangée (vide), `info_tableau` voit bien col 2,
+        // `naviguer_et_formater` renvoie `None` (bord du tableau), et `Ctrl+Tab` ajoute à droite.
+        let derniere_ligne_debut = source.rfind("| x").unwrap();
+        let dans_derniere_cellule = derniere_ligne_debut + "| x    | y    |  ".len();
+        let info_fin = info_tableau(source, dans_derniere_cellule).expect("info fin");
+        assert_eq!(info_fin.rangee, 2);
+        assert_eq!(info_fin.colonne, 2);
+        assert_eq!(
+            naviguer_et_formater(
+                source,
+                dans_derniere_cellule,
+                SensNavigation::CelluleSuivante
+            ),
+            None
+        );
+
+        let col_ajoutee = inserer_colonne(source, dans_derniere_cellule).expect("colonne ajoutée");
+        let avec_col = appliquer(source, &col_ajoutee);
+        assert!(
+            avec_col.starts_with("| A    | B    |      |      |\n"),
+            "la 4e colonne doit être ajoutée tout à droite : {avec_col}"
+        );
+    }
+
+    #[test]
+    fn tableau_sans_saut_de_ligne_final_et_espaces_apres_pipe() {
+        let source = "| A | B |\n| --- | --- |\n| 1 | 2 |  ";
+        let fin = source.len();
+        let info = info_tableau(source, fin).expect("info en fin de fichier");
+        assert_eq!(
+            info.colonnes, 2,
+            "les espaces après `|` ne créent pas une 3e colonne"
+        );
+        assert_eq!(info.rangee, 2);
+        assert_eq!(info.colonne, 1);
+
+        let ajout = ajouter_ligne_en_fin(source, fin).expect("ajout en fin");
+        let res = appliquer(source, &ajout);
+        assert!(res.ends_with("|      |      |"), "{res}");
+    }
+
+    #[test]
+    fn tab_sur_le_separateur_va_a_la_premiere_donnee() {
+        let source = "| A | B |\n| --- | --- |\n| x | y |\n";
+        let sep = source.find("---").unwrap();
+        let nav = naviguer_et_formater(source, sep, SensNavigation::CelluleSuivante)
+            .expect("tab depuis séparateur");
+        let res = appliquer(source, &nav);
+        assert_eq!(nav.curseur, res.find('x').unwrap());
     }
 }

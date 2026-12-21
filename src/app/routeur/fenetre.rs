@@ -7,6 +7,26 @@ use iced::Task;
 /// du verrou sont appliquées par `update_interne` avant l'appel.
 pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
     match message {
+        Message::FamillesDisponibles(familles) => {
+            state.police_combo = iced::widget::combo_box::State::new(familles);
+            Task::none()
+        }
+        Message::AtelierChoisir(atelier) => {
+            state.atelier = atelier;
+            state.layout.sidebar_visible = atelier != crate::app::atelier::Atelier::Redaction;
+            state.save_session();
+            Task::none()
+        }
+        Message::RaccourciAffecter(geste, touche) => {
+            state.raccourcis.affecter(geste, touche);
+            state.save_session();
+            Task::none()
+        }
+        Message::RaccourcisRetablir => {
+            state.raccourcis = Default::default();
+            state.save_session();
+            Task::none()
+        }
         Message::ToggleSidebar => {
             state.layout.sidebar_visible = !state.layout.sidebar_visible;
 

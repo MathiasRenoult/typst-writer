@@ -229,7 +229,10 @@ impl CommandHistory {
         // Otherwise, if the new undo stack happens to reach the same length
         // later, `is_modified()` would wrongly report "not modified" even
         // though the actual command sequence has diverged.
-        if inner.save_point.is_some_and(|sp| sp > inner.undo_stack.len()) {
+        if inner
+            .save_point
+            .is_some_and(|sp| sp > inner.undo_stack.len())
+        {
             inner.save_point = None;
         }
 
@@ -277,11 +280,7 @@ impl CommandHistory {
     /// ```
     ///
     /// [`Message::Undo`]: crate::Message::Undo
-    pub fn undo(
-        &self,
-        buffer: &mut TextBuffer,
-        cursor: &mut (usize, usize),
-    ) -> bool {
+    pub fn undo(&self, buffer: &mut TextBuffer, cursor: &mut (usize, usize)) -> bool {
         let mut inner = self.lock_inner();
 
         // End any current grouping
@@ -327,11 +326,7 @@ impl CommandHistory {
     /// ```
     ///
     /// [`Message::Redo`]: crate::Message::Redo
-    pub fn redo(
-        &self,
-        buffer: &mut TextBuffer,
-        cursor: &mut (usize, usize),
-    ) -> bool {
+    pub fn redo(&self, buffer: &mut TextBuffer, cursor: &mut (usize, usize)) -> bool {
         let mut inner = self.lock_inner();
 
         if let Some(mut command) = inner.redo_stack.pop() {
@@ -550,7 +545,10 @@ impl CommandHistory {
             // See the matching comment in `push`: a save point ahead of the
             // current position can never be reached again once the redo
             // stack backing it is cleared here.
-            if inner.save_point.is_some_and(|sp| sp > inner.undo_stack.len()) {
+            if inner
+                .save_point
+                .is_some_and(|sp| sp > inner.undo_stack.len())
+            {
                 inner.save_point = None;
             }
 
@@ -1064,18 +1062,9 @@ mod tests {
     struct PanickingUndoCommand;
 
     impl Command for PanickingUndoCommand {
-        fn execute(
-            &mut self,
-            _buffer: &mut TextBuffer,
-            _cursor: &mut (usize, usize),
-        ) {
-        }
+        fn execute(&mut self, _buffer: &mut TextBuffer, _cursor: &mut (usize, usize)) {}
 
-        fn undo(
-            &mut self,
-            _buffer: &mut TextBuffer,
-            _cursor: &mut (usize, usize),
-        ) {
+        fn undo(&mut self, _buffer: &mut TextBuffer, _cursor: &mut (usize, usize)) {
             let empty: Vec<u8> = Vec::new();
             let _ = empty[0];
         }
@@ -1101,10 +1090,9 @@ mod tests {
         // restore the default hook for the rest of the suite.
         let previous_hook = std::panic::take_hook();
         std::panic::set_hook(Box::new(|_| {}));
-        let outcome =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                history.undo(&mut buffer, &mut cursor)
-            }));
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            history.undo(&mut buffer, &mut cursor)
+        }));
         std::panic::set_hook(previous_hook);
         assert!(outcome.is_err(), "the command under test must panic");
 

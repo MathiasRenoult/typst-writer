@@ -281,6 +281,16 @@ pub fn vers_html(source: &str) -> String {
 /// Sans LibreOffice, l'erreur dit le geste : installer LibreOffice, ou
 /// exporter en Markdown.
 pub fn vers_docx(source: &str, cible: &Path) -> Result<(), String> {
+    vers_docx_projet(source, None, cible)
+}
+
+/// Le document, en DOCX, en copiant les images relatives du projet dans le
+/// dossier temporaire pour que LibreOffice puisse les incorporer.
+pub fn vers_docx_projet(
+    source: &str,
+    dossier_projet: Option<&Path>,
+    cible: &Path,
+) -> Result<(), String> {
     if !soffice_disponible() {
         return Err(message_absence());
     }
@@ -295,6 +305,9 @@ pub fn vers_docx(source: &str, cible: &Path) -> Result<(), String> {
     ));
     std::fs::create_dir_all(&atelier)
         .map_err(|e| format!("Le dossier de travail ne se crée pas : {e}."))?;
+    if let Some(projet) = dossier_projet {
+        copier_images_references(source, projet, &atelier);
+    }
     let entree = atelier.join("document.html");
     std::fs::write(&entree, vers_html(source))
         .map_err(|e| format!("Le HTML intermédiaire ne s'écrit pas : {e}."))?;
@@ -681,8 +694,42 @@ fn rangee_html(ligne: &str, entete: bool, numero: &mut usize) -> String {
     rangee
 }
 
+fn copier_images_references(source: &str, dossier_projet: &Path, atelier: &Path) {
+    for ligne in source.lines() {
+        let nu = ligne.trim();
+        if !nu.starts_with("![") {
+            continue;
+        }
+        let (_, cible) = decouper_image(nu);
+        let propre = cible.trim();
+        if propre.is_empty()
+            || propre.starts_with("http://")
+            || propre.starts_with("https://")
+            || propre.starts_with("data:")
+        {
+            continue;
+        }
+        let rel = Path::new(propre);
+        if rel.is_absolute()
+            || rel
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            continue;
+        }
+        let src_fichier = dossier_projet.join(rel);
+        let dst_fichier = atelier.join(rel);
+        if src_fichier.is_file() {
+            if let Some(parent) = dst_fichier.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::copy(&src_fichier, &dst_fichier);
+        }
+    }
+}
+
 fn decouper_image(ligne: &str) -> (String, String) {
-    let sans = ligne.trim_start_matches("![").trim_end_matches(']');
+    let sans = ligne.trim_start_matches("![").trim_end_matches(')');
     if let Some(ouvrante) = sans.find("](") {
         (
             sans[..ouvrante].to_string(),
@@ -1066,5 +1113,35 @@ Un paragraphe avec du texte et une note^[la note attachée] et une citation @dup
         let message = message_absence();
         assert!(message.contains("LibreOffice"), "{message}");
         assert!(message.contains("Markdown"), "{message}");
+    }
+
+    #[test]
+    fn decouper_image_et_html_retirent_la_parenthese_fermante() {
+        assert_eq!(
+            decouper_image("![Schéma central](images/schema.png)"),
+            (
+                "Schéma central".to_string(),
+                "images/schema.png".to_string()
+            )
+        );
+        let html = vers_html("![Schéma](images/a.png)\n");
+        assert!(html.contains(r#"<img src="images/a.png"/>"#), "{html}");
+        assert!(!html.contains("a.png)"), "{html}");
+    }
+
+    #[test]
+    fn copier_images_references_prepare_les_images_relatives_pour_docx() {
+        let base = std::env::temp_dir().join(format!("tw-test-docx-img-{}", std::process::id()));
+        let projet = base.join("projet");
+        let atelier = base.join("atelier");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(projet.join("images")).unwrap();
+        std::fs::create_dir_all(&atelier).unwrap();
+        std::fs::write(projet.join("images/fig.png"), b"PNG").unwrap();
+
+        copier_images_references("Texte\n![Fig](images/fig.png)\n", &projet, &atelier);
+        assert!(atelier.join("images/fig.png").is_file());
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

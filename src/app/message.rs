@@ -7,8 +7,33 @@ use std::sync::Arc;
 /// de l'application ne fait que le porter.
 pub use crate::editor::FormatAction;
 
-/// Une action du menu de texte du clic droit.
+/// Une action du menu contextuel d'un tableau Markdown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActionTableau {
+    InsererLigneDessus,
+    InsererLigneDessous,
+    DupliquerLigne,
+    DeplacerLigneHaut,
+    DeplacerLigneBas,
+    ViderLigne,
+    SupprimerLigne,
+    InsererColonneGauche,
+    InsererColonneDroite,
+    DupliquerColonne,
+    DeplacerColonneGauche,
+    DeplacerColonneDroite,
+    SupprimerColonne,
+    AlignerColonne(crate::langage::tableau::Alignement),
+    TrierColonneCroissant,
+    TrierColonneDecroissant,
+    FormaterTableau,
+    ViderCellule,
+    SortirTableau,
+    SupprimerTableau,
+}
+
+/// Une action du menu de texte du clic droit.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MenuContextuelAction {
     Copier,
     Couper,
@@ -16,6 +41,27 @@ pub enum MenuContextuelAction {
     ToutSelectionner,
     Annuler,
     Retablir,
+    Format(FormatAction),
+    NoteInserer,
+    Rechercher,
+}
+
+/// Une catégorie que le compteur de mots peut inclure ou exclure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OptionComptage {
+    CitationsBloc,
+    CitationsGuillemets,
+    Notes,
+    Titres,
+    TableauxLegendes,
+}
+
+/// Un préréglage rapide du compteur de mots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrereglageComptage {
+    Defaut,
+    ProseAuteur,
+    Tout,
 }
 
 /// Le format d'un export demandé depuis la bibliothèque.
@@ -113,6 +159,8 @@ pub enum Message {
     InsertCitation(String),
     /// Ouvre le composeur de citation au curseur, ou sur la citation qui s'y trouve.
     CitationOuvrir,
+    /// Transfère la notice consultée à l'étape page, sans écrire.
+    CitationDepuisPalette,
 
     /// Ouvre la fenêtre d'édition d'une référence.
     ModifierReference(String),
@@ -284,6 +332,9 @@ pub enum Message {
     /// Tab : prendre la référence choisie, ou valider la page saisie.
     ComposeurAvancer,
 
+    /// Maj+Tab ou bouton Retour : revenir de la page au choix de référence.
+    ComposeurRevenir,
+
     /// Entrée : insérer la note, et fermer.
     ComposeurTerminer,
 
@@ -309,7 +360,10 @@ pub enum Message {
     /// Va à un titre du sommaire (le rang dans la liste du document).
     GotoHeading(usize),
 
+    /// Ouvre ou focus le panneau de recherche (`Ctrl+F`).
     RechercheOuvrir,
+    /// Ouvre directement la recherche avec le champ Remplacer déplié (`Ctrl+H`).
+    RechercheOuvrirRemplacer,
 
     NormesNom(String),
     NormesAppliquer(String),
@@ -333,8 +387,15 @@ pub enum Message {
     TableauTitre(String),
     TableauRangs(String),
     TableauColonnes(String),
+    /// Choisit en un clic un format prédéfini dans la fenêtre de création.
+    TableauTailleRapide(usize, usize),
     TableauInserer,
     TableauAnnuler,
+    /// Exécute une action riche sur le tableau à l'offset donné (ou au curseur).
+    TableauAction {
+        offset: Option<usize>,
+        action: ActionTableau,
+    },
     /// Naviguer dans une cellule du tableau courant, puis l'aligner.
     TableauNaviguer(crate::langage::tableau::SensNavigation),
     /// Insérer une colonne vide à droite de la cellule courante.
@@ -368,7 +429,9 @@ pub enum Message {
     /// La table des matières, insérée au curseur (bug-report-10, 1.3).
     SommaireInserer,
     ReferenceBibliqueInserer,
+    BiblePassage(String),
     /// Le panneau de construction d'une citation biblique.
+    BiblePanneauDirect(String),
     BiblePanneauRecherche(String),
     BiblePanneauLivre(usize),
     BiblePanneauChapitre(String),
@@ -438,6 +501,9 @@ pub enum Message {
     PersonnePanneauOuvrir,
     PersonnePanneauFermer,
     PersonnePanneauRecherche(String),
+    /// Change l'étendue de la recherche : ce document, l'application ou tous
+    /// les projets.
+    PersonnePanneauPortee(crate::plugins::personnes::Portee),
     PersonnePanneauValiderRecherche,
     PersonnePanneauChoisir(String),
     PersonnePanneauNouvelle,
@@ -445,6 +511,9 @@ pub enum Message {
     PersonnePanneauExpression(String),
     PersonnePanneauEnregistrer,
     PersonnePanneauInserer,
+    PersonneCompletionDeplacer(isize),
+    PersonneCompletionAccepter(usize),
+    PersonneCompletionFermer,
     PersonnesCreer,
     PersonnesModifier(String),
     PersonnesSupprimer(String),
@@ -525,9 +594,40 @@ pub enum Message {
     /// Choisit explicitement le mode d'apparence.
     ParametresModeTheme(crate::base::theme::ThemeMode),
 
+    /// Ouvre ou referme le panneau rapide du compteur de mots.
+    CompteurBasculer,
+    /// Ferme le panneau du compteur de mots.
+    CompteurFermer,
+    /// Change la méthode de découpage des mots.
+    CompteurMode(crate::langage::volume::ModeComptage),
+    /// Active ou désactive une catégorie dans le compteur de mots.
+    CompteurOption(OptionComptage),
+    /// Applique un préréglage rapide au compteur de mots.
+    CompteurPrereglage(PrereglageComptage),
+
     /// Un clic sur une carte de la bibliothèque : ouvrir, ou sélectionner
     /// selon les modificateurs tenus.
     ProjetCliquer(std::path::PathBuf),
+    /// Bascule la sélection d'un document sans exiger Ctrl+clic.
+    BibliothequeSelectionBasculer(std::path::PathBuf),
+    /// Sélectionne tous les documents actuellement visibles dans la bibliothèque.
+    BibliothequeToutSelectionner,
+    /// Déplace tous les documents sélectionnés vers une étagère (vide = retirer).
+    SelectionEtagere(String),
+    /// Filtre la bibliothèque par étagère (`None` = toutes, `Some("")` = sans étagère).
+    BibliothequeFiltre(Option<String>),
+    /// Recherche instantanée dans la bibliothèque.
+    BibliothequeRecherche(String),
+    /// Change l'ordre de tri dans la bibliothèque.
+    BibliothequeTri(crate::app::state::TriBibliotheque),
+    /// Bascule entre la grille de couvertures et la liste compacte.
+    BibliothequeAffichage(crate::app::state::AffichageBibliotheque),
+    /// Annule un glisser-déposer en cours dans la bibliothèque.
+    BibliothequeDragAnnuler,
+    /// Ouvre ou referme le champ de création d'étagère du rail.
+    BibliothequeEtagereCreationOuvrir(bool),
+    /// Survol d'une carte dans la bibliothèque.
+    SurvolCarteBibliotheque(Option<std::path::PathBuf>),
     /// La sélection de la bibliothèque se vide.
     SelectionVider,
     /// Une étagère nouvelle se crée, même sans projet dedans.
@@ -535,6 +635,13 @@ pub enum Message {
     /// Une étagère monte ou descend dans l'ordre de la bibliothèque.
     EtagereMonter(String),
     EtagereDescendre(String),
+    /// Supprime une étagère (ses projets rejoignent « Sans étagère »).
+    EtagereSupprimer(String),
+    /// Renommage en place d'une étagère.
+    EtagereRenommerDebut(String),
+    EtagereRenommerChamp(String),
+    EtagereRenommerValider,
+    EtagereRenommerAnnuler,
     /// La fenêtre de normes pour les documents sélectionnés.
     SelectionNormes,
     NormesLotChoisir(String),
@@ -694,6 +801,7 @@ pub enum Message {
 
     DragCommencer(String),
     DragSurvol(String),
+    DragSortir(String),
     DragPoser(String),
 
     OngletChoisir(std::path::PathBuf),
@@ -770,10 +878,15 @@ pub enum Message {
     ExportDocx,
     /// La destination choisie pour le DOCX, `None` si annulé.
     ExportDocxChoisi(Option<std::path::PathBuf>),
+    /// Résultat asynchrone de la conversion DOCX (LibreOffice s'exécute hors UI).
+    ExportDocxTermine(std::path::PathBuf, Result<(), String>),
     ProjetRenommer(std::path::PathBuf),
     ProjetValider,
     ProjetAnnuler,
     ProjetSupprimer(std::path::PathBuf),
+
+    /// Ferme la bannière de notification active.
+    NoteFermer,
 
     /// Un clic avalé : le voile d'une fenêtre, qui ne doit rien laisser
     /// passer à ce qui est derrière.
@@ -855,6 +968,10 @@ pub enum Message {
 
     RechercheMotif(String),
     RechercheBasculerMode,
+    RechercheBasculerCasse,
+    RechercheBasculerMotEntier,
+    RechercheBasculerRemplacer,
+    RechercheBasculerListe,
     RechercheBasculerPortee,
     /// Ouvrir un résultat de recherche projet à sa position.
     RechercheProjetOuvrir(String, usize, usize),
@@ -928,6 +1045,15 @@ pub enum Message {
     /// Applique la copie de travail au projet.
     MiseEnPagePanneau(usize),
 
+    /// Filtre live du panneau des normes et des plugins.
+    MiseEnPageRecherche(String),
+
+    /// Saute vers un onglet donné (normes ou plugins) depuis la recherche.
+    MiseEnPageAller {
+        plugins: bool,
+        panneau: usize,
+    },
+
     MiseEnPageTypographieDefaut(String),
 
     MiseEnPageAppliquer,
@@ -969,7 +1095,12 @@ pub enum Message {
 
     /// Le mode de thème du système a été lu au démarrage ou a changé.
     SystemTheme(crate::design::theme::SystemMode),
+    FamillesDisponibles(Vec<String>),
 
+    AtelierChoisir(crate::app::atelier::Atelier),
+    RaccourciAffecter(crate::app::atelier::Geste, &'static str),
+    RaccourcisRetablir,
+    EspaceInsecable,
     /// Affiche ou masque la bibliothèque.
     ToggleSidebar,
 
@@ -1057,6 +1188,7 @@ impl Message {
             | Message::PersonnePanneauOuvrir
             | Message::PersonnePanneauFermer
             | Message::PersonnePanneauRecherche(_)
+            | Message::PersonnePanneauPortee(_)
             | Message::PersonnePanneauValiderRecherche
             | Message::PersonnePanneauChoisir(_)
             | Message::PersonnePanneauNouvelle
@@ -1064,6 +1196,9 @@ impl Message {
             | Message::PersonnePanneauExpression(_)
             | Message::PersonnePanneauEnregistrer
             | Message::PersonnePanneauInserer
+            | Message::PersonneCompletionDeplacer(_)
+            | Message::PersonneCompletionAccepter(_)
+            | Message::PersonneCompletionFermer
             | Message::PersonnesCreer
             | Message::PersonnesModifier(_)
             | Message::PersonnesSupprimer(_)
@@ -1075,6 +1210,8 @@ impl Message {
             | Message::EditionPersonneFermer => Some(crate::base::valeurs::CLE_PERSONNES),
 
             Message::ReferenceBibliqueInserer
+            | Message::BiblePassage(_)
+            | Message::BiblePanneauDirect(_)
             | Message::BiblePanneauRecherche(_)
             | Message::BiblePanneauLivre(_)
             | Message::BiblePanneauChapitre(_)
@@ -1124,6 +1261,7 @@ impl Message {
             | Message::ReferencesRechercheBascule
             | Message::SurvolReference(_)
             | Message::ModifierReference(_)
+            | Message::CitationDepuisPalette
             | Message::CitationOuvrir => Some(crate::base::valeurs::CLE_BIBLIOGRAPHIE),
 
             Message::ChartOuvrir

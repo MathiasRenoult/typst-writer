@@ -28,11 +28,12 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         }
         Message::PickerCouleurFermer => {
             state.picker_couleur = None;
-            Task::none()
+            crate::app::palette::redonner_le_clavier(state)
         }
         Message::PickerCouleurTeinte(teinte) => {
             if let Some(picker) = state.picker_couleur.as_mut() {
                 picker.teinte = teinte;
+                picker.hex_saisi = None;
             }
             Task::none()
         }
@@ -40,6 +41,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             if let Some(picker) = state.picker_couleur.as_mut() {
                 picker.saturation = saturation;
                 picker.valeur = valeur;
+                picker.hex_saisi = None;
             }
             Task::none()
         }
@@ -158,6 +160,15 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::PickerCouleurAppliquer => {
+            if let Some(picker) = state.picker_couleur.as_ref()
+                && let Some(ref brut) = picker.hex_saisi
+                && crate::ui::picker_couleur::hex_vers_hsv(brut).is_none()
+            {
+                state.note = Some(crate::app::state::Note::erreur(
+                    "Code couleur invalide : utilisez le format #rgb ou #rrggbb.".to_string(),
+                ));
+                return Task::none();
+            }
             let Some(picker) = state.picker_couleur.take() else {
                 return Task::none();
             };

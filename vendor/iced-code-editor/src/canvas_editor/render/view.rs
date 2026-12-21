@@ -5,9 +5,7 @@ use iced::advanced::input_method;
 use iced::alignment;
 use iced::mouse;
 use iced::widget::canvas::Canvas;
-use iced::widget::{
-    Column, MouseArea, Row, Scrollable, Space, container, scrollable, text,
-};
+use iced::widget::{Column, MouseArea, Row, Scrollable, Space, container, scrollable, text};
 use iced::{Background, Border, Color, Element, Length, Rectangle, Shadow};
 use iced_aw::ContextMenu;
 
@@ -31,10 +29,7 @@ const STICKY_SEPARATOR_WIDTH: f32 = 1.0;
 
 /// Builds the transparent-container scrollable style shared by the canvas
 /// editor's vertical and horizontal scrollbars.
-fn canvas_scrollbar_style(
-    scrollbar_bg: Color,
-    scroller_color: Color,
-) -> scrollable::Style {
+fn canvas_scrollbar_style(scrollbar_bg: Color, scroller_color: Color) -> scrollable::Style {
     scrollable::Style {
         container: container::Style {
             background: Some(Background::Color(Color::TRANSPARENT)),
@@ -86,9 +81,7 @@ impl CodeEditor {
         let scrollbar_bg = self.style.scrollbar_background;
         let scroller_color = self.style.scroller_color;
 
-        move |_theme, _status| {
-            canvas_scrollbar_style(scrollbar_bg, scroller_color)
-        }
+        move |_theme, _status| canvas_scrollbar_style(scrollbar_bg, scroller_color)
     }
 
     /// Creates the canvas widget wrapped in a scrollable container.
@@ -100,10 +93,7 @@ impl CodeEditor {
     /// # Returns
     ///
     /// A configured scrollable widget containing the canvas
-    fn create_canvas_with_scrollable(
-        &self,
-        canvas_height: f32,
-    ) -> Scrollable<'_, Message> {
+    fn create_canvas_with_scrollable(&self, canvas_height: f32) -> Scrollable<'_, Message> {
         let canvas = Canvas::new(self)
             .width(Length::Fill)
             .height(Length::Fixed(canvas_height));
@@ -132,10 +122,7 @@ impl CodeEditor {
     /// # Returns
     ///
     /// `true` if a horizontal scrollbar is needed, `false` otherwise
-    pub(crate) fn should_show_horizontal_scrollbar(
-        &self,
-        max_content_width: f32,
-    ) -> bool {
+    pub(crate) fn should_show_horizontal_scrollbar(&self, max_content_width: f32) -> bool {
         !self.wrap_enabled && max_content_width > self.last_canvas_width.get()
     }
 
@@ -148,10 +135,7 @@ impl CodeEditor {
     /// # Returns
     ///
     /// `Some(element)` if a horizontal scrollbar is needed, `None` otherwise
-    fn create_horizontal_scrollbar(
-        &self,
-        max_content_width: f32,
-    ) -> Option<Element<'_, Message>> {
+    fn create_horizontal_scrollbar(&self, max_content_width: f32) -> Option<Element<'_, Message>> {
         if !self.should_show_horizontal_scrollbar(max_content_width) {
             return None;
         }
@@ -160,7 +144,9 @@ impl CodeEditor {
         let scroller_color = self.style.scroller_color;
 
         let h_scrollable = Scrollable::new(
-            Space::new().width(Length::Fixed(max_content_width)).height(0.0),
+            Space::new()
+                .width(Length::Fixed(max_content_width))
+                .height(0.0),
         )
         .id(self.horizontal_scrollable_id.clone())
         .width(Length::Fill)
@@ -169,9 +155,7 @@ impl CodeEditor {
             scrollable::Scrollbar::new(),
         ))
         .on_scroll(Message::HorizontalScrolled)
-        .style(move |_theme, _status| {
-            canvas_scrollbar_style(scrollbar_bg, scroller_color)
-        });
+        .style(move |_theme, _status| canvas_scrollbar_style(scrollbar_bg, scroller_color));
 
         Some(h_scrollable.into())
     }
@@ -181,21 +165,17 @@ impl CodeEditor {
     /// # Returns
     ///
     /// Some(container) if line numbers are enabled, None otherwise
-    fn create_gutter_container(
-        &self,
-    ) -> Option<container::Container<'_, Message>> {
+    fn create_gutter_container(&self) -> Option<container::Container<'_, Message>> {
         if self.line_numbers_enabled {
             let gutter_background = self.style.gutter_background;
             Some(
-                container(
-                    Space::new().width(Length::Fill).height(Length::Fill),
-                )
-                .width(Length::Fixed(GUTTER_WIDTH))
-                .height(Length::Fill)
-                .style(move |_| container::Style {
-                    background: Some(Background::Color(gutter_background)),
-                    ..container::Style::default()
-                }),
+                container(Space::new().width(Length::Fill).height(Length::Fill))
+                    .width(Length::Fixed(GUTTER_WIDTH))
+                    .height(Length::Fill)
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(gutter_background)),
+                        ..container::Style::default()
+                    }),
             )
         } else {
             None
@@ -207,9 +187,7 @@ impl CodeEditor {
     /// # Returns
     ///
     /// The code background container widget
-    fn create_code_background_container(
-        &self,
-    ) -> container::Container<'_, Message> {
+    fn create_code_background_container(&self) -> container::Container<'_, Message> {
         let background_color = self.style.background;
         container(Space::new().width(Length::Fill).height(Length::Fill))
             .width(Length::Fill)
@@ -229,15 +207,19 @@ impl CodeEditor {
         container(
             Row::new()
                 .push(
-                    text(left_text).size(self.font_size).style(move |_| {
-                        text::Style { color: Some(text_color) }
-                    }),
+                    text(left_text)
+                        .size(self.font_size)
+                        .style(move |_| text::Style {
+                            color: Some(text_color),
+                        }),
                 )
                 .push(Space::new().width(Length::Fill))
                 .push(
-                    text(right_text).size(self.font_size).style(move |_| {
-                        text::Style { color: Some(text_color) }
-                    }),
+                    text(right_text)
+                        .size(self.font_size)
+                        .style(move |_| text::Style {
+                            color: Some(text_color),
+                        }),
                 ),
         )
         .padding([2, 8])
@@ -275,17 +257,11 @@ impl CodeEditor {
     /// # Returns
     ///
     /// A rectangle representing the cursor position for IME
-    fn calculate_ime_cursor_rect(
-        &self,
-        visual_lines: &[wrapping::VisualLine],
-    ) -> Rectangle {
+    fn calculate_ime_cursor_rect(&self, visual_lines: &[wrapping::VisualLine]) -> Rectangle {
         let ime_enabled = self.is_focused() && self.has_canvas_focus;
 
         if !ime_enabled {
-            return Rectangle::new(
-                iced::Point::new(0.0, 0.0),
-                Size::new(0.0, 0.0),
-            );
+            return Rectangle::new(iced::Point::new(0.0, 0.0), Size::new(0.0, 0.0));
         }
 
         if let Some(cursor_visual) = WrappingCalculator::logical_to_visual(
@@ -295,27 +271,22 @@ impl CodeEditor {
         ) {
             let vl = &visual_lines[cursor_visual];
             let line_content = self.buffer.line(vl.logical_line);
-            let prefix_len =
-                self.cursors.primary_position().1.saturating_sub(vl.start_col);
-            let prefix_text: String = line_content
-                .chars()
-                .skip(vl.start_col)
-                .take(prefix_len)
-                .collect();
-            let cursor_x = self.gutter_width()
-                + 5.0
-                + crate::canvas_editor::measure_text_width(
-                    &prefix_text,
-                    self.full_char_width,
-                    self.char_width,
-                )
-                - self.horizontal_scroll_offset;
+            let (cursor_x_content, _) = super::text::calculate_segment_geometry(
+                line_content,
+                &crate::canvas_editor::marques::MarquesLigne::new(&self.marques, vl.logical_line),
+                vl.start_col,
+                self.cursors.primary_position().1,
+                self.cursors.primary_position().1,
+                self.gutter_width() + 5.0,
+                self.full_char_width,
+                self.char_width,
+            );
+            let cursor_x = cursor_x_content - self.horizontal_scroll_offset;
 
             // Calculate visual Y position relative to the viewport
             // We subtract viewport_scroll because the content is scrolled up/down
             // but the cursor position sent to IME must be relative to the visible area
-            let cursor_y = (cursor_visual as f32 * self.line_height)
-                - self.viewport_scroll;
+            let cursor_y = (cursor_visual as f32 * self.line_height) - self.viewport_scroll;
 
             Rectangle::new(
                 iced::Point::new(cursor_x, cursor_y + 2.0),
@@ -369,13 +340,10 @@ impl CodeEditor {
 
         // Keep the fold margin empty: a pinned header is not where the user
         // folds, and a chevron there would invite a click that does nothing.
-        row = row
-            .push(Space::new().width(Length::Fixed(self.fold_margin_width())));
-        row =
-            row.push(Space::new().width(Length::Fixed(CODE_TEXT_LEFT_PADDING)));
+        row = row.push(Space::new().width(Length::Fixed(self.fold_margin_width())));
+        row = row.push(Space::new().width(Length::Fixed(CODE_TEXT_LEFT_PADDING)));
 
-        let spans =
-            self.highlighted_line_cached(line, syntax, theme, syntax_set);
+        let spans = self.highlighted_line_cached(line, syntax, theme, syntax_set);
         let mut code = Row::new();
         for (color, content) in spans.iter() {
             let color = *color;
@@ -430,8 +398,7 @@ impl CodeEditor {
         // Same first-visible-line formula the canvas layer uses. The topmost
         // entry is a *visual* line, so it must be mapped back to a logical one:
         // wrapping and collapsed folds make the two indices diverge.
-        let first_visible =
-            (self.viewport_scroll / self.line_height).floor() as usize;
+        let first_visible = (self.viewport_scroll / self.line_height).floor() as usize;
         let top_line = visual_lines.get(first_visible)?.logical_line;
 
         // `block_regions`, not `foldable_regions`: the blocks a line sits in
@@ -454,9 +421,7 @@ impl CodeEditor {
 
         let mut column = Column::new();
         for line in headers {
-            column = column.push(
-                self.create_sticky_header_row(line, syntax_set, syntax, theme),
-            );
+            column = column.push(self.create_sticky_header_row(line, syntax_set, syntax, theme));
         }
 
         let background = self.style.gutter_background;
@@ -498,12 +463,11 @@ impl CodeEditor {
     fn create_ime_layer(&self, cursor_rect: Rectangle) -> Element<'_, Message> {
         let ime_enabled = self.is_focused() && self.has_canvas_focus;
 
-        let preedit =
-            self.ime_preedit.as_ref().map(|p| input_method::Preedit {
-                content: p.content.clone(),
-                selection: p.selection.clone(),
-                text_size: None,
-            });
+        let preedit = self.ime_preedit.as_ref().map(|p| input_method::Preedit {
+            content: p.content.clone(),
+            selection: p.selection.clone(),
+            text_size: None,
+        });
 
         let ime_layer = ImeRequester::new(ime_enabled, cursor_rect, preedit);
         iced::Element::new(ime_layer)
@@ -548,14 +512,13 @@ impl CodeEditor {
         let background_row = self.create_background_layer();
 
         // Build editor stack: backgrounds + scrollable
-        let mut editor_stack =
-            iced::widget::Stack::new().push(background_row).push(scrollable);
+        let mut editor_stack = iced::widget::Stack::new()
+            .push(background_row)
+            .push(scrollable);
 
         // Pin the enclosing block headers above the viewport. This goes right
         // above the scrollable so the dialogs pushed below stay on top of it.
-        if let Some(sticky_layer) =
-            self.create_sticky_scroll_layer(visual_lines.as_ref())
-        {
+        if let Some(sticky_layer) = self.create_sticky_scroll_layer(visual_lines.as_ref()) {
             editor_stack = editor_stack.push(sticky_layer);
         }
 
@@ -568,8 +531,7 @@ impl CodeEditor {
 
         // Add search dialog overlay if open
         if self.search_state.is_open {
-            let search_dialog =
-                search_dialog::view(&self.search_state, &self.translations);
+            let search_dialog = search_dialog::view(&self.search_state, &self.translations);
 
             // Position the dialog in top-right corner with 20px margin
             let positioned_dialog = container(
@@ -586,10 +548,8 @@ impl CodeEditor {
 
         // Add the compact go-to-line dialog in the top center.
         if self.goto_line_state.is_open {
-            let goto_line_dialog = goto_line_dialog::view(
-                &self.goto_line_state,
-                self.buffer.line_count(),
-            );
+            let goto_line_dialog =
+                goto_line_dialog::view(&self.goto_line_state, self.buffer.line_count());
             let positioned_dialog = container(
                 Row::new()
                     .push(Space::new().width(Length::Fill))
@@ -635,8 +595,7 @@ impl CodeEditor {
         // itself at the right-click location. The canvas still receives the
         // right-click event so it can preserve or reposition the selection.
         let action_context = self.action_context();
-        let custom_context_menu_entries =
-            self.custom_context_menu_entries().to_vec();
+        let custom_context_menu_entries = self.custom_context_menu_entries().to_vec();
         let default_context_menu_enabled = self.default_context_menu_enabled();
         let translations = self.translations;
         let editor_container: Element<'_, Message> = if self.host_context_menu_enabled() {
@@ -664,10 +623,11 @@ impl CodeEditor {
             // wrapping is enabled (the default), especially after every edit in
             // a large file.
             let max_content_width = self.max_content_width();
-            if let Some(h_scrollbar) =
-                self.create_horizontal_scrollbar(max_content_width)
-            {
-                Column::new().push(editor_container).push(h_scrollbar).into()
+            if let Some(h_scrollbar) = self.create_horizontal_scrollbar(max_content_width) {
+                Column::new()
+                    .push(editor_container)
+                    .push(h_scrollbar)
+                    .into()
             } else {
                 editor_container
             }
@@ -726,8 +686,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_should_show_horizontal_scrollbar_after_reset_with_known_canvas_width()
-     {
+    fn test_should_show_horizontal_scrollbar_after_reset_with_known_canvas_width() {
         // Regression test for issue #26: a prior real `draw()` call already
         // recorded the true (narrow) canvas width before `reset()` swaps in
         // wide content that never overflows vertically. The decision must use
@@ -785,21 +744,19 @@ mod tests {
         assert_eq!(rail.scroller.background, iced::Background::Color(scroller));
         assert_eq!(rail.border.radius, iced::border::Radius::from(4.0));
         assert!(rail.border.width.abs() < f32::EPSILON);
-        assert_eq!(
-            rail.scroller.border.radius,
-            iced::border::Radius::from(4.0)
-        );
+        assert_eq!(rail.scroller.border.radius, iced::border::Radius::from(4.0));
     }
 
     #[test]
     fn test_sticky_layer_absent_when_disabled() {
-        let mut editor =
-            CodeEditor::new("fn main() {\n    let x = 1;\n}", "rs");
+        let mut editor = CodeEditor::new("fn main() {\n    let x = 1;\n}", "rs");
         editor.set_sticky_scroll_enabled(false);
         let visual_lines = editor.visual_lines_cached(editor.viewport_width);
 
         assert!(
-            editor.create_sticky_scroll_layer(visual_lines.as_ref()).is_none()
+            editor
+                .create_sticky_scroll_layer(visual_lines.as_ref())
+                .is_none()
         );
     }
 
@@ -810,21 +767,22 @@ mod tests {
         let visual_lines = editor.visual_lines_cached(editor.viewport_width);
 
         assert!(
-            editor.create_sticky_scroll_layer(visual_lines.as_ref()).is_none()
+            editor
+                .create_sticky_scroll_layer(visual_lines.as_ref())
+                .is_none()
         );
     }
 
     #[test]
     fn test_sticky_layer_absent_at_top_of_file() {
         // Scrolled to the top, the header is on screen and must not be pinned.
-        let editor = CodeEditor::new(
-            "fn main() {\n    let x = 1;\n    let y = 2;\n}",
-            "rs",
-        );
+        let editor = CodeEditor::new("fn main() {\n    let x = 1;\n    let y = 2;\n}", "rs");
         let visual_lines = editor.visual_lines_cached(editor.viewport_width);
 
         assert!(
-            editor.create_sticky_scroll_layer(visual_lines.as_ref()).is_none()
+            editor
+                .create_sticky_scroll_layer(visual_lines.as_ref())
+                .is_none()
         );
     }
 
@@ -834,16 +792,15 @@ mod tests {
         // `sticky_scroll::tests::test_headroom_survives_code_folding_being_disabled`:
         // the layer is built from `block_regions`, so turning folding off
         // removes the chevrons and leaves the pinned headers alone.
-        let mut editor = CodeEditor::new(
-            "fn main() {\n    let x = 1;\n    let y = 2;\n}",
-            "rs",
-        );
+        let mut editor = CodeEditor::new("fn main() {\n    let x = 1;\n    let y = 2;\n}", "rs");
         editor.set_folding_enabled(false);
         editor.viewport_scroll = editor.line_height();
         let visual_lines = editor.visual_lines_cached(editor.viewport_width);
 
         assert!(
-            editor.create_sticky_scroll_layer(visual_lines.as_ref()).is_some()
+            editor
+                .create_sticky_scroll_layer(visual_lines.as_ref())
+                .is_some()
         );
     }
 
@@ -878,7 +835,9 @@ mod tests {
         let visual_lines = editor.visual_lines_cached(editor.viewport_width);
 
         assert!(
-            editor.create_sticky_scroll_layer(visual_lines.as_ref()).is_some(),
+            editor
+                .create_sticky_scroll_layer(visual_lines.as_ref())
+                .is_some(),
             "a continuation segment is still inside both enclosing blocks"
         );
         // Both headers, so the layer really resolved logical line 2 and not
@@ -888,17 +847,16 @@ mod tests {
 
     #[test]
     fn test_sticky_layer_present_when_scrolled_into_block() {
-        let mut editor = CodeEditor::new(
-            "fn main() {\n    let x = 1;\n    let y = 2;\n}",
-            "rs",
-        );
+        let mut editor = CodeEditor::new("fn main() {\n    let x = 1;\n    let y = 2;\n}", "rs");
         // Scroll so the second line is the topmost visible one, putting the
         // viewport inside the `fn` block.
         editor.viewport_scroll = editor.line_height();
         let visual_lines = editor.visual_lines_cached(editor.viewport_width);
 
         assert!(
-            editor.create_sticky_scroll_layer(visual_lines.as_ref()).is_some()
+            editor
+                .create_sticky_scroll_layer(visual_lines.as_ref())
+                .is_some()
         );
     }
 

@@ -168,15 +168,7 @@ pub(crate) fn largeur_troncon(
     texte
         .chars()
         .enumerate()
-        .map(|(i, c)| {
-            largeur_caractere(
-                c,
-                col_premier + i,
-                marques,
-                full_char_width,
-                char_width,
-            )
-        })
+        .map(|(i, c)| largeur_caractere(c, col_premier + i, marques, full_char_width, char_width))
         .sum()
 }
 

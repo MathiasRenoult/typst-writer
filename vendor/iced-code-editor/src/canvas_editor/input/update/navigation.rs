@@ -66,20 +66,29 @@ impl CodeEditor {
 
     /// Handles Home key press.
     ///
-    /// Moves the cursor to the start of the current line.
-    ///
-    /// # Arguments
-    ///
-    /// * `shift_pressed` - Whether Shift is held (for selection)
-    ///
-    /// # Returns
-    ///
-    /// A `Task<Message>` that scrolls to keep the cursor visible (including
-    /// horizontal scroll back to x=0 when wrap is disabled)
+    /// Moves the cursor to the start of the current visual line when wrapping is
+    /// enabled (or the logical line otherwise).
     pub(crate) fn handle_home(&mut self, shift_pressed: bool) -> Task<Message> {
         self.begin_navigation(shift_pressed);
-        for cursor in self.cursors.as_mut_slice() {
-            cursor.position.1 = 0;
+        if self.wrap_enabled {
+            let visual_lines = self.visual_lines_cached(self.largeur_vue_effective());
+            for cursor in self.cursors.as_mut_slice() {
+                if let Some(vl_idx) =
+                    super::super::super::render::wrapping::WrappingCalculator::logical_to_visual(
+                        &visual_lines,
+                        cursor.position.0,
+                        cursor.position.1,
+                    )
+                {
+                    cursor.position.1 = visual_lines[vl_idx].start_col;
+                } else {
+                    cursor.position.1 = 0;
+                }
+            }
+        } else {
+            for cursor in self.cursors.as_mut_slice() {
+                cursor.position.1 = 0;
+            }
         }
         self.cursors.sort_and_merge();
         self.finish_navigation_operation();
@@ -88,54 +97,68 @@ impl CodeEditor {
 
     /// Handles End key press.
     ///
-    /// Moves the cursor to the end of the current line.
-    ///
-    /// # Arguments
-    ///
-    /// * `shift_pressed` - Whether Shift is held (for selection)
-    ///
-    /// # Returns
-    ///
-    /// A `Task<Message>` that scrolls to keep the cursor visible (including
-    /// horizontal scroll to end of line when wrap is disabled)
+    /// Moves the cursor to the end of the current visual line when wrapping is
+    /// enabled (staying before any trailing break space so the caret stays on
+    /// the current visual row).
     pub(crate) fn handle_end(&mut self, shift_pressed: bool) -> Task<Message> {
         self.begin_navigation(shift_pressed);
-        for cursor in self.cursors.as_mut_slice() {
-            cursor.position.1 = self.buffer.line_len(cursor.position.0);
+        if self.wrap_enabled {
+            let visual_lines = self.visual_lines_cached(self.largeur_vue_effective());
+            for cursor in self.cursors.as_mut_slice() {
+                let logical_end = self.buffer.line_len(cursor.position.0);
+                if let Some(vl_idx) =
+                    super::super::super::render::wrapping::WrappingCalculator::logical_to_visual(
+                        &visual_lines,
+                        cursor.position.0,
+                        cursor.position.1,
+                    )
+                {
+                    let vl = &visual_lines[vl_idx];
+                    if vl.end_col < logical_end {
+                        cursor.position.1 = vl.end_col.saturating_sub(1).max(vl.start_col);
+                    } else {
+                        cursor.position.1 = logical_end;
+                    }
+                } else {
+                    cursor.position.1 = logical_end;
+                }
+            }
+        } else {
+            for cursor in self.cursors.as_mut_slice() {
+                cursor.position.1 = self.buffer.line_len(cursor.position.0);
+            }
         }
         self.cursors.sort_and_merge();
         self.finish_navigation_operation();
         self.scroll_to_cursor()
     }
 
-    /// Handles Ctrl+Home key press.
-    ///
-    /// Moves the cursor to the beginning of the document.
-    ///
-    /// # Returns
-    ///
-    /// A `Task<Message>` that scrolls to keep the cursor visible
+    /// Handles Ctrl+Home key press (and `Ctrl+Shift+Home` when Shift is held).
     pub(crate) fn handle_ctrl_home(&mut self) -> Task<Message> {
-        // Move cursor to the beginning of the document
-        self.begin_navigation(false);
-        self.cursors.set_single((0, 0));
+        let shift = self.modifiers.get().shift();
+        self.begin_navigation(shift);
+        if shift {
+            self.cursors.remove_all_but_primary();
+            self.cursors.primary_mut().position = (0, 0);
+        } else {
+            self.cursors.set_single((0, 0));
+        }
         self.finish_navigation_operation();
         self.scroll_to_cursor()
     }
 
-    /// Handles Ctrl+End key press.
-    ///
-    /// Moves the cursor to the end of the document.
-    ///
-    /// # Returns
-    ///
-    /// A `Task<Message>` that scrolls to keep the cursor visible
+    /// Handles Ctrl+End key press (and `Ctrl+Shift+End` when Shift is held).
     pub(crate) fn handle_ctrl_end(&mut self) -> Task<Message> {
-        // Move cursor to the end of the document
-        self.begin_navigation(false);
+        let shift = self.modifiers.get().shift();
+        self.begin_navigation(shift);
         let last_line = self.buffer.line_count().saturating_sub(1);
         let last_col = self.buffer.line_len(last_line);
-        self.cursors.set_single((last_line, last_col));
+        if shift {
+            self.cursors.remove_all_but_primary();
+            self.cursors.primary_mut().position = (last_line, last_col);
+        } else {
+            self.cursors.set_single((last_line, last_col));
+        }
         self.finish_navigation_operation();
         self.scroll_to_cursor()
     }
@@ -151,10 +174,7 @@ impl CodeEditor {
     /// # Returns
     ///
     /// A `Task<Message>` that scrolls to keep the cursor visible
-    pub(crate) fn handle_page_up(
-        &mut self,
-        shift_pressed: bool,
-    ) -> Task<Message> {
+    pub(crate) fn handle_page_up(&mut self, shift_pressed: bool) -> Task<Message> {
         self.begin_navigation(shift_pressed);
         self.page_up();
         self.finish_navigation_operation();
@@ -172,10 +192,7 @@ impl CodeEditor {
     /// # Returns
     ///
     /// A `Task<Message>` that scrolls to keep the cursor visible
-    pub(crate) fn handle_page_down(
-        &mut self,
-        shift_pressed: bool,
-    ) -> Task<Message> {
+    pub(crate) fn handle_page_down(&mut self, shift_pressed: bool) -> Task<Message> {
         self.begin_navigation(shift_pressed);
         self.page_down();
         self.finish_navigation_operation();
@@ -192,11 +209,7 @@ impl CodeEditor {
     /// # Returns
     ///
     /// A `Task<Message>` that scrolls to keep the cursor visible
-    pub(crate) fn handle_goto_position(
-        &mut self,
-        line: usize,
-        col: usize,
-    ) -> Task<Message> {
+    pub(crate) fn handle_goto_position(&mut self, line: usize, col: usize) -> Task<Message> {
         // End grouping on navigation command
         self.end_grouping_if_active();
         self.set_cursor(line, col)
@@ -453,10 +466,7 @@ mod tests {
             assert!(editor.is_grouping, "{message:?}: nothing to close");
 
             let _ = editor.update(&message);
-            assert!(
-                !editor.is_grouping,
-                "{message:?} left the undo group open"
-            );
+            assert!(!editor.is_grouping, "{message:?} left the undo group open");
         }
     }
 

@@ -32,15 +32,15 @@ La carte propose deux champs facultatifs :
 | **Titre du document** | la valeur `titre` de `metadonnees.toml`, utilisée par la page de titre et les en-têtes |
 | **Votre nom** | la valeur `auteur` de `metadonnees.toml`, utilisée par la page de titre et les en-têtes |
 
-**Commencer à écrire** enregistre les valeurs non vides et ouvre le document.
+**Commencer à écrire** enregistre les valeurs non vides, active la page de
+titre et amorce un premier `# Introduction` si le document est encore vide.
 **Plus tard** ferme l'accueil sans écrire de métadonnées. `Échap` fait la même
 chose que **Plus tard**. Rien n'est obligatoire : les deux champs peuvent
 rester vides.
 
-Les valeurs se retrouvent ensuite dans **Normes → Métadonnées**, où elles se
-modifient comme les autres quick parts. Le `titre` est tenu par la page de
-titre et ne s'affiche pas dans la liste des quick parts visibles ; `auteur`
-reste une quick part ordinaire, disponible aussi dans les en-têtes.
+Le **Titre du document** et les autres métadonnées restent modifiables à tout
+moment en haut de **Normes → Métadonnées** ; `auteur` reste également disponible
+comme quick part dans le texte et les en-têtes.
 
 ## Le projet
 

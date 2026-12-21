@@ -3,8 +3,8 @@
 use crate::app::Message;
 use crate::app::state::State;
 use crate::plugins::bible::TriReferences;
-use crate::ui::theme::{self, Palette};
-use iced::widget::{Space, button, column, row, text};
+use crate::ui::theme;
+use iced::widget::{Space, button, column, row};
 use iced::{Element, Length};
 
 /// Le panneau : combien de références, lesquelles, et le geste d'index.
@@ -18,29 +18,33 @@ pub fn view(state: &State) -> Element<'_, Message> {
         .collect::<Vec<_>>();
 
     let entete = row![
-        text(format!("{} références", references.len())).size(15),
+        palette
+            .label_gras(format!("{} références", references.len()))
+            .size(theme::jetons::TITRE),
         Space::new().width(Length::Fill),
-        text(match state.plugins.bible.tri {
-            TriReferences::Apparition => "ordre du document",
-            TriReferences::Canonique => "ordre canonique",
-        })
-        .size(11)
-        .color(palette.text_muted),
+        palette
+            .label(match state.plugins.bible.tri {
+                TriReferences::Apparition => "ordre du document",
+                TriReferences::Canonique => "ordre canonique",
+            })
+            .size(theme::jetons::DETAIL)
+            .color(palette.text_muted),
     ]
-    .spacing(8)
+    .spacing(theme::jetons::PAS)
     .align_y(iced::Alignment::Center);
 
     let mut lignes: Vec<Element<'_, Message>> = Vec::new();
     if references.is_empty() {
         lignes.push(
-            text(if stats.par_reference.is_empty() {
-                "Aucune référence biblique citée dans ce document."
-            } else {
-                "Aucune référence ne correspond à la recherche."
-            })
-            .size(11)
-            .color(palette.text_muted)
-            .into(),
+            palette
+                .label(if stats.par_reference.is_empty() {
+                    "Aucune référence biblique citée dans ce document."
+                } else {
+                    "Aucune référence ne correspond à la recherche."
+                })
+                .size(theme::jetons::DETAIL)
+                .color(palette.text_muted)
+                .into(),
         );
     } else {
         for (reference, nombre) in references {
@@ -48,15 +52,21 @@ pub fn view(state: &State) -> Element<'_, Message> {
             lignes.push(
                 button(
                     row![
-                        text(reference).width(Length::Fill),
-                        text(format!("×{nombre}")).size(11),
+                        palette
+                            .label(reference)
+                            .size(theme::jetons::CORPS)
+                            .width(Length::Fill),
+                        palette
+                            .label(format!("×{nombre}"))
+                            .size(theme::jetons::DETAIL)
+                            .color(palette.text_muted),
                     ]
-                    .spacing(8)
+                    .spacing(theme::jetons::PAS)
                     .align_y(iced::Alignment::Center),
                 )
                 .width(Length::Fill)
                 .padding([4, 6])
-                .style(move |_, statut| bouton_style(statut, palette))
+                .style(move |_, statut| theme::bouton_liste(statut, palette, false))
                 .on_press(Message::BibleAllerReference(cible))
                 .into(),
             );
@@ -107,21 +117,6 @@ fn ordonnees(
             });
             references
         }
-    }
-}
-
-fn bouton_style(statut: button::Status, palette: Palette) -> button::Style {
-    button::Style {
-        background: match statut {
-            button::Status::Hovered | button::Status::Pressed => Some(palette.surface_hover.into()),
-            _ => None,
-        },
-        text_color: palette.text,
-        border: iced::Border {
-            radius: theme::jetons::RAYON.into(),
-            ..Default::default()
-        },
-        ..Default::default()
     }
 }
 

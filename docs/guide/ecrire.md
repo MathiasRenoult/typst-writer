@@ -7,9 +7,8 @@ facette de l'écriture a sa page, avec ses exemples et ses pièges.
 ## Le contrat de base
 
 - une ligne non vide est un paragraphe ;
-- une ligne vide entre deux paragraphes est une respiration volontaire ;
-- deux lignes vides entre deux paragraphes — trois sauts de ligne — sont un
-  saut de page ;
+- une ou plusieurs lignes vides entre deux paragraphes sont une respiration
+  volontaire ;
 - `===` seul sur sa ligne est le saut de page explicite, reconnu partout ;
 - une balise ou une directive s'écrit avec **deux accolades** : `{{…}}` ;
 - tout ce qui n'est pas reconnu reste du texte : une ancienne graphie ne

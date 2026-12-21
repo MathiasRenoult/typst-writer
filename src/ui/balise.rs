@@ -4,7 +4,7 @@
 //! couvre les balises dont les champs tiennent en une ligne. Le même schéma
 //! produit le texte canonique inséré, donc l'aperçu ne peut pas mentir.
 
-use iced::widget::{Space, button, column, container, row, scrollable, text_input};
+use iced::widget::{Space, button, column, container, row, scrollable};
 use iced::{Element, Length};
 
 use crate::app::Message;
@@ -26,10 +26,9 @@ pub fn view(state: &State) -> Element<'_, Message> {
                     .label(champ.libelle)
                     .size(theme::jetons::DETAIL)
                     .color(palette.text_muted),
-                text_input(champ.libelle, &champ.valeur)
+                theme::champ(palette, champ.libelle, &champ.valeur)
                     .id(BaliseDialogue::id_champ(rang))
                     .on_input(move |valeur| Message::BaliseChamp(champ.cle.to_string(), valeur))
-                    .padding(6)
                     .width(Length::Fill),
             ]
             .spacing(2),
@@ -45,6 +44,9 @@ pub fn view(state: &State) -> Element<'_, Message> {
         }
         TagId::Glossaire => {
             champs = champs.push(termes_glossaire(state, palette));
+        }
+        TagId::Place => {
+            champs = champs.push(choix_position(palette));
         }
         _ => {}
     }
@@ -63,32 +65,37 @@ pub fn view(state: &State) -> Element<'_, Message> {
     let carte = container(
         column![
             palette
-                .label(titre(dialogue.tag))
+                .label_gras(titre(dialogue.tag))
                 .size(theme::jetons::TITRE),
             champs,
             apercu,
+            theme::separateur_horizontal(palette),
             row![
+                Space::new().width(Length::Fill),
+                button(palette.label("Annuler").size(theme::jetons::CORPS))
+                    .on_press(Message::BaliseAnnuler)
+                    .padding(theme::jetons::PAD_BOUTON)
+                    .style(move |_, s| theme::bouton_secondaire(s, palette)),
                 button(
                     palette
-                        .label(if dialogue.remplacement.is_some() {
+                        .label_gras(if dialogue.remplacement.is_some() {
                             "Remplacer"
                         } else {
                             "Insérer"
                         })
-                        .size(theme::jetons::DETAIL),
+                        .size(theme::jetons::CORPS)
+                        .color(theme::lisible_sur(palette.accent)),
                 )
                 .on_press(Message::BaliseInserer)
-                .padding([5, 12]),
-                button(palette.label("Annuler").size(theme::jetons::DETAIL))
-                    .on_press(Message::BaliseAnnuler)
-                    .padding([5, 12]),
+                .padding(theme::jetons::PAD_BOUTON)
+                .style(move |_, s| theme::bouton_principal(s, palette)),
             ]
             .spacing(8),
         ]
-        .spacing(10),
+        .spacing(12),
     )
     .width(Length::Fixed(500.0))
-    .padding(18)
+    .padding(20)
     .style(theme::panneau(palette));
 
     crate::ui::voile(
@@ -107,6 +114,10 @@ fn titre(tag: TagId) -> &'static str {
         TagId::Glossaire => "Appeler un terme du glossaire",
         TagId::Meta => "Appeler une métadonnée",
         TagId::Lien => "Écrire un lien",
+        TagId::Place => "Placer un bloc sur la page",
+        TagId::Garde => "Page de garde",
+        TagId::Etiquette => "Poser une étiquette",
+        TagId::Renvoi => "Insérer un renvoi",
         TagId::Brut => "Modifier la balise",
         _ => "Compléter la balise",
     }
@@ -120,34 +131,33 @@ fn choix_couleur(palette: Palette) -> Element<'static, Message> {
         let couleur = crate::theming::HexColor::parse(valeur)
             .ok()
             .map(|couleur| couleur.0);
-        pastilles = pastilles.push(
-            iced::widget::tooltip(
-                button(
-                    container(
-                        Space::new()
-                            .width(Length::Fixed(18.0))
-                            .height(Length::Fixed(18.0)),
-                    )
-                    .style(move |_| container::Style {
-                        background: couleur.map(iced::Background::from),
-                        border: iced::Border {
-                            width: 1.0,
-                            color: palette.border,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+        pastilles = pastilles.push(theme::infobulle(
+            palette,
+            button(
+                container(
+                    Space::new()
+                        .width(Length::Fixed(18.0))
+                        .height(Length::Fixed(18.0)),
                 )
-                .on_press(Message::BaliseChamp(
-                    "couleur".to_string(),
-                    valeur.to_string(),
-                ))
-                .padding(3),
-                palette.label(nom).size(theme::jetons::DETAIL),
-                iced::widget::tooltip::Position::Top,
+                .style(move |_| container::Style {
+                    background: couleur.map(iced::Background::from),
+                    border: iced::Border {
+                        width: 1.0,
+                        color: palette.border,
+                        radius: theme::jetons::RAYON_PETIT.into(),
+                    },
+                    ..Default::default()
+                }),
             )
-            .gap(4),
-        );
+            .on_press(Message::BaliseChamp(
+                "couleur".to_string(),
+                valeur.to_string(),
+            ))
+            .padding(3)
+            .style(move |_, s| theme::bouton_discret(s, palette)),
+            nom,
+            iced::widget::tooltip::Position::Top,
+        ));
     }
 
     column![
@@ -162,7 +172,8 @@ fn choix_couleur(palette: Palette) -> Element<'static, Message> {
                 .size(theme::jetons::DETAIL),
         )
         .on_press(Message::PickerCouleurPourBalise)
-        .padding([4, 8]),
+        .padding(theme::jetons::PAD_BOUTON_COMPACT)
+        .style(move |_, s| theme::bouton_secondaire(s, palette)),
     ]
     .spacing(5)
     .into()
@@ -193,7 +204,8 @@ fn choix_date(palette: Palette) -> Element<'static, Message> {
                         "spec".to_string(),
                         (*spec).to_string(),
                     ))
-                    .padding([4, 8]),
+                    .padding(theme::jetons::PAD_BOUTON_COMPACT)
+                    .style(move |_, s| theme::bouton_secondaire(s, palette)),
             );
         }
         boutons = boutons.push(ligne);
@@ -201,7 +213,7 @@ fn choix_date(palette: Palette) -> Element<'static, Message> {
 
     column![
         palette
-            .label("Formes courantes — ou écris ta propre date ci-dessus")
+            .label("Formes courantes — ou écrivez votre propre date ci-dessus")
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
         boutons,
@@ -237,8 +249,9 @@ fn termes_glossaire<'a>(state: &'a State, palette: Palette) -> Element<'a, Messa
             liste = liste.push(
                 button(palette.label(libelle).size(theme::jetons::DETAIL))
                     .on_press(Message::BaliseChamp("cle".to_string(), entree.key.clone()))
-                    .padding([3, 6])
-                    .width(Length::Fill),
+                    .padding([4, 8])
+                    .width(Length::Fill)
+                    .style(move |_, s| theme::bouton_liste(s, palette, false)),
             );
         }
     }
@@ -251,5 +264,47 @@ fn termes_glossaire<'a>(state: &'a State, palette: Palette) -> Element<'a, Messa
         scrollable(liste).height(Length::Fixed(120.0)),
     ]
     .spacing(4)
+    .into()
+}
+
+/// Les positions rapides d'un bloc placé (`{{place …}}`).
+fn choix_position(palette: Palette) -> Element<'static, Message> {
+    const POSITIONS: [(&str, &str); 9] = [
+        ("Haut gauche", "haut-gauche"),
+        ("Haut", "haut"),
+        ("Haut droite", "haut-droite"),
+        ("Gauche", "gauche"),
+        ("Centre", "centre"),
+        ("Droite", "droite"),
+        ("Bas gauche", "bas-gauche"),
+        ("Bas", "bas"),
+        ("Bas droite", "bas-droite"),
+    ];
+
+    let mut boutons = column![].spacing(4);
+    for groupe in POSITIONS.chunks(3) {
+        let mut ligne = row![].spacing(6);
+        for (libelle, valeur) in groupe {
+            ligne = ligne.push(
+                button(palette.label(*libelle).size(theme::jetons::DETAIL))
+                    .on_press(Message::BaliseChamp(
+                        "position".to_string(),
+                        (*valeur).to_string(),
+                    ))
+                    .padding(theme::jetons::PAD_BOUTON_COMPACT)
+                    .style(move |_, s| theme::bouton_secondaire(s, palette)),
+            );
+        }
+        boutons = boutons.push(ligne);
+    }
+
+    column![
+        palette
+            .label("Positions rapides")
+            .size(theme::jetons::DETAIL)
+            .color(palette.text_muted),
+        boutons,
+    ]
+    .spacing(5)
     .into()
 }

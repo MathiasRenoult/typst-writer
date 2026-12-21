@@ -11,6 +11,121 @@ pub use bibliographie::BibliographieEtat;
 pub use glossaire::GlossaireEtat;
 pub use personnes::PersonnesEtat;
 
+use crate::app::{State, palette::Item};
+
+/// Une consultation conserve son filtre tant que la requête lui appartient.
+/// Seule la fiche sélectionnée est construite, jamais tout le catalogue.
+#[derive(Debug, Clone)]
+pub enum Lecture {
+    Passage(Item),
+    Sources(Box<bibliographie::Sources>),
+}
+
+impl Lecture {
+    pub fn titre(&self) -> &'static str {
+        match self {
+            Self::Passage(_) => "Texte biblique",
+            Self::Sources(_) => "Sources du projet",
+        }
+    }
+
+    pub fn action(&self) -> &'static str {
+        match self {
+            Self::Passage(_) => "Insérer la référence",
+            Self::Sources(_) => "Citer…",
+        }
+    }
+
+    /// La même action pour le bouton et Tab, jamais pour une simple
+    /// recherche sans correspondance dans une collection non vide.
+    pub fn remede(&self, state: &State) -> Option<(&'static str, crate::app::Message)> {
+        match self {
+            Self::Sources(sources)
+                if sources.vide()
+                    && state.bibliography.is_empty()
+                    && state.reglages.fonctionnalites.bibliographie
+                    && crate::app::palette::extrait_inserable(state) =>
+            {
+                Some((
+                    "Importer un fichier .bib…",
+                    crate::app::Message::BibliographieImporter,
+                ))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn message_vide(&self) -> &'static str {
+        match self {
+            Self::Sources(sources) if sources.vide() => {
+                "Aucune source dans la bibliographie du projet."
+            }
+            Self::Sources(sources) if sources.total() == 0 => {
+                "Aucune notice. Retirez un mot ou gardez seulement @ pour tout parcourir."
+            }
+            _ => "La sélection a changé. Relancez la recherche.",
+        }
+    }
+
+    pub fn total(&self) -> usize {
+        match self {
+            Self::Passage(_) => 1,
+            Self::Sources(sources) => sources.total(),
+        }
+    }
+
+    pub fn fiche(&self, state: &State, rang: usize) -> Option<Item> {
+        match self {
+            Self::Passage(item) => (rang == 0
+                && state.reglages.fonctionnalites.references_bibliques)
+                .then(|| item.clone()),
+            Self::Sources(sources) => sources.fiche(state, rang),
+        }
+    }
+}
+
+/// Les plugins à préfixe réservent leur recherche à Ctrl+K. Une commande
+/// lancée par `/` ne doit pas retirer de texte pour ouvrir un formulaire.
+struct Fournisseur {
+    plugin: &'static str,
+    prefixe: &'static str,
+    chercher: fn(&State, &str, Option<Lecture>) -> Option<Lecture>,
+}
+
+const FOURNISSEURS: &[Fournisseur] = &[
+    Fournisseur {
+        plugin: crate::base::valeurs::CLE_BIBLIOGRAPHIE,
+        prefixe: "@",
+        chercher: bibliographie::proposer,
+    },
+    Fournisseur {
+        plugin: crate::base::valeurs::CLE_REFERENCES_BIBLIQUES,
+        prefixe: "",
+        chercher: |state, recherche, _| bible::proposer(state, recherche).map(Lecture::Passage),
+    },
+];
+
+pub fn proposer(
+    state: &State,
+    recherche: &str,
+    explicite: bool,
+    precedente: Option<Lecture>,
+) -> Option<Lecture> {
+    let fournisseur = FOURNISSEURS
+        .iter()
+        .find(|f| recherche.starts_with(f.prefixe))?;
+    if (!explicite && !fournisseur.prefixe.is_empty())
+        || !state.reglages.fonctionnalites.actif(fournisseur.plugin)
+    {
+        return None;
+    }
+    (fournisseur.chercher)(
+        state,
+        recherche[fournisseur.prefixe.len()..].trim(),
+        precedente,
+    )
+}
+
 /// L'état des plugins d'une vue.
 #[derive(Debug, Clone, Default)]
 pub struct Plugins {
@@ -46,14 +161,9 @@ impl Plugins {
 
     /// Échange l'état des plugins entre une vue et l'état actif.
     ///
-    /// C'est un `std::mem::swap` par plugin, pas une copie : après l'appel,
-    /// `autre` porte l'ancien état de `self`. Les états voyagent ensemble,
-    /// comme le reste du contexte de `Vue::echanger`.
+    /// L'ensemble voyage aussi pour un futur plugin, sans liste à compléter.
     pub fn echanger(&mut self, autre: &mut Plugins) {
-        std::mem::swap(&mut self.bible, &mut autre.bible);
-        std::mem::swap(&mut self.bibliographie, &mut autre.bibliographie);
-        std::mem::swap(&mut self.glossaire, &mut autre.glossaire);
-        std::mem::swap(&mut self.personnes, &mut autre.personnes);
+        std::mem::swap(self, autre);
     }
 }
 

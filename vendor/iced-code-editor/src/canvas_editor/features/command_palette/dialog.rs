@@ -2,12 +2,10 @@
 
 use iced::mouse;
 use iced::widget::canvas::{self, Canvas};
-use iced::widget::{
-    Space, Stack, button, column, container, row, scrollable, text, text_input,
-};
+use iced::widget::{Space, Stack, button, column, container, row, scrollable, text, text_input};
 use iced::{
-    Background, Border, Color, Element, Event, Length, Rectangle, Renderer,
-    Shadow, Theme, Vector, keyboard,
+    Background, Border, Color, Element, Event, Length, Rectangle, Renderer, Shadow, Theme, Vector,
+    keyboard,
 };
 
 use super::{CommandPaletteState, PaletteEntry};
@@ -124,15 +122,12 @@ impl canvas::Program<Message> for KeyListener {
         _bounds: Rectangle,
         _cursor: mouse::Cursor,
     ) -> Option<canvas::Action<Message>> {
-        let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event
-        else {
+        let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event else {
             return None;
         };
 
         let message = match key {
-            keyboard::Key::Named(keyboard::key::Named::Escape) => {
-                Message::CloseCommandPalette
-            }
+            keyboard::Key::Named(keyboard::key::Named::Escape) => Message::CloseCommandPalette,
             keyboard::Key::Named(keyboard::key::Named::ArrowDown) => {
                 Message::CommandPaletteNavigate(true)
             }
@@ -173,14 +168,13 @@ pub(crate) fn view<'a>(
         return Space::new().into();
     }
 
-    let query_input =
-        text_input(&translations.command_palette_placeholder(), &state.query)
-            .id(state.input_id.clone())
-            .on_input(Message::CommandPaletteChanged)
-            .on_submit(Message::SubmitCommandPalette)
-            .padding(8)
-            .size(14)
-            .width(Length::Fill);
+    let query_input = text_input(&translations.command_palette_placeholder(), &state.query)
+        .id(state.input_id.clone())
+        .on_input(Message::CommandPaletteChanged)
+        .on_submit(Message::SubmitCommandPalette)
+        .padding(8)
+        .size(14)
+        .width(Length::Fill);
 
     let results: Element<'a, Message> = if entries.is_empty() {
         container(text(translations.command_palette_no_results()).size(13))
@@ -189,8 +183,7 @@ pub(crate) fn view<'a>(
             .into()
     } else {
         let separator_row = separator_after(entries);
-        let mut rows: Vec<Element<'a, Message>> =
-            Vec::with_capacity(entries.len() + 1);
+        let mut rows: Vec<Element<'a, Message>> = Vec::with_capacity(entries.len() + 1);
         for (index, entry) in entries.iter().enumerate() {
             if separator_row > 0 && index == separator_row {
                 rows.push(recent_separator());
@@ -209,14 +202,12 @@ pub(crate) fn view<'a>(
         // The separator only counts once it is strictly inside the window —
         // a window ending exactly on it stops above the line.
         let visible_rows = entries.len().min(MAX_VISIBLE_ROWS);
-        let separator_extra =
-            if separator_row > 0 && visible_rows > separator_row {
-                SEPARATOR_PITCH
-            } else {
-                0.0
-            };
-        let list_height =
-            rows_to_pixels(visible_rows) - ROW_SPACING + separator_extra;
+        let separator_extra = if separator_row > 0 && visible_rows > separator_row {
+            SEPARATOR_PITCH
+        } else {
+            0.0
+        };
+        let list_height = rows_to_pixels(visible_rows) - ROW_SPACING + separator_extra;
 
         scrollable(column(rows).spacing(ROW_SPACING))
             .id(state.scrollable_id.clone())
@@ -248,34 +239,35 @@ pub(crate) fn view<'a>(
             .into()
     };
 
-    let dialog =
-        container(column![query_input, results].spacing(6).width(Length::Fill))
-            .padding(8)
-            .width(Length::Fixed(PALETTE_WIDTH))
-            .style(|theme: &Theme| {
-                let palette = theme.extended_palette();
-                container::Style {
-                    background: Some(Background::Color(
-                        palette.background.weak.color,
-                    )),
-                    text_color: Some(palette.background.weak.text),
-                    border: Border {
-                        color: palette.background.strong.color,
-                        width: 1.0,
-                        radius: BORDER_RADIUS.into(),
-                    },
-                    shadow: Shadow {
-                        color: Color::BLACK.scale_alpha(0.35),
-                        offset: Vector::new(0.0, 4.0),
-                        blur_radius: 14.0,
-                    },
-                    ..container::Style::default()
-                }
-            });
+    let dialog = container(column![query_input, results].spacing(6).width(Length::Fill))
+        .padding(8)
+        .width(Length::Fixed(PALETTE_WIDTH))
+        .style(|theme: &Theme| {
+            let palette = theme.extended_palette();
+            container::Style {
+                background: Some(Background::Color(palette.background.weak.color)),
+                text_color: Some(palette.background.weak.text),
+                border: Border {
+                    color: palette.background.strong.color,
+                    width: 1.0,
+                    radius: BORDER_RADIUS.into(),
+                },
+                shadow: Shadow {
+                    color: Color::BLACK.scale_alpha(0.35),
+                    offset: Vector::new(0.0, 4.0),
+                    blur_radius: 14.0,
+                },
+                ..container::Style::default()
+            }
+        });
 
     Stack::new()
         .push(dialog)
-        .push(Canvas::new(KeyListener).width(Length::Fill).height(Length::Fill))
+        .push(
+            Canvas::new(KeyListener)
+                .width(Length::Fill)
+                .height(Length::Fill),
+        )
         .into()
 }
 
@@ -287,9 +279,7 @@ fn recent_separator<'a>() -> Element<'a, Message> {
         .style(|theme: &Theme| {
             let palette = theme.extended_palette();
             container::Style {
-                background: Some(Background::Color(
-                    palette.background.strong.color,
-                )),
+                background: Some(Background::Color(palette.background.strong.color)),
                 ..container::Style::default()
             }
         })
@@ -307,12 +297,12 @@ fn command_row<'a>(
     // A toggle shows what it is switching *from*, so the user knows what
     // running it does without having to run it first.
     let status: Element<'a, Message> = match entry.status {
-        Some(true) => {
-            text(translations.command_palette_status_on()).size(12).into()
-        }
-        Some(false) => {
-            text(translations.command_palette_status_off()).size(12).into()
-        }
+        Some(true) => text(translations.command_palette_status_on())
+            .size(12)
+            .into(),
+        Some(false) => text(translations.command_palette_status_off())
+            .size(12)
+            .into(),
         None => Space::new().into(),
     };
 
@@ -332,10 +322,7 @@ fn command_row<'a>(
         .on_press(Message::CommandPaletteSelected(index))
         .style(move |theme: &Theme, status| {
             let palette = theme.extended_palette();
-            let hovered = matches!(
-                status,
-                button::Status::Hovered | button::Status::Pressed
-            );
+            let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
             let background = if is_selected {
                 Some(Background::Color(palette.primary.weak.color))
             } else if hovered {
@@ -352,7 +339,10 @@ fn command_row<'a>(
             button::Style {
                 background,
                 text_color,
-                border: Border { radius: 4.0.into(), ..Border::default() },
+                border: Border {
+                    radius: 4.0.into(),
+                    ..Border::default()
+                },
                 ..button::Style::default()
             }
         })

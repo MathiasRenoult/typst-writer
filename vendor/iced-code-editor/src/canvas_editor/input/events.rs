@@ -12,9 +12,7 @@ use iced::{Point, Rectangle, keyboard, mouse};
 use super::shortcuts::command_pressed;
 use crate::canvas_editor::features::folding;
 use crate::canvas_editor::features::vim::VimMode;
-use crate::canvas_editor::{
-    ArrowDirection, CodeEditor, FOCUSED_EDITOR_ID, Message,
-};
+use crate::canvas_editor::{ArrowDirection, CodeEditor, FOCUSED_EDITOR_ID, Message};
 
 impl CodeEditor {
     /// Checks if the editor has focus (both Iced focus and internal canvas focus).
@@ -32,11 +30,8 @@ impl CodeEditor {
 
     pub(crate) fn has_focus(&self) -> bool {
         // Check if this editor has Iced focus
-        let focused_id =
-            FOCUSED_EDITOR_ID.load(std::sync::atomic::Ordering::Relaxed);
-        focused_id == self.editor_id
-            && self.has_canvas_focus
-            && !self.focus_locked
+        let focused_id = FOCUSED_EDITOR_ID.load(std::sync::atomic::Ordering::Relaxed);
+        focused_id == self.editor_id && self.has_canvas_focus && !self.focus_locked
     }
 
     fn printable_input_message(&self, ch: char) -> Message {
@@ -84,19 +79,24 @@ impl CodeEditor {
         // This handles:
         // - Numpad keys with NumLock ON (key=Named(ArrowDown), text=Some("2"))
         // - Regular typing with shift, accents, international layouts
+        // - AltGr / Option composed symbols (e.g. `@`, `{`, `}`, `[`, `]`, `|`, `\` on AZERTY)
+        //   while keeping pure Ctrl+key and Alt+letter shortcuts out of character input.
         if let Some(text_content) = text
             && !text_content.is_empty()
-            && !modifiers.control()
-            && !modifiers.alt()
+            && !modifiers.logo()
+            && let Some(first_char) = text_content.chars().next()
+            && !first_char.is_control()
         {
-            // Check if it's a printable character (not a control character)
-            // This filters out Enter (\n), Tab (\t), Delete (U+007F), etc.
-            if let Some(first_char) = text_content.chars().next()
-                && !first_char.is_control()
-            {
+            let plain_typing = !modifiers.control() && !modifiers.alt();
+            let altgr_symbol = modifiers.alt() && !first_char.is_ascii_alphabetic();
+            if plain_typing || altgr_symbol {
+                if text_content.chars().count() > 1 {
+                    return Some(
+                        Action::publish(Message::Paste(text_content.to_string())).and_capture(),
+                    );
+                }
                 return Some(
-                    Action::publish(self.printable_input_message(first_char))
-                        .and_capture(),
+                    Action::publish(self.printable_input_message(first_char)).and_capture(),
                 );
             }
         }
@@ -116,8 +116,7 @@ impl CodeEditor {
                 }
             }
             keyboard::Key::Named(keyboard::key::Named::Delete)
-                if !self.vim_enabled
-                    || self.vim_state.mode() == VimMode::Insert =>
+                if !self.vim_enabled || self.vim_state.mode() == VimMode::Insert =>
             {
                 Some(Message::Delete)
             }
@@ -133,8 +132,7 @@ impl CodeEditor {
                 }
             }
             keyboard::Key::Named(keyboard::key::Named::Tab)
-                if !self.vim_enabled
-                    || self.vim_state.mode() == VimMode::Insert =>
+                if !self.vim_enabled || self.vim_state.mode() == VimMode::Insert =>
             {
                 // Handle Tab for focus navigation or text insertion
                 // This implements focus event propagation and focus chain management
@@ -160,9 +158,9 @@ impl CodeEditor {
             keyboard::Key::Named(keyboard::key::Named::ArrowLeft) => {
                 Some(Message::ArrowKey(ArrowDirection::Left, modifiers.shift()))
             }
-            keyboard::Key::Named(keyboard::key::Named::ArrowRight) => Some(
-                Message::ArrowKey(ArrowDirection::Right, modifiers.shift()),
-            ),
+            keyboard::Key::Named(keyboard::key::Named::ArrowRight) => {
+                Some(Message::ArrowKey(ArrowDirection::Right, modifiers.shift()))
+            }
             // Ctrl+Page and Alt+Page are the host's to bind, so the editor
             // declines them: falling through to the catch-all returns `None`,
             // the event stays uncaptured, and it reaches the application's own
@@ -244,9 +242,7 @@ impl CodeEditor {
         }
 
         // Skip if IME is active (unless Ctrl/Command is pressed)
-        if self.ime_preedit.is_some()
-            && !(modifiers.control() || modifiers.command())
-        {
+        if self.ime_preedit.is_some() && !(modifiers.control() || modifiers.command()) {
             return None;
         }
 
@@ -257,9 +253,7 @@ impl CodeEditor {
         }
 
         // Try keyboard shortcuts first
-        if let Some(action) =
-            self.handle_keyboard_shortcuts(key, modified_key, modifiers)
-        {
+        if let Some(action) = self.handle_keyboard_shortcuts(key, modified_key, modifiers) {
             return Some(action);
         }
 
@@ -278,26 +272,23 @@ impl CodeEditor {
     /// # Arguments
     ///
     /// * `point` - The click position in canvas coordinates
-    /// Le décalage du texte sous un point de la zone de texte — la carte du
-    /// survol : la ligne visuelle, sa colonne, puis l'octet dans le tampon.
+    /// Le décalage du texte sous un point de la zone de texte — réutilise
+    /// exactement `calculate_cursor_from_point` (marge gauche, défilement
+    /// horizontal, glyphes repliés et largeur de retour à la ligne effective).
     pub fn offset_at_point(&self, point: Point) -> Option<usize> {
-        let text_start = self.gutter_width();
-        if point.x < text_start {
-            return None;
-        }
-        let visual_line_idx = (point.y / self.line_height) as usize;
-        let visual_lines = self.visual_lines_cached(self.viewport_width);
-        let visual_line = visual_lines.get(visual_line_idx)?;
-        let colonne = ((point.x - text_start) / self.char_width) as usize;
-        let colonne = (visual_line.start_col + colonne).min(visual_line.end_col);
-        // Le début de la ligne logique dans le tampon.
+        let (logical_line, colonne) = self.calculate_cursor_from_point(point)?;
         let mut offset = 0;
-        for i in 0..visual_line.logical_line {
+        for i in 0..logical_line {
             offset += self.buffer.line(i).len() + 1;
         }
-        // La colonne en octets.
-        let ligne = self.buffer.line(visual_line.logical_line);
-        Some(offset + ligne.char_indices().nth(colonne).map_or(ligne.len(), |(o, _)| o))
+        let ligne = self.buffer.line(logical_line);
+        Some(
+            offset
+                + ligne
+                    .char_indices()
+                    .nth(colonne)
+                    .map_or(ligne.len(), |(o, _)| o),
+        )
     }
 
     pub(crate) fn fold_header_at_point(&self, point: Point) -> Option<usize> {
@@ -345,8 +336,7 @@ impl CodeEditor {
                     // Clicking a fold chevron toggles the block instead of
                     // moving the caret.
                     if let Some(header) = self.fold_header_at_point(position) {
-                        return Action::publish(Message::ToggleFold(header))
-                            .and_capture();
+                        return Action::publish(Message::ToggleFold(header)).and_capture();
                     }
 
                     // Check for Ctrl (or Command on macOS) + Click
@@ -362,7 +352,10 @@ impl CodeEditor {
                     // Alt+Click: add a new cursor at the clicked position
                     if self.modifiers.get().alt() {
                         let message = if self.vim_enabled {
-                            Message::MouseClick(position, self.offset_at_point(position).unwrap_or(0))
+                            Message::MouseClick(
+                                position,
+                                self.offset_at_point(position).unwrap_or(0),
+                            )
                         } else {
                             Message::AltClick(position)
                         };
@@ -371,28 +364,27 @@ impl CodeEditor {
 
                     let click_count = self.classify_click(position);
                     match click_count {
-                        2 => Action::publish(Message::DoubleClick(position))
-                            .and_capture(),
-                        3 => Action::publish(Message::TripleClick(position))
-                            .and_capture(),
+                        2 => Action::publish(Message::DoubleClick(position)).and_capture(),
+                        3 => Action::publish(Message::TripleClick(position)).and_capture(),
                         // Don't capture the event so it can bubble up for focus management
                         // This implements focus event propagation through the widget hierarchy
-                        _ => Action::publish(Message::MouseClick(position, self.offset_at_point(position).unwrap_or(0))),
+                        _ => Action::publish(Message::MouseClick(
+                            position,
+                            self.offset_at_point(position).unwrap_or(0),
+                        )),
                     }
                 })
             }
             mouse::Event::ButtonPressed(mouse::Button::Right) => {
                 cursor.position_in(bounds).map(|position| {
-                    Action::publish(Message::ContextMenuRequested(position))
-                        .and_capture()
+                    Action::publish(Message::ContextMenuRequested(position)).and_capture()
                 })
             }
             mouse::Event::CursorMoved { .. } => {
                 cursor.position_in(bounds).map(|position| {
                     if self.is_dragging {
                         // Handle mouse drag for selection only when cursor is within bounds
-                        Action::publish(Message::MouseDrag(position))
-                            .and_capture()
+                        Action::publish(Message::MouseDrag(position)).and_capture()
                     } else {
                         // Forward hover events when not dragging to enable LSP hover.
                         Action::publish(Message::MouseHover(
@@ -464,9 +456,7 @@ impl CodeEditor {
             input_method::Event::Preedit(content, selection) => {
                 Message::ImePreedit(content.clone(), selection.clone())
             }
-            input_method::Event::Commit(content) => {
-                Message::ImeCommit(content.clone())
-            }
+            input_method::Event::Commit(content) => Message::ImeCommit(content.clone()),
             input_method::Event::Closed => Message::ImeClosed,
         };
 
@@ -480,6 +470,42 @@ mod tests {
     use crate::canvas_editor::metrics::compare_floats;
     use iced::event;
     use std::cmp::Ordering;
+
+    #[test]
+    fn test_altgr_symbols_are_accepted_while_alt_letter_shortcuts_are_declined() {
+        let mut editor = CodeEditor::new("", "txt");
+        editor.request_focus();
+        let _ = editor.update(&Message::CanvasFocusGained);
+
+        // AltGr+à -> '@' (Alt only or Ctrl+Alt on Windows)
+        let action_at = editor.handle_character_input(
+            &keyboard::Key::Character("@".into()),
+            &keyboard::Modifiers::ALT,
+            Some("@"),
+        );
+        assert!(action_at.is_some(), "AltGr '@' doit produire une saisie");
+
+        let action_brace = editor.handle_character_input(
+            &keyboard::Key::Character("{".into()),
+            &(keyboard::Modifiers::CTRL | keyboard::Modifiers::ALT),
+            Some("{"),
+        );
+        assert!(
+            action_brace.is_some(),
+            "Ctrl+AltGr '{{' doit produire une saisie"
+        );
+
+        // Alt+f reste un raccourci (ne doit pas insérer 'f')
+        let action_alt_f = editor.handle_character_input(
+            &keyboard::Key::Character("f".into()),
+            &keyboard::Modifiers::ALT,
+            Some("f"),
+        );
+        assert!(
+            action_alt_f.is_none(),
+            "Alt+f ne doit pas être inséré comme texte"
+        );
+    }
 
     #[test]
     fn test_vim_navigation_keyboard_route_uses_dedicated_message() {
@@ -549,16 +575,17 @@ mod tests {
 
     /// Canvas bounds shared by the mouse tests, offset from the origin on
     /// purpose — see the note above.
-    const MOUSE_BOUNDS: Rectangle =
-        Rectangle { x: 10.0, y: 20.0, width: 400.0, height: 300.0 };
+    const MOUSE_BOUNDS: Rectangle = Rectangle {
+        x: 10.0,
+        y: 20.0,
+        width: 400.0,
+        height: 300.0,
+    };
 
     /// A cursor sitting at `(x, y)` measured from [`MOUSE_BOUNDS`]'s top-left
     /// corner, i.e. in the same coordinate space as the published messages.
     fn cursor_at(x: f32, y: f32) -> mouse::Cursor {
-        mouse::Cursor::Available(Point::new(
-            MOUSE_BOUNDS.x + x,
-            MOUSE_BOUNDS.y + y,
-        ))
+        mouse::Cursor::Available(Point::new(MOUSE_BOUNDS.x + x, MOUSE_BOUNDS.y + y))
     }
 
     /// Feeds `event` to the editor and returns the message it publishes.
@@ -619,15 +646,13 @@ mod tests {
     }
 
     /// A left-button press, the event most of the mouse tests start from.
-    const LEFT_PRESS: mouse::Event =
-        mouse::Event::ButtonPressed(mouse::Button::Left);
+    const LEFT_PRESS: mouse::Event = mouse::Event::ButtonPressed(mouse::Button::Left);
 
     #[test]
     fn test_left_click_publishes_a_bounds_relative_position() {
         let editor = CodeEditor::new("one\ntwo", "txt");
 
-        let message =
-            mouse_message(&editor, &LEFT_PRESS, &cursor_at(30.0, 40.0));
+        let message = mouse_message(&editor, &LEFT_PRESS, &cursor_at(30.0, 40.0));
         assert!(
             matches!(message, Some(Message::MouseClick(..))),
             "expected a MouseClick, got {message:?}"
@@ -652,7 +677,9 @@ mod tests {
             MOUSE_BOUNDS.y + MOUSE_BOUNDS.height + 5.0,
         ));
         let release = mouse::Event::ButtonReleased(mouse::Button::Left);
-        let moved = mouse::Event::CursorMoved { position: Point::ORIGIN };
+        let moved = mouse::Event::CursorMoved {
+            position: Point::ORIGIN,
+        };
 
         for event in [&LEFT_PRESS, &release, &moved] {
             assert!(
@@ -663,11 +690,7 @@ mod tests {
             );
             assert!(
                 editor
-                    .handle_mouse_event(
-                        event,
-                        MOUSE_BOUNDS,
-                        &mouse::Cursor::Unavailable
-                    )
+                    .handle_mouse_event(event, MOUSE_BOUNDS, &mouse::Cursor::Unavailable)
                     .is_none(),
                 "{event:?} with no cursor must not be handled"
             );
@@ -837,10 +860,7 @@ mod tests {
 
         // The chevron column sits between the line-number area and the text;
         // aim at its middle, on the first visual line.
-        let x = f32::midpoint(
-            editor.line_number_gutter_width(),
-            editor.gutter_width(),
-        );
+        let x = f32::midpoint(editor.line_number_gutter_width(), editor.gutter_width());
         let y = editor.line_height * 0.5;
         let cursor = cursor_at(x, y);
 
@@ -863,8 +883,7 @@ mod tests {
         let editor = CodeEditor::new("fn a() {\n    body\n}\n", "rs");
 
         // Same line, but past the gutter: this is ordinary caret placement.
-        let cursor =
-            cursor_at(editor.gutter_width() + 20.0, editor.line_height * 0.5);
+        let cursor = cursor_at(editor.gutter_width() + 20.0, editor.line_height * 0.5);
         assert!(matches!(
             mouse_message(&editor, &LEFT_PRESS, &cursor),
             Some(Message::MouseClick(..))

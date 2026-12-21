@@ -1,13 +1,18 @@
 # Notes de bas de page
 
+Avec `Ctrl+Maj+N` par défaut, saisissez le texte de la note, puis appuyez
+sur `Entrée` pour poursuivre la phrase. `Échap` revient au document sans
+insérer. Le [raccourci est modifiable](../parametres.md).
+
 Une note libre s'écrit dans le fil du texte avec `^[contenu]` :
 
 ```text
 Une distinction utile^[Voir la distinction de Jean 3.16.].
 ```
 
-Le contenu reste dans le `.tw` ; le rendu le place en bas de page et ajoute
-le numéro. L'éditeur ne remplace jamais la note par un glyphe.
+Le contenu reste écrit en clair dans le `.tw` ; l'éditeur replie simplement
+la note en repère discret dès que le curseur la quitte, et le rendu la place en
+bas de page.
 
 ## Une note riche
 

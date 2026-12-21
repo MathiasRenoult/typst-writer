@@ -112,6 +112,144 @@ fn le_composeur_cree_et_insere_une_personne() {
 
 #[test]
 #[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_registre_ne_se_ferme_pas_quand_on_change_d_onglet() {
+    let mut state = etat_isole();
+
+    // Deux projets, donc deux contextes de plugins différents.
+    creer_un_projet(&mut state, "onglet-un");
+    let premier = state.project.dir.clone();
+    creer_un_projet(&mut state, "onglet-deux");
+    let second = state.project.dir.clone();
+    assert_ne!(premier, second);
+
+    // Le second ouvre un onglet de plus ; le premier redevient l'actif.
+    state.maj_tenu = true;
+    let _ = update(&mut state, Message::OpenProject(premier.clone()));
+    state.maj_tenu = false;
+    assert_eq!(state.project.dir, premier);
+    assert!(
+        !state.espace.vues.is_empty(),
+        "l'autre projet reste ouvert dans un onglet"
+    );
+
+    let actif = state.espace.active;
+    let autre = *state
+        .espace
+        .vues
+        .iter()
+        .find(|(_, vue)| vue.project.dir == second)
+        .map(|(id, _)| id)
+        .expect("l'onglet du second projet");
+
+    // Le registre est ouvert dans l'onglet regardé.
+    let _ = update(&mut state, Message::PersonnesFenetreOuvrir);
+    assert!(state.plugins.personnes.fenetre);
+
+    // Un résultat de fond revient à l'autre onglet : l'application change de
+    // contexte pour le servir, puis revient au nôtre.
+    let _ = update(
+        &mut state,
+        Message::RetourVue(autre, Box::new(Message::RenderTick)),
+    );
+
+    assert_eq!(
+        state.espace.active, actif,
+        "l'onglet regardé reprend la main"
+    );
+    assert!(
+        state.plugins.personnes.fenetre,
+        "le registre survit au passage dans l'autre onglet"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_panneau_cherche_dans_les_trois_etendues() {
+    use crate::plugins::personnes::Portee;
+
+    let mut state = etat_isole();
+    creer_un_projet(&mut state, "etendues-personnes");
+
+    // Par défaut, la liste livrée avec l'application : le catalogue est là.
+    let _ = update(&mut state, Message::PersonnePanneauOuvrir);
+    assert_eq!(state.plugins.personnes.portee, Portee::Application);
+    assert!(
+        state.plugins.personnes.portee_entrees.len() >= 900,
+        "le catalogue livré : {}",
+        state.plugins.personnes.portee_entrees.len()
+    );
+    assert!(
+        state
+            .plugins
+            .personnes
+            .portee_entrees
+            .iter()
+            .any(|entree| entree.cle == "augustin")
+    );
+
+    // Choisir une fiche du catalogue la remplit avec tous ses champs
+    // (nom simple, alias, naissance et mort séparées, qualité, variantes),
+    // puis l'insérer l'écrit dans le registre du projet et pose la balise.
+    let _ = update(
+        &mut state,
+        Message::PersonnePanneauChoisir("augustin".to_string()),
+    );
+    {
+        let ed = &state
+            .plugins
+            .personnes
+            .panneau
+            .as_ref()
+            .expect("panneau ouvert")
+            .edition;
+        assert_eq!(ed.nom, "Augustin d'Hippone");
+        assert_eq!(ed.nom_simple, "Augustin");
+        assert_eq!(ed.alias, "Saint Augustin");
+        assert_eq!(ed.naissance, "354");
+        assert_eq!(ed.mort, "430");
+        assert!(ed.dates.is_empty(), "naissance et mort sont séparées");
+        assert!(!ed.qualite.is_empty());
+        assert!(!ed.variantes.is_empty());
+    }
+    let _ = update(&mut state, Message::PersonnePanneauInserer);
+    assert!(
+        state
+            .plugins
+            .personnes
+            .entrees
+            .iter()
+            .any(|entree| entree.cle == "augustin"),
+        "la fiche du catalogue entre dans le registre du projet"
+    );
+    assert!(state.editor.content().contains("{{p augustin}}"));
+
+    // « Ce document » : la personne désormais citée, et elle seule.
+    let _ = update(&mut state, Message::PersonnePanneauOuvrir);
+    let _ = update(&mut state, Message::PersonnePanneauPortee(Portee::Fichier));
+    let citees: Vec<&str> = state
+        .plugins
+        .personnes
+        .portee_entrees
+        .iter()
+        .map(|entree| entree.cle.as_str())
+        .collect();
+    assert_eq!(citees, vec!["augustin"], "le document ne cite qu'Augustin");
+
+    // « Tous les projets » : le registre de ce projet s'y retrouve.
+    let _ = update(&mut state, Message::PersonnePanneauPortee(Portee::Projets));
+    assert!(
+        state
+            .plugins
+            .personnes
+            .portee_entrees
+            .iter()
+            .any(|entree| entree.cle == "augustin"),
+        "le registre du projet est dans la liste des projets"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
 fn une_seule_surface_personnes_a_la_fois() {
     let mut state = etat_isole();
 
@@ -3462,7 +3600,22 @@ fn un_export_docx_dit_le_geste_ou_ecrit_le_docx() {
 
     let cible = std::env::temp_dir().join(format!("tw-export-docx-{}.docx", std::process::id()));
     let _ = std::fs::remove_file(&cible);
-    let _ = update(&mut state, Message::ExportDocxChoisi(Some(cible.clone())));
+    let _ = update(&mut state, Message::ExportDocxChoisi(None));
+    assert!(
+        state
+            .note
+            .as_ref()
+            .is_some_and(|n| !n.erreur && n.texte == "Export annulé"),
+        "annuler un export DOCX donne une note neutre"
+    );
+
+    let contenu = state.editor.content();
+    let resultat =
+        crate::langage::export::vers_docx_projet(&contenu, Some(&state.project.dir), &cible);
+    let _ = update(
+        &mut state,
+        Message::ExportDocxTermine(cible.clone(), resultat),
+    );
 
     if crate::langage::export::soffice_disponible() {
         let octets = std::fs::read(&cible).expect("docx");
@@ -4689,11 +4842,12 @@ fn le_panneau_des_normes_connait_la_norme_du_document() {
         "des réglages modifiés ne sont plus aucune norme connue"
     );
 
-    // L'enregistrement refuse le nom d'une norme qui existe déjà.
+    // L'enregistrement refuse le nom d'une autre norme qui existe déjà.
+    let existante_avant = dialogue.norme_originale.clone();
     let existant = crate::project::noms_de_normes()
         .into_iter()
-        .next()
-        .expect("la bibliothèque est semée");
+        .find(|n| n != &existante_avant)
+        .expect("la bibliothèque contient au moins deux normes");
     let _ = update(&mut state, Message::NormesEnregistrer(existant.clone()));
     let dialogue = state.mise_en_page.as_ref().unwrap();
     assert!(
@@ -5514,6 +5668,658 @@ fn un_tab_sur_un_arrobase_seul_ouvre_aussi_le_menu() {
     assert_eq!(composeur.edition, Some(1), "la plage remplacera l'arrobase");
 }
 
+fn palette_des_sources() -> State {
+    let mut state = etat_isole();
+    state.reglages.fonctionnalites.bibliographie = true;
+    state.bibliography = crate::project::parse_bibliography_text(
+        "@book{a,author={Dupont, Rémi},title={Théologie ancienne},year={2020}}
+         @book{b,author={Dupont, Rémi and Martin, Léa},title={Théologie moderne},year={2021},publisher={Cerf},address={Paris}}",
+    );
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste("À lire : ".into())),
+    );
+    let _ = update(
+        &mut state,
+        Message::PaletteOuvrir(crate::app::palette::ModePalette::Systeme),
+    );
+    state
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn les_sources_de_la_palette_se_consultent_sans_ecrire() {
+    let mut state = palette_des_sources();
+    let position = state.editor.cursor_offset();
+    let _ = update(&mut state, Message::PaletteRecherche("@theo dupont".into()));
+    let _ = update(&mut state, Message::PaletteDeplacer(1));
+    let fiche = state
+        .palette
+        .as_ref()
+        .unwrap()
+        .selectionne(&state)
+        .expect("seconde notice");
+    assert_eq!(fiche.titre, "Théologie moderne");
+    for detail in ["Rémi Dupont", "Léa Martin", "2021", "Paris", "Cerf", "@b"] {
+        assert!(fiche.description.contains(detail), "{}", fiche.description);
+    }
+    let _ = update(
+        &mut state,
+        Message::PaletteRecherche("@2020 remi theo".into()),
+    );
+    assert_eq!(
+        state
+            .palette
+            .as_ref()
+            .unwrap()
+            .selectionne(&state)
+            .unwrap()
+            .titre,
+        "Théologie ancienne"
+    );
+    let _ = update(&mut state, Message::PaletteFermer);
+    assert_eq!(state.editor.content(), "À lire : ");
+    assert_eq!(state.editor.cursor_offset(), position);
+    assert!(state.editor.editor.is_focused());
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn les_sources_de_la_palette_preparent_la_page_sans_perdre_le_choix() {
+    let mut state = palette_des_sources();
+    let _ = update(&mut state, Message::PaletteRecherche("@dupont".into()));
+    let _ = update(&mut state, Message::PaletteDeplacer(1));
+    let _ = update(&mut state, Message::PaletteExecuter);
+    let composeur = state
+        .composeur
+        .as_ref()
+        .expect("la page de la seconde source");
+    assert_eq!(composeur.brouillon.cle, "b");
+    assert_eq!(state.editor.content(), "À lire : ");
+    let _ = update(&mut state, Message::ComposeurSaisie("42".into()));
+    let _ = update(
+        &mut state,
+        Message::RawKey(
+            iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab),
+            iced::keyboard::Modifiers::SHIFT,
+        ),
+    );
+    let composeur = state.composeur.as_ref().unwrap();
+    assert_eq!(composeur.saisie, "dupont");
+    assert_eq!(composeur.choisie(), Some("b"));
+    let _ = update(&mut state, Message::ComposeurAvancer);
+    let _ = update(&mut state, Message::ComposeurTerminer);
+    assert_eq!(state.editor.content(), "À lire : @b[42]");
+    assert!(state.editor.editor.is_focused());
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn les_sources_de_la_palette_restent_en_lecture_seule_sans_verrou_ou_en_rendu() {
+    let mut state = palette_des_sources();
+    let _ = update(&mut state, Message::PaletteRecherche("@2021".into()));
+    state.mode = ModeVue::Rendu;
+    let _ = update(&mut state, Message::PaletteExecuter);
+    assert!(state.composeur.is_none());
+    assert_eq!(
+        state
+            .palette
+            .as_ref()
+            .unwrap()
+            .selectionne(&state)
+            .unwrap()
+            .titre,
+        "Théologie moderne"
+    );
+    state.mode = ModeVue::Edition;
+    drop(state.verrou.take());
+    state.espace.verrous.clear();
+    let _ = update(&mut state, Message::PaletteConfigurer);
+    assert!(state.composeur.is_none());
+    assert!(state.palette.is_some());
+    assert_eq!(state.editor.content(), "À lire : ");
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn les_sources_de_la_palette_ne_citent_pas_un_resultat_perime_ou_absent() {
+    let mut state = palette_des_sources();
+    let _ = update(&mut state, Message::PaletteRecherche("@2021".into()));
+    state.bibliography.swap(0, 1);
+    let _ = update(&mut state, Message::PaletteExecuter);
+    assert!(state.composeur.is_none());
+    let _ = update(&mut state, Message::PaletteRecherche("@inconnue".into()));
+    let _ = update(&mut state, Message::PaletteExecuter);
+    assert!(
+        state
+            .palette
+            .as_ref()
+            .unwrap()
+            .selectionne(&state)
+            .is_none()
+    );
+    state.reglages.fonctionnalites.bibliographie = false;
+    let _ = update(&mut state, Message::PaletteRecherche("@dupont".into()));
+    assert!(state.palette.as_ref().unwrap().lecture.is_none());
+    assert_eq!(state.editor.content(), "À lire : ");
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn les_sources_de_la_palette_ne_soudent_pas_la_cle_au_mot_precedent() {
+    let mut state = palette_des_sources();
+    let _ = update(&mut state, Message::PaletteFermer);
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste("étude".into())),
+    );
+    let _ = update(
+        &mut state,
+        Message::PaletteOuvrir(crate::app::palette::ModePalette::Systeme),
+    );
+    let _ = update(&mut state, Message::PaletteRecherche("@2021".into()));
+    let _ = update(&mut state, Message::PaletteExecuter);
+    let _ = update(&mut state, Message::ComposeurFermer);
+    assert_eq!(state.editor.content(), "À lire : étude");
+    let _ = update(
+        &mut state,
+        Message::PaletteOuvrir(crate::app::palette::ModePalette::Systeme),
+    );
+    let _ = update(&mut state, Message::PaletteRecherche("@2021".into()));
+    let _ = update(&mut state, Message::PaletteExecuter);
+    let _ = update(&mut state, Message::ComposeurTerminer);
+    assert_eq!(state.editor.content(), "À lire : étude @b");
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_clic_sur_une_source_separe_la_cle_du_mot_precedent() {
+    let mut state = etat_isole();
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste("étude".into())),
+    );
+    let _ = update(&mut state, Message::InsertCitation("dupont".into()));
+    assert_eq!(state.editor.content(), "étude @dupont");
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn les_sources_de_la_palette_proposent_un_import_seulement_si_la_bibliotheque_est_vide() {
+    let mut state = palette_des_sources();
+    let _ = update(&mut state, Message::PaletteRecherche("@inconnue".into()));
+    let _ = update(&mut state, Message::PaletteConfigurer);
+    assert!(
+        state.palette.is_some(),
+        "un filtre infructueux reste corrigeable"
+    );
+    state.bibliography.clear();
+    let _ = update(&mut state, Message::PaletteRecherche("@".into()));
+    // Le sélecteur natif est une tâche ; on vérifie sa mise en route sans l'exécuter.
+    let _ = update(&mut state, Message::PaletteConfigurer);
+    assert!(state.palette.is_none(), "Tab cède la place à l'import");
+    assert_eq!(state.editor.content(), "À lire : ");
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn les_sources_de_la_palette_parcourent_un_grand_catalogue_sans_tronquer() {
+    let mut state = palette_des_sources();
+    state.bibliography = (1..=5000)
+        .map(|i| crate::project::BibliographyEntry {
+            key: format!("etude{i}"),
+            auteurs: vec![("Dupont".into(), "Rémi".into())],
+            titre: format!("Théologie et exégèse, volume {i}"),
+            ..Default::default()
+        })
+        .collect();
+    let debut = std::time::Instant::now();
+    let _ = update(&mut state, Message::PaletteRecherche("@".into()));
+    let indexation = debut.elapsed();
+    let _ = update(&mut state, Message::PaletteDeplacer(-1));
+    assert_eq!(
+        state
+            .palette
+            .as_ref()
+            .unwrap()
+            .selectionne(&state)
+            .unwrap()
+            .titre,
+        "Théologie et exégèse, volume 5000"
+    );
+    let debut = std::time::Instant::now();
+    let requete = "@remi theo 4999";
+    for i in 2..=requete.len() {
+        let _ = update(&mut state, Message::PaletteRecherche(requete[..i].into()));
+        assert!(
+            state
+                .palette
+                .as_ref()
+                .unwrap()
+                .selectionne(&state)
+                .is_some()
+        );
+    }
+    eprintln!(
+        "5000 notices : index {indexation:?}, {} filtres et fiches : {:?}",
+        requete.len() - 1,
+        debut.elapsed()
+    );
+    let _ = update(&mut state, Message::PaletteExecuter);
+    assert_eq!(state.composeur.as_ref().unwrap().brouillon.cle, "etude4999");
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn ouvrir_la_palette_au_clavier_ne_mange_pas_le_texte_existant() {
+    let mut state = etat_isole();
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste("voir /article".into())),
+    );
+    let _ = update(&mut state, Message::PaletteFermer);
+    let _ = update(
+        &mut state,
+        Message::PaletteOuvrir(crate::app::palette::ModePalette::Systeme),
+    );
+    let _ = update(&mut state, Message::PaletteRecherche("Rm 8,28".into()));
+    let _ = update(&mut state, Message::PaletteExecuter);
+    assert_eq!(state.editor.content(), "voir /article{{Rm 8.28}}");
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_verset_de_la_palette_ne_modifie_pas_une_vue_de_lecture() {
+    let mut state = etat_isole();
+    let avant = state.editor.content();
+    state.mode = ModeVue::Rendu;
+    let _ = update(
+        &mut state,
+        Message::PaletteOuvrir(crate::app::palette::ModePalette::Systeme),
+    );
+    let _ = update(&mut state, Message::PaletteRecherche("Jn 3.16".into()));
+    let _ = update(&mut state, Message::PaletteExecuter);
+    assert_eq!(state.editor.content(), avant);
+    assert_eq!(state.mode, ModeVue::Rendu);
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn la_session_rend_le_clavier_au_document_restaure() {
+    drop(etat_isole());
+    let state = etat_isole_avec_accueil();
+    assert!(state.accueil.is_none());
+    assert!(state.editor.editor.is_focused());
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn la_palette_permet_de_verifier_un_verset_sans_ecrire() {
+    let mut state = etat_isole();
+    let avant = state.editor.content();
+    let _ = update(
+        &mut state,
+        Message::PaletteOuvrir(crate::app::palette::ModePalette::Systeme),
+    );
+    let _ = update(&mut state, Message::PaletteRecherche("Jn 3.16".into()));
+    let resultat = state
+        .palette
+        .as_ref()
+        .unwrap()
+        .selectionne(&state)
+        .expect("Jean 3.16");
+    assert!(
+        resultat.description.contains("aimé"),
+        "{}",
+        resultat.description
+    );
+    let _ = update(&mut state, Message::PaletteFermer);
+    assert_eq!(state.editor.content(), avant);
+    state.reglages.fonctionnalites.references_bibliques = false;
+    let _ = update(
+        &mut state,
+        Message::PaletteOuvrir(crate::app::palette::ModePalette::Systeme),
+    );
+    let _ = update(&mut state, Message::PaletteRecherche("Jn 3.16".into()));
+    assert!(
+        state
+            .palette
+            .as_ref()
+            .unwrap()
+            .selectionne(&state)
+            .is_none()
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_clavier_etendu_conserve_les_anciens_choix_et_ouvre_la_note_et_la_bible() {
+    use crate::app::atelier::{Geste, Raccourcis};
+    use iced::keyboard::{Key, Modifiers};
+    let mut state = etat_isole();
+    state.raccourcis = serde_json::from_str::<Raccourcis>(
+        r#"["Ctrl+Maj+J","F5","F6","F7","F8","F9","F4","Ctrl+Maj+M","Ctrl+Maj+Espace"]"#,
+    )
+    .unwrap();
+    assert_eq!(state.raccourcis.touche(Geste::Citer), "F4");
+    let touche = |c: &'static str| {
+        Message::RawKey(Key::Character(c.into()), Modifiers::CTRL | Modifiers::SHIFT)
+    };
+    let _ = update(&mut state, touche("N"));
+    assert!(state.note_dialogue.is_some(), "ouvrir la note");
+    let _ = update(&mut state, touche("B"));
+    assert!(
+        state.plugins.bible.panneau.is_none(),
+        "ne pas traverser la note"
+    );
+    let _ = update(&mut state, Message::NoteAnnuler);
+    state.reglages.fonctionnalites.references_bibliques = true;
+    let _ = update(&mut state, touche("b"));
+    assert!(
+        state.plugins.bible.panneau.is_some(),
+        "ouvrir le panneau biblique"
+    );
+    assert_eq!(state.editor.content(), "");
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn personnaliser_le_clavier_depuis_la_palette_annonce_et_applique_un_seul_echange() {
+    use crate::app::atelier::{Geste, gestes};
+    use crate::app::palette::{ItemAction, ModePalette};
+    use iced::keyboard::{Key, Modifiers};
+
+    let mut state = etat_isole();
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste("Travail".into())),
+    );
+
+    // La palette des gestes, puis la liste des touches de Note.
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Systeme));
+    let _ = update(&mut state, Message::PaletteRecherche("raccourcis".into()));
+    let _ = update(&mut state, Message::PaletteExecuter);
+    assert!(state.palette.is_some(), "palette des gestes");
+    let _ = update(&mut state, Message::PaletteRecherche("note".into()));
+    let _ = update(&mut state, Message::PaletteExecuter);
+    assert!(state.palette.is_some(), "palette des touches de Note");
+
+    // L'annonce : Ctrl+E est la touche que Note reçoit, et l'échange
+    // porte sur Rendu, qui avait cette touche.
+    let _ = update(&mut state, Message::PaletteRecherche("ctrl e".into()));
+    let choix = state.palette.as_ref().unwrap().selectionne(&state).unwrap();
+    assert_eq!(choix.titre, "Ctrl+E");
+    assert!(matches!(
+        choix.action,
+        ItemAction::Affecter(Geste::Note, "Ctrl+E")
+    ));
+
+    let avant = state.raccourcis.clone();
+    let _ = update(&mut state, Message::PaletteExecuter);
+    assert_eq!(state.raccourcis.touche(Geste::Note), "Ctrl+E");
+    assert_eq!(state.raccourcis.touche(Geste::Rendu), "Ctrl+Maj+N");
+    assert_ne!(avant.touche(Geste::Note), "Ctrl+E");
+    // Un seul échange : les autres gestes ne changent pas de touche.
+    for geste in gestes() {
+        if geste != Geste::Note && geste != Geste::Rendu {
+            assert_eq!(
+                state.raccourcis.touche(geste),
+                avant.touche(geste),
+                "{geste:?} a changé sans être échangé"
+            );
+        }
+    }
+    assert!(state.palette.is_none(), "l'échange referme la palette");
+
+    // La palette affiche les touches nouvellement assignées.
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Systeme));
+    for (nom, touche) in [
+        ("rendu", "Ctrl+Maj+N"),
+        ("note de bas de page", "Ctrl+E"),
+        ("référence biblique", "Ctrl+Maj+B"),
+    ] {
+        let _ = update(&mut state, Message::PaletteRecherche(nom.into()));
+        assert_eq!(
+            state
+                .palette
+                .as_ref()
+                .unwrap()
+                .selectionne(&state)
+                .unwrap()
+                .raccourci,
+            Some(touche),
+            "{nom}"
+        );
+    }
+
+    // La palette se referme avant les frappes tests.
+    let _ = update(&mut state, Message::PaletteFermer);
+
+    // AltGr, logo et Maj ne déclenchent pas l'insertion.
+    for mods in [
+        Modifiers::ALT | Modifiers::CTRL,
+        Modifiers::LOGO | Modifiers::CTRL,
+        Modifiers::SHIFT,
+    ] {
+        let _ = update(
+            &mut state,
+            Message::RawKey(Key::Character("e".into()), mods),
+        );
+        assert!(state.note_dialogue.is_none());
+        assert_eq!(state.mode, ModeVue::Edition);
+    }
+    assert!(state.palette.is_none() && state.editor.editor.is_focused());
+
+    // Ctrl+E ouvre la note, Ctrl+Maj+N bascule le rendu, sans toucher le
+    // texte. Les touches restent valides après le changement.
+    let _ = update(
+        &mut state,
+        Message::RawKey(Key::Character("e".into()), Modifiers::CTRL),
+    );
+    assert!(state.note_dialogue.is_some());
+    let _ = update(&mut state, Message::NoteAnnuler);
+    for mode in [ModeVue::Rendu, ModeVue::Edition] {
+        let _ = update(
+            &mut state,
+            Message::RawKey(
+                Key::Character("n".into()),
+                Modifiers::CTRL | Modifiers::SHIFT,
+            ),
+        );
+        assert_eq!(state.mode, mode);
+    }
+    assert_eq!(state.editor.content(), "Travail");
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_clavier_biblique_insere_le_groupe_entier_et_reprend_apres_la_balise() {
+    let mut state = etat_isole();
+    let _ = update(&mut state, Message::ReferenceBibliqueInserer);
+    let _ = update(
+        &mut state,
+        Message::BiblePanneauDirect("Jn 3.16 ; inconnu".into()),
+    );
+    let _ = update(&mut state, Message::BiblePanneauInserer);
+    assert!(state.plugins.bible.panneau.is_some());
+    assert_eq!(state.editor.content(), "");
+    let _ = update(
+        &mut state,
+        Message::BiblePanneauDirect("Jn 3.16 ; Rm 8,28".into()),
+    );
+    let _ = update(&mut state, Message::BiblePanneauInserer);
+    assert!(state.plugins.bible.panneau.is_none());
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::CharacterInput('.')),
+    );
+    let contenu = state.editor.content();
+    let corps = contenu
+        .strip_prefix("{{")
+        .unwrap()
+        .strip_suffix("}}.")
+        .expect("reprise après la balise");
+    let (refs, _) = crate::langage::references::lire_groupe(corps).unwrap();
+    assert_eq!(refs.len(), 2);
+    assert_eq!((refs[0].chapitre, refs[0].verset_debut), (3, 16));
+    assert_eq!((refs[1].chapitre, refs[1].verset_debut), (8, 28));
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_clavier_biblique_inactif_ne_detourne_ni_le_texte_ni_la_palette() {
+    use iced::keyboard::{Key, Modifiers};
+    let mut state = etat_isole();
+    state.reglages.fonctionnalites.references_bibliques = false;
+    let _ = update(
+        &mut state,
+        Message::RawKey(
+            Key::Character("b".into()),
+            Modifiers::CTRL | Modifiers::SHIFT,
+        ),
+    );
+    assert!(state.plugins.bible.panneau.is_none());
+    assert_eq!(state.editor.content(), "");
+    let _ = update(
+        &mut state,
+        Message::PaletteOuvrir(crate::app::palette::ModePalette::Systeme),
+    );
+    let _ = update(
+        &mut state,
+        Message::PaletteRecherche("référence biblique".into()),
+    );
+    assert!(
+        !state
+            .palette
+            .as_ref()
+            .unwrap()
+            .resultats(&state)
+            .iter()
+            .any(|item| item.titre.starts_with("Référence biblique"))
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn les_raccourcis_s_echangent_sans_collision_et_survivent_a_la_reouverture() {
+    use crate::app::atelier::{Atelier, Geste};
+    let mut state = etat_isole();
+    let _ = update(&mut state, Message::AtelierChoisir(Atelier::Recherche));
+    let _ = update(&mut state, Message::RaccourciAffecter(Geste::Citer, "F4"));
+    drop(state);
+    let mut state = etat_isole();
+    assert_eq!(state.atelier, Atelier::Recherche);
+    assert_eq!(state.raccourcis.touche(Geste::Citer), "F4");
+    assert_eq!(
+        state.raccourcis.touche(Geste::Bureau(Atelier::Redaction)),
+        "Ctrl+Maj+J"
+    );
+    let _ = update(&mut state, Message::RaccourcisRetablir);
+    assert_eq!(state.raccourcis, Default::default());
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn les_ateliers_changent_les_outils_sans_changer_le_document() {
+    use iced::keyboard::{Key, Modifiers, key::Named};
+    let mut state = etat_isole();
+    let texte = state.editor.content();
+    let mode = state.mode;
+    let curseur = state.editor.cursor_offset();
+    for (touche, panneau) in [
+        (Named::F4, false),
+        (Named::F5, true),
+        (Named::F6, true),
+        (Named::F7, true),
+        (Named::F8, true),
+        (Named::F9, true),
+    ] {
+        let _ = update(
+            &mut state,
+            Message::RawKey(Key::Named(touche), Modifiers::empty()),
+        );
+        assert_eq!(state.layout.sidebar_visible, panneau, "{touche:?}");
+        assert_eq!(state.mode, mode);
+        assert_eq!(state.editor.content(), texte);
+        assert_eq!(state.editor.cursor_offset(), curseur);
+    }
+    let _ = update(
+        &mut state,
+        Message::PaletteOuvrir(crate::app::palette::ModePalette::Systeme),
+    );
+    let _ = update(
+        &mut state,
+        Message::PaletteRecherche("publication atelier".into()),
+    );
+    let item = state.palette.as_ref().unwrap().selectionne(&state).unwrap();
+    assert_eq!(item.raccourci, Some("F8"));
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn les_insertions_clavier_respectent_les_fenetres() {
+    use iced::keyboard::{Key, Modifiers, key::Named};
+    let mut state = etat_isole();
+    let touche = |key| Message::RawKey(key, Modifiers::CTRL | Modifiers::SHIFT);
+    let avant = state.editor.content();
+    let _ = update(&mut state, touche(Key::Character("m".into())));
+    assert!(state.tableau.is_some());
+    let _ = update(&mut state, touche(Key::Named(Named::Space)));
+    assert_eq!(state.editor.content(), avant);
+    let _ = update(&mut state, Message::TableauAnnuler);
+    let _ = update(&mut state, touche(Key::Named(Named::Space)));
+    assert!(state.editor.content().contains('\u{a0}'));
+    let _ = update(&mut state, touche(Key::Character("j".into())));
+    assert!(state.composeur.is_some());
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn les_polices_du_menu_ne_retardent_pas_la_premiere_frappe() {
+    let state = etat_isole();
+    assert!(state.police_combo.options().is_empty());
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn la_grille_au_clavier_revient_a_la_premiere_cellule() {
+    let mut state = etat_isole();
+    let _ = update(&mut state, Message::TableauOuvrir);
+    let _ = update(&mut state, Message::TableauTitre("Épîtres".into()));
+    let _ = update(&mut state, Message::TableauColonnes("0".into()));
+    let _ = update(&mut state, Message::TableauInserer);
+    assert!(
+        state.tableau.is_some(),
+        "corriger le nombre sans perdre le titre"
+    );
+    let _ = update(&mut state, Message::TableauColonnes("2".into()));
+    let _ = update(&mut state, Message::TableauInserer);
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste("Lettre".into())),
+    );
+    assert!(
+        state
+            .editor
+            .content()
+            .contains("{{t \"Épîtres\"}}\n| Lettre"),
+        "{}",
+        state.editor.content()
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn mesure_demarrage_atelier() {
+    let debut = std::time::Instant::now();
+    let state = etat_isole_avec_accueil();
+    eprintln!(
+        "Ouverture de {} projet(s) : {:?}",
+        state.projects.len(),
+        debut.elapsed()
+    );
+}
+
 #[test]
 #[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
 fn la_commande_citation_est_proposee_par_la_palette() {
@@ -5564,6 +6370,169 @@ fn la_palette_rend_le_curseur_a_l_editeur_apres_insertion() {
         8,
         "le curseur est dans la balise"
     );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn la_palette_balises_insere_sur_entree_et_ouvre_l_utilitaire_sur_tab() {
+    use crate::app::palette::ModePalette;
+
+    let mut state = etat_isole();
+    state.reglages.fonctionnalites.personnes = true;
+    state.reglages.fonctionnalites.references_bibliques = true;
+    state.reglages.fonctionnalites.graphiques = true;
+    state.reglages.fonctionnalites.callouts = true;
+
+    // 1. Entrée sur Personne insère directement `{{p }}` (curseur dedans) sans ouvrir le panneau.
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Balises));
+    let _ = update(
+        &mut state,
+        Message::PaletteRecherche("personne citee".into()),
+    );
+    let _ = update(&mut state, Message::PaletteExecuter);
+    assert_eq!(state.editor.content(), "{{p }}");
+    assert_eq!(state.editor.cursor_offset(), 4);
+    assert!(state.plugins.personnes.panneau.is_none());
+    assert!(state.editor.editor.is_focused());
+
+    // Tab sur Personne ouvre l'utilitaire de création sans écrire dans le texte.
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Balises));
+    let _ = update(
+        &mut state,
+        Message::PaletteRecherche("personne citee".into()),
+    );
+    let _ = update(&mut state, Message::PaletteConfigurer);
+    assert!(state.plugins.personnes.panneau.is_some());
+    assert_eq!(state.editor.content(), "{{p }}");
+    assert!(!state.editor.editor.is_focused());
+    let _ = update(&mut state, Message::PersonnePanneauFermer);
+
+    // 2. Entrée sur Bible insère directement `{{b }}` ; Tab ouvre le panneau biblique.
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Balises));
+    let _ = update(
+        &mut state,
+        Message::PaletteRecherche("reference biblique".into()),
+    );
+    let _ = update(&mut state, Message::PaletteExecuter);
+    assert!(state.editor.content().contains("{{b }}"));
+    assert!(state.plugins.bible.panneau.is_none());
+
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Balises));
+    let _ = update(
+        &mut state,
+        Message::PaletteRecherche("reference biblique".into()),
+    );
+    let _ = update(&mut state, Message::PaletteConfigurer);
+    assert!(state.plugins.bible.panneau.is_some());
+    state.plugins.bible.panneau = None;
+
+    // 3. Entrée sur Note insère directement `^[]` ; Tab ouvre le dialogue de note.
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Balises));
+    let _ = update(
+        &mut state,
+        Message::PaletteRecherche("note de bas de page".into()),
+    );
+    let _ = update(&mut state, Message::PaletteExecuter);
+    assert!(state.editor.content().contains("^[]"));
+    assert!(state.note_dialogue.is_none());
+
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Balises));
+    let _ = update(
+        &mut state,
+        Message::PaletteRecherche("note de bas de page".into()),
+    );
+    let _ = update(&mut state, Message::PaletteConfigurer);
+    assert!(state.note_dialogue.is_some());
+    let _ = update(&mut state, Message::NoteAnnuler);
+
+    // 4. Entrée sur Tableau insère directement une grille ; Tab ouvre le dialogue Tableau.
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Balises));
+    let _ = update(&mut state, Message::PaletteRecherche("tableau".into()));
+    let _ = update(&mut state, Message::PaletteExecuter);
+    assert!(state.editor.content().contains("{{t}}\n| "));
+    assert!(state.tableau.is_none());
+
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Balises));
+    let _ = update(&mut state, Message::PaletteRecherche("tableau".into()));
+    let _ = update(&mut state, Message::PaletteConfigurer);
+    assert!(state.tableau.is_some());
+    let _ = update(&mut state, Message::TableauAnnuler);
+
+    // 5. Entrée sur Graphique insère directement `{{ch ...}}` ; Tab ouvre le dialogue Graphique.
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Balises));
+    let _ = update(&mut state, Message::PaletteRecherche("graphique".into()));
+    let _ = update(&mut state, Message::PaletteExecuter);
+    assert!(state.editor.content().contains("{{ch bar"));
+    assert!(state.chart.is_none());
+
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Balises));
+    let _ = update(&mut state, Message::PaletteRecherche("graphique".into()));
+    let _ = update(&mut state, Message::PaletteConfigurer);
+    assert!(state.chart.is_some());
+    let _ = update(&mut state, Message::ChartFermer);
+
+    // 6. Tab sur Bloc placé ouvre BaliseDialogue(Place) ; Entrée insère directement.
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Balises));
+    let _ = update(&mut state, Message::PaletteRecherche("bloc place".into()));
+    let _ = update(&mut state, Message::PaletteConfigurer);
+    assert_eq!(
+        state.balise_dialogue.as_ref().map(|d| d.tag),
+        Some(crate::app::palette::TagId::Place)
+    );
+    let _ = update(&mut state, Message::BaliseAnnuler);
+
+    // 7. Depuis la palette de commandes (Ctrl+K / Systeme), même comportement !
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Systeme));
+    let _ = update(&mut state, Message::PaletteRecherche("couleur".into()));
+    let _ = update(&mut state, Message::PaletteConfigurer);
+    assert_eq!(
+        state.balise_dialogue.as_ref().map(|d| d.tag),
+        Some(crate::app::palette::TagId::Couleur)
+    );
+    let _ = update(&mut state, Message::BaliseAnnuler);
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_declencheur_est_retire_du_document_a_l_ouverture() {
+    let mut state = etat_isole();
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste("Texte /fig".into())),
+    );
+
+    let palette = state
+        .palette
+        .as_ref()
+        .expect("le déclencheur ouvre la palette");
+    assert_eq!(palette.requete, "fig");
+    assert_eq!(palette.remplacement, Some((6, 9)));
+    assert_eq!(state.editor.content(), "Texte fig", "le `/` a disparu");
+
+    let _ = update(&mut state, Message::PaletteFermer);
+    assert_eq!(
+        state.editor.content(),
+        "Texte /fig",
+        "annuler la palette restitue le `/` pour ne pas tronquer la prose"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_declencheur_de_balise_est_retire_du_document_a_l_ouverture() {
+    let mut state = etat_isole();
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste("Texte,,".into())),
+    );
+
+    let palette = state.palette.as_ref().expect("`,,` ouvre la palette");
+    assert!(palette.requete.is_empty());
+    assert_eq!(palette.remplacement, Some((5, 5)));
+    assert_eq!(state.editor.content(), "Texte");
+
+    let _ = update(&mut state, Message::PaletteFermer);
+    assert_eq!(state.editor.content(), "Texte");
 }
 
 #[test]
@@ -5830,7 +6799,9 @@ fn basculer_normes_et_plugins_garde_la_copie_de_travail() {
         dialogue.modifie,
         "la modification n'est pas perdue en basculant"
     );
-    assert_eq!(dialogue.panneau, 10, "l'onglet des normes est retenu");
+    // « Fichiers » est le dernier onglet du rail depuis que les notes ont le
+    // leur : l'onglet demandé est retenu tel quel.
+    assert_eq!(dialogue.panneau, 11, "l'onglet des normes est retenu");
     assert_eq!(
         dialogue.panneau_plugins, 0,
         "les plugins s'ouvrent sur leur premier onglet"
@@ -5847,7 +6818,7 @@ fn basculer_normes_et_plugins_garde_la_copie_de_travail() {
         .as_ref()
         .expect("le panneau reste ouvert");
     assert!(!dialogue.plugins, "le panneau des normes est revenu");
-    assert_eq!(dialogue.panneau, 10, "le dernier onglet des normes revient");
+    assert_eq!(dialogue.panneau, 11, "le dernier onglet des normes revient");
     assert_eq!(
         dialogue.reglages.parametres_plugins.biblique.tri, "canonique",
         "revenir aux normes ne recharge pas le fichier"
@@ -6064,7 +7035,7 @@ fn un_ouvrant_tape_encadre_la_selection_dans_l_application() {
 
 #[test]
 #[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
-fn ctrl_suppr_enleve_la_ligne_et_maj_suppr_la_colonne() {
+fn ctrl_suppr_enleve_le_mot_et_les_actions_tableau_suppriment_ligne_ou_colonne() {
     let mut state = etat_isole();
     let table = "| A | B |\n| --- | --- |\n| x | y |\n| z | w |\n";
     let _ = state.editor.remplacer_contenu(table);
@@ -6077,30 +7048,33 @@ fn ctrl_suppr_enleve_la_ligne_et_maj_suppr_la_colonne() {
     );
     state.controle_tenu = false;
     assert!(
-        state.editor.content().contains("| z    | w    |"),
-        "Ctrl+Suppr enlève la ligne x : {}",
+        state.editor.content().contains("| z | w |"),
+        "Ctrl+Suppr n'efface que le mot sans supprimer la rangée : {}",
         state.editor.content()
     );
     assert!(
-        !state.editor.content().contains("| x    | y    |"),
-        "la ligne x a disparu"
+        state.editor.content().contains("|  | y |"),
+        "le mot sous le curseur a bien été supprimé : {}",
+        state.editor.content()
+    );
+
+    let _ = crate::app::routeur::tableaux::traiter(&mut state, Message::TableauSupprimerLigne);
+    assert!(
+        !state.editor.content().contains("| y"),
+        "l'action explicite supprime la ligne courante : {}",
+        state.editor.content()
     );
 
     let _ = state.editor.remplacer_contenu(table);
     let b = state.editor.content().find('B').unwrap();
     let _ = state.editor.set_cursor_offset(b);
-    state.maj_tenu = true;
-    let _ = crate::app::saisie::update(
-        &mut state,
-        Message::Editor(iced_code_editor::Message::DeleteSelection),
-    );
-    state.maj_tenu = false;
+    let _ = crate::app::routeur::tableaux::traiter(&mut state, Message::TableauSupprimerColonne);
     assert!(
         state
             .editor
             .content()
             .contains("| A    |\n| :--- |\n| x    |\n| z    |"),
-        "Maj+Suppr enlève la colonne B : {}",
+        "l'action explicite supprime la colonne B : {}",
         state.editor.content()
     );
     assert!(
@@ -6718,6 +7692,190 @@ fn un_tableau_insere_porte_son_titre() {
         ),
         "le titre entre dans l'AST : {inner:?}"
     );
+}
+
+/// Un rendu tiny-skia, sans initialiser wgpu : les épreuves de géométrie
+/// n'ont pas besoin de GPU ni d'un serveur X avec OpenGL.
+fn rendu_sans_wgpu() -> iced::Renderer {
+    iced::Renderer::Secondary(iced_tiny_skia::Renderer::new(
+        iced::Font::default(),
+        iced::Pixels(16.0),
+    ))
+}
+
+fn geometrie_barre(state: &State, rendu: &iced::Renderer) -> Vec<iced::Rectangle> {
+    use iced::advanced::{layout::Limits, widget::Tree};
+    let mut barre = crate::ui::toolbar::view(state);
+    let mut arbre = Tree::new(&barre);
+    let contraintes = Limits::new(iced::Size::ZERO, state.window_size);
+    let cadre = barre
+        .as_widget_mut()
+        .layout(&mut arbre, rendu, &contraintes);
+    let conteneur = &cadre.children()[0];
+    let ligne = &conteneur.children()[0];
+    ligne
+        .children()
+        .iter()
+        .map(|noeud| {
+            let mut boite = noeud.bounds();
+            boite.x += conteneur.bounds().x + ligne.bounds().x;
+            boite.y += conteneur.bounds().y + ligne.bounds().y;
+            boite
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn la_barre_reste_sobre_et_reagit_a_la_selection_sans_lire_le_texte() {
+    let mut state = etat_isole();
+    state.window_size = iced::Size::new(1180.0, 780.0);
+    let _ = state
+        .editor
+        .replace_span(0, state.editor.content().len(), "");
+    let _ = state.editor.set_cursor_offset(0);
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste("Une phrase".into())),
+    );
+    let rendu = rendu_sans_wgpu();
+    let mesurer = |etat: &State| {
+        let rects = geometrie_barre(etat, &rendu);
+        let commandes = rects
+            .iter()
+            .filter(|r| r.width > 1.0 && r.height > 1.0)
+            .count();
+        eprintln!(
+            "{commandes} groupes : {:?}",
+            rects
+                .iter()
+                .map(|r| (r.x.round(), r.width.round(), r.height.round()))
+                .collect::<Vec<_>>()
+        );
+        commandes
+    };
+    let repos = mesurer(&state);
+    let debut = std::time::Instant::now();
+    for _ in 0..200 {
+        std::hint::black_box(crate::ui::toolbar::view(&state));
+    }
+    eprintln!("200 constructions de barre : {:?}", debut.elapsed());
+    let _ = state.editor.selectionner_plage(0, 3);
+    let selection = mesurer(&state);
+    assert!(
+        repos <= 22,
+        "la barre au repos déborde de commandes : {repos}"
+    );
+    assert_eq!(
+        selection, repos,
+        "la mise en forme reste accessible même sans sélection"
+    );
+    assert_eq!(state.editor.editor.selected_text().as_deref(), Some("Une"));
+    state.outils_mise_en_page = false;
+    let masquee = mesurer(&state);
+    assert!(
+        masquee < repos,
+        "le choix de masquer la mise en forme retire son menu"
+    );
+    let _ = state.editor.set_cursor_offset(0);
+    assert_eq!(
+        mesurer(&state),
+        masquee,
+        "le choix de masquer la mise en forme prime"
+    );
+
+    let _ = state.editor.selectionner_plage(0, 3);
+    state.outils_mise_en_page = true;
+    assert_eq!(
+        mesurer(&state),
+        selection,
+        "réactiver la mise en forme restaure le menu"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn la_barre_ouvre_les_formats_sans_perdre_la_selection() {
+    use crate::app::palette::ModePalette;
+    let mut state = etat_isole();
+    let _ = state
+        .editor
+        .replace_span(0, state.editor.content().len(), "");
+    let _ = state.editor.set_cursor_offset(0);
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste("Un mot choisi".into())),
+    );
+    let _ = state.editor.selectionner_plage(3, 6);
+    let _ = update(&mut state, Message::PaletteOuvrir(ModePalette::Systeme));
+    let rechercher = |state: &mut State, requete: &str| {
+        let _ = update(state, Message::PaletteRecherche(requete.to_string()));
+        state
+            .palette
+            .as_ref()
+            .expect("la palette reste ouverte")
+            .resultats(state)
+    };
+
+    for (requete, titre) in [
+        ("gras", "Gras"),
+        ("titre 6", "Titre de niveau 6"),
+        ("liste numerotee", "Liste numérotée"),
+        ("citation bloc", "Citation de bloc"),
+        ("couleur", "Choisir une couleur…"),
+    ] {
+        let items = rechercher(&mut state, requete);
+        assert!(
+            items.iter().any(|item| item.titre == titre),
+            "{requete} n'a pas renvoyé {titre}"
+        );
+    }
+
+    let _ = update(&mut state, Message::PaletteRecherche("italique".into()));
+    let choix = state.palette.as_ref().unwrap().selectionne(&state).unwrap();
+    assert_eq!(choix.titre, "Italique");
+    let _ = update(&mut state, Message::PaletteFermer);
+    assert_eq!(state.editor.content(), "Un mot choisi");
+    assert_eq!(state.editor.editor.selected_text().as_deref(), Some("mot"));
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn la_barre_tient_dans_la_fenetre_de_chaque_atelier() {
+    let mut state = etat_isole();
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste(
+            "Une phrase\nUne autre".into(),
+        )),
+    );
+    let rendu = rendu_sans_wgpu();
+    for largeur in [820., 960., 1180., 1440.] {
+        state.window_size = iced::Size::new(largeur, 540.);
+        for atelier in crate::app::atelier::Atelier::TOUS {
+            state.atelier = atelier;
+            for mode in [ModeVue::Edition, ModeVue::Rendu, ModeVue::Typst] {
+                state.mode = mode;
+                for fin in [0, 3, 15] {
+                    let _ = state.editor.selectionner_plage(0, fin);
+                    let rects = geometrie_barre(&state, &rendu);
+                    for r in &rects {
+                        assert!(
+                            r.x >= 0.
+                                && r.x + r.width <= largeur
+                                && r.y >= 0.
+                                && r.y + r.height <= crate::ui::toolbar::BAR_HEIGHT,
+                            "{atelier:?} {mode:?} {largeur} : {r:?}"
+                        );
+                    }
+                    assert!(
+                        rects.last().unwrap().width >= 28.,
+                        "dernière commande comprimée {atelier:?} {mode:?} {largeur}"
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]
@@ -7579,5 +8737,879 @@ fn le_saut_devient_l_ancre_de_la_vue() {
         (state.editor.editor.viewport_scroll() - cible).abs() < 1.0,
         "la reprise rend le défilement du saut : {} au lieu de {cible}",
         state.editor.editor.viewport_scroll()
+    );
+}
+
+/// La bibliothèque retravaillée : création, renommage et suppression sûre
+/// d'étagère, sélection directe, classement en lot, recherche/tri/affichage,
+/// et fermeture par Échap des dialogues ouverts par-dessus.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn la_bibliotheque_retravaillee_gere_etageres_selection_et_echap() {
+    let mut state = etat_isole();
+    let second = crate::project::create("article-revue").expect("second projet");
+    state.projects = crate::project::list_projects();
+
+    // Ouvrir la bibliothèque.
+    let _ = update(&mut state, Message::ProjetsVue);
+    assert!(state.projets_vue);
+
+    // Créer une étagère, y ranger la sélection en lot.
+    let _ = update(&mut state, Message::EtagereBrouillon("Thèse".to_string()));
+    let _ = update(&mut state, Message::EtagereCreer);
+    assert!(state.etageres_ordre.iter().any(|n| n == "Thèse"));
+
+    let _ = update(
+        &mut state,
+        Message::BibliothequeSelectionBasculer(second.clone()),
+    );
+    assert!(state.selection_projets.contains(&second));
+    let _ = update(&mut state, Message::SelectionEtagere("Thèse".to_string()));
+    assert_eq!(
+        state.etageres.get("article-revue").map(String::as_str),
+        Some("Thèse")
+    );
+
+    // Filtrer sur cette étagère, puis la renommer : le filtre suit le nouveau nom.
+    let _ = update(
+        &mut state,
+        Message::BibliothequeFiltre(Some("Thèse".to_string())),
+    );
+    let _ = update(
+        &mut state,
+        Message::EtagereRenommerDebut("Thèse".to_string()),
+    );
+    let _ = update(
+        &mut state,
+        Message::EtagereRenommerChamp("Doctorat".to_string()),
+    );
+    let _ = update(&mut state, Message::EtagereRenommerValider);
+    assert_eq!(
+        state.etageres.get("article-revue").map(String::as_str),
+        Some("Doctorat")
+    );
+    assert_eq!(state.bibliotheque_filtre.as_deref(), Some("Doctorat"));
+
+    // Supprimer l'étagère : demande confirmation, puis conserve le projet intact.
+    let _ = update(
+        &mut state,
+        Message::EtagereSupprimer("Doctorat".to_string()),
+    );
+    assert!(state.confirmation.is_some());
+
+    // Échap ferme la confirmation sans fermer la bibliothèque dessous.
+    let _ = update(
+        &mut state,
+        Message::RawKey(
+            iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+            iced::keyboard::Modifiers::empty(),
+        ),
+    );
+    assert!(state.confirmation.is_none(), "la confirmation s'est fermée");
+    assert!(state.projets_vue, "la bibliothèque reste ouverte dessous");
+
+    // Confirmer la suppression : l'étagère disparaît mais le projet reste dans la bibliothèque.
+    let _ = update(
+        &mut state,
+        Message::EtagereSupprimer("Doctorat".to_string()),
+    );
+    let _ = update(&mut state, Message::ConfirmationConfirmer);
+    assert!(!state.etageres_ordre.iter().any(|n| n == "Doctorat"));
+    assert!(state.projects.iter().any(|p| p.name == "article-revue"));
+    assert!(!state.etageres.contains_key("article-revue"));
+    assert_eq!(state.bibliotheque_filtre, None);
+
+    // Recherche, tri, mode d'affichage et tout sélectionner.
+    let _ = update(&mut state, Message::SelectionVider);
+    let _ = update(
+        &mut state,
+        Message::BibliothequeRecherche("article".to_string()),
+    );
+    let _ = update(&mut state, Message::BibliothequeToutSelectionner);
+    assert_eq!(state.selection_projets.len(), 1);
+    assert!(state.selection_projets.contains(&second));
+
+    let _ = update(
+        &mut state,
+        Message::BibliothequeTri(crate::app::state::TriBibliotheque::Nom),
+    );
+    let _ = update(
+        &mut state,
+        Message::BibliothequeAffichage(crate::app::state::AffichageBibliotheque::Liste),
+    );
+    assert_eq!(
+        state.bibliotheque_tri,
+        crate::app::state::TriBibliotheque::Nom
+    );
+    assert_eq!(
+        state.bibliotheque_affichage,
+        crate::app::state::AffichageBibliotheque::Liste
+    );
+
+    // Vérification réelle de mise en page (tiny-skia) aux trois largeurs clés,
+    // en grille, en liste, avec sélection, déplacement et recherche vide.
+    let rendu = rendu_sans_wgpu();
+    fn trouver_noeud_de_taille(
+        noeud: &iced::advanced::layout::Node,
+        predicat: &impl Fn(iced::Size) -> bool,
+    ) -> bool {
+        if predicat(noeud.bounds().size()) {
+            return true;
+        }
+        noeud
+            .children()
+            .iter()
+            .any(|enfant| trouver_noeud_de_taille(enfant, predicat))
+    }
+    let verifier_layout = |etat: &State, attendre_cartes_grille: bool| {
+        use iced::advanced::{layout::Limits, widget::Tree};
+        let mut vue = crate::ui::projets::view(etat);
+        let mut arbre = Tree::new(&vue);
+        let limites = Limits::new(iced::Size::ZERO, etat.window_size);
+        let noeud = vue.as_widget_mut().layout(&mut arbre, &rendu, &limites);
+        let b = noeud.bounds();
+        assert!(
+            b.width > 0.0 && b.width <= etat.window_size.width + 0.5,
+            "largeur cohérente : {b:?} pour {:?}",
+            etat.window_size
+        );
+        assert!(
+            b.height > 0.0 && b.height <= etat.window_size.height + 0.5,
+            "hauteur cohérente : {b:?} pour {:?}",
+            etat.window_size
+        );
+        if attendre_cartes_grille {
+            // Chaque carte de projet en vue grille fait 212 px de large pour ~300 px de haut.
+            assert!(
+                trouver_noeud_de_taille(&noeud, &|s| {
+                    (s.width - 212.0).abs() < 2.0 && s.height >= 260.0 && s.height <= 420.0
+                }),
+                "les cartes de projet doivent avoir une taille visible (212×~310) pour {:?}",
+                etat.window_size
+            );
+        }
+    };
+
+    for taille in [
+        iced::Size::new(640.0, 480.0),
+        iced::Size::new(1024.0, 700.0),
+        iced::Size::new(1600.0, 960.0),
+    ] {
+        state.window_size = taille;
+        state.bibliotheque_recherche.clear();
+        state.bibliotheque_affichage = crate::app::state::AffichageBibliotheque::Grille;
+        verifier_layout(&state, true);
+
+        state.bibliotheque_affichage = crate::app::state::AffichageBibliotheque::Liste;
+        verifier_layout(&state, false);
+
+        state.bibliotheque_recherche = "introuvable-xyz".to_string();
+        verifier_layout(&state, false);
+    }
+}
+
+/// Le compteur de mots personnalisable : options par catégorie, méthode de
+/// découpage, persistance en session, sélection de texte et rendu du panneau.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_compteur_de_mots_se_personnalise_et_compte_la_selection() {
+    use crate::app::message::{OptionComptage, PrereglageComptage};
+    use crate::langage::volume::ModeComptage;
+
+    let mut state = etat_isole();
+    let texte = "# Mon titre\n\nL'homme dit « un deux trois » en 2026.\n\n> Quatre cinq.\n\nFin^[note courte].\n";
+    let chemin = state
+        .editor
+        .path
+        .clone()
+        .unwrap_or_else(|| state.project.dir.join("document.tw"));
+    state.editor = crate::editor::EditorState::new_file(chemin, texte.to_string());
+    state.actualiser_le_volume(texte);
+
+    // Par défaut (Standard, hors notes) :
+    // titres=2 (Mon titre), prose=5 (L'homme dit en 2026 Fin), guillemets=3 (un deux trois), bloc=2 (Quatre cinq), notes=2 (note courte)
+    assert_eq!(state.word_count(), 12);
+
+    // Ouvrir le panneau en cliquant sur le compteur.
+    let _ = update(&mut state, Message::CompteurBasculer);
+    assert!(state.compteur_ouvert);
+
+    // Inclure les notes de bas de page.
+    let _ = update(&mut state, Message::CompteurOption(OptionComptage::Notes));
+    assert_eq!(state.word_count(), 14);
+
+    // Exclure les citations en bloc et les citations entre guillemets.
+    let _ = update(
+        &mut state,
+        Message::CompteurOption(OptionComptage::CitationsBloc),
+    );
+    let _ = update(
+        &mut state,
+        Message::CompteurOption(OptionComptage::CitationsGuillemets),
+    );
+    assert_eq!(state.word_count(), 9);
+
+    // Préréglage « Prose seule » (exclut notes, citations bloc et guillemets).
+    let _ = update(
+        &mut state,
+        Message::CompteurPrereglage(PrereglageComptage::ProseAuteur),
+    );
+    assert_eq!(state.word_count(), 7);
+
+    // Passer en mode « Élisions & tirets » : L'homme devient 2 mots -> +1.
+    let _ = update(&mut state, Message::CompteurMode(ModeComptage::Decompose));
+    assert_eq!(state.word_count(), 8);
+
+    // Passer en mode « Sans nombres » : 2026 ignoré -> 6 mots.
+    let _ = update(&mut state, Message::CompteurMode(ModeComptage::SansNombres));
+    assert_eq!(state.word_count(), 6);
+
+    // La préférence est bien persistée dans la session.
+    let session = crate::project::load_session();
+    assert_eq!(session.comptage, state.comptage);
+
+    // Sélectionner un passage dans l'éditeur : le compteur de sélection suit les règles.
+    let debut = texte.find("L'homme").unwrap();
+    let fin = texte.find("2026.").unwrap() + 5;
+    let _ = state.editor.selectionner_plage(debut, fin);
+    // Passage : `L'homme dit « un deux trois » en 2026.`
+    // Avec ProseAuteur + SansNombres : guillemets exclus, 2026 exclu -> `L'homme`, `dit`, `en` = 3 mots.
+    assert_eq!(state.selection_word_count(), Some(3));
+
+    // Préréglage « Tout compter » en mode Standard : 7 mots dans cette sélection.
+    let _ = update(&mut state, Message::CompteurMode(ModeComptage::Standard));
+    let _ = update(
+        &mut state,
+        Message::CompteurPrereglage(PrereglageComptage::Tout),
+    );
+    assert_eq!(state.selection_word_count(), Some(7));
+
+    // Vérification de mise en page tiny-skia du panneau et de la barre d'état.
+    let rendu = rendu_sans_wgpu();
+    state.window_size = iced::Size::new(1180.0, 780.0);
+    {
+        use iced::advanced::{layout::Limits, widget::Tree};
+        let mut panneau = crate::ui::compteur::view(&state);
+        let mut arbre = Tree::new(&panneau);
+        let noeud = panneau.as_widget_mut().layout(
+            &mut arbre,
+            &rendu,
+            &Limits::new(iced::Size::ZERO, state.window_size),
+        );
+        assert!(noeud.bounds().width > 0.0 && noeud.bounds().height > 0.0);
+
+        let mut barre = crate::ui::status_bar::view(&state);
+        let mut arbre_b = Tree::new(&barre);
+        let noeud_b = barre.as_widget_mut().layout(
+            &mut arbre_b,
+            &rendu,
+            &Limits::new(iced::Size::ZERO, state.window_size),
+        );
+        assert!(noeud_b.bounds().width > 0.0 && noeud_b.bounds().height > 0.0);
+    }
+
+    // Échap referme le panneau du compteur.
+    let _ = update(
+        &mut state,
+        Message::RawKey(
+            iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+            iced::keyboard::Modifiers::empty(),
+        ),
+    );
+    assert!(!state.compteur_ouvert);
+}
+
+/// Ergonomie des tableaux Markdown : Tab en fin de grille ajoute une ligne,
+/// Entrée sur une dernière ligne vide sort proprement du tableau, et le menu
+/// contextuel au clic droit pilote alignement, tri, lignes, colonnes et suppression.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn l_ergonomie_et_le_menu_contextuel_des_tableaux_fonctionnent() {
+    use crate::app::message::ActionTableau;
+    use crate::langage::tableau::Alignement;
+
+    let mut state = etat_isole();
+    let table = "{{t \"Scores\"}}\n| Nom | Points |\n| --- | ---: |\n| Zoé | 10 |\n| Abel | 2 |\n";
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste(table.to_string())),
+    );
+
+    // 1. Tab sur la toute dernière cellule (« 2 ») ajoute une nouvelle ligne.
+    let deux = state.editor.content().rfind('2').unwrap();
+    let _ = state.editor.set_cursor_offset(deux);
+    let _ = update(&mut state, Message::Editor(iced_code_editor::Message::Tab));
+    assert!(
+        state.editor.content().ends_with("|      |        |\n"),
+        "Tab sur la dernière cellule ajoute une ligne vide : {}",
+        state.editor.content()
+    );
+
+    // 2. Entrée sur cette dernière ligne vide la retire et sort sous le tableau.
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Enter),
+    );
+    assert!(
+        state.editor.content().ends_with("| Abel |      2 |\n\n"),
+        "Entrée sur une dernière ligne vide sort du tableau : {:?}",
+        state.editor.content()
+    );
+
+    // 3. Menu contextuel sur une cellule de tableau : rendu tiny-skia, Échap et actions.
+    let zoe = state.editor.content().find("Zoé").unwrap();
+    state.menu_contextuel = Some(crate::app::state::MenuContextuel {
+        position: iced::Point::new(120.0, 120.0),
+        cible_tableau: Some(zoe),
+    });
+    let rendu = rendu_sans_wgpu();
+    {
+        use iced::advanced::{layout::Limits, widget::Tree};
+        let mut carte = crate::ui::menu_contextuel::carte(&state).expect("carte tableau");
+        let mut arbre = Tree::new(&carte);
+        let noeud = carte.as_widget_mut().layout(
+            &mut arbre,
+            &rendu,
+            &Limits::new(iced::Size::ZERO, iced::Size::new(1180.0, 780.0)),
+        );
+        assert!(noeud.bounds().width > 200.0 && noeud.bounds().height > 200.0);
+    }
+
+    // Échap ferme le menu contextuel sans toucher au reste.
+    let _ = update(
+        &mut state,
+        Message::RawKey(
+            iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+            iced::keyboard::Modifiers::empty(),
+        ),
+    );
+    assert!(
+        state.menu_contextuel.is_none(),
+        "Échap ferme le menu contextuel"
+    );
+
+    // Réouverture et alignement centré sur la colonne Nom depuis une ligne de données.
+    state.menu_contextuel = Some(crate::app::state::MenuContextuel {
+        position: iced::Point::new(120.0, 120.0),
+        cible_tableau: Some(zoe),
+    });
+    let _ = update(
+        &mut state,
+        Message::TableauAction {
+            offset: Some(zoe),
+            action: ActionTableau::AlignerColonne(Alignement::Centre),
+        },
+    );
+    assert!(state.menu_contextuel.is_none(), "l'action ferme le menu");
+    assert!(
+        state.editor.content().contains("| :--: | -----: |"),
+        "colonne centrée : {}",
+        state.editor.content()
+    );
+
+    // Tri numérique croissant sur la colonne Points (2 avant 10).
+    let dix = state.editor.content().find("10").unwrap();
+    let _ = update(
+        &mut state,
+        Message::TableauAction {
+            offset: Some(dix),
+            action: ActionTableau::TrierColonneCroissant,
+        },
+    );
+    let contenu = state.editor.content();
+    assert!(
+        contenu.find("Abel").unwrap() < contenu.find("Zoé").unwrap(),
+        "tri numérique croissant : {contenu}"
+    );
+
+    // Format rapide dans la boîte de création.
+    let _ = update(&mut state, Message::TableauOuvrir);
+    let _ = update(&mut state, Message::TableauTailleRapide(4, 5));
+    let dlg = state.tableau.as_ref().expect("boîte ouverte");
+    assert_eq!(dlg.rangs, "4");
+    assert_eq!(dlg.colonnes, "5");
+    let _ = update(&mut state, Message::TableauAnnuler);
+
+    // Suppression complète du tableau (balise {{t ...}} incluse).
+    let abel = state.editor.content().find("Abel").unwrap();
+    let _ = update(
+        &mut state,
+        Message::TableauAction {
+            offset: Some(abel),
+            action: ActionTableau::SupprimerTableau,
+        },
+    );
+    assert!(
+        state.editor.content().trim().is_empty(),
+        "le tableau et son titre sont retirés : {:?}",
+        state.editor.content()
+    );
+}
+
+/// Le sommaire hiérarchique et le plafonnement des panneaux de gauche :
+/// même avec 40 titres imbriqués, la section Sommaire ne dépasse pas sa
+/// hauteur maximale et se rend sans panique sous tiny-skia.
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn les_panneaux_de_gauche_sont_bornes_et_le_sommaire_est_hierarchique() {
+    let mut state = etat_isole();
+    let mut source = String::new();
+    for i in 1..=10 {
+        source.push_str(&format!("# Chapitre {i}\n\nTexte.\n\n"));
+        source.push_str(&format!("## Section {i}.1\n\n"));
+        source.push_str(&format!("### Sous-section {i}.1.1\n\n"));
+        source.push_str(&format!("## Section {i}.2\n\n"));
+    }
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste(source)),
+    );
+    state.layout.sidebar_visible = true;
+    state.sommaire_replie = false;
+
+    // Le redimensionnement du panneau gauche est plafonné à MAX_SIDEBAR_WIDTH.
+    let _ = update(
+        &mut state,
+        Message::MouseMoved(iced::Point::new(260.0, 200.0)),
+    );
+    let _ = update(
+        &mut state,
+        Message::SplitterPressed(crate::app::state::Splitter::Sidebar),
+    );
+    let _ = update(
+        &mut state,
+        Message::MouseMoved(iced::Point::new(980.0, 200.0)),
+    );
+    let _ = update(&mut state, Message::SplitterReleased);
+    assert_eq!(
+        state.layout.sidebar_width,
+        crate::app::state::LayoutState::MAX_SIDEBAR_WIDTH
+    );
+
+    // Rendu tiny-skia du panneau latéral complet : les listes longues sont
+    // bornées (aucun conteneur de liste ne dépasse 340 px de haut).
+    let rendu = rendu_sans_wgpu();
+    use iced::advanced::{layout::Limits, widget::Tree};
+    let mut vue = crate::ui::sidebar::view(&state);
+    let mut arbre = Tree::new(&vue);
+    let noeud = vue.as_widget_mut().layout(
+        &mut arbre,
+        &rendu,
+        &Limits::new(
+            iced::Size::ZERO,
+            iced::Size::new(state.layout.sidebar_width, 780.0),
+        ),
+    );
+    assert!(
+        (noeud.bounds().width - state.layout.sidebar_width).abs() < 1.0,
+        "largeur bornée : {:?}",
+        noeud.bounds()
+    );
+
+    // Vérifier qu'au moins un enfant scrollable interne est borné à ~340 px
+    // (le sommaire de 40 titres ferait sinon > 1100 px).
+    fn existe_borne_sommaire(n: &iced::advanced::layout::Node) -> bool {
+        let h = n.bounds().height;
+        if (h - 340.0).abs() < 2.0 {
+            return true;
+        }
+        n.children().iter().any(existe_borne_sommaire)
+    }
+    assert!(
+        existe_borne_sommaire(&noeud),
+        "le sommaire de 40 titres doit être plafonné à 340 px"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn le_glisser_deposer_deplace_un_projet_et_le_clic_simple_l_ouvre() {
+    let mut state = etat_isole();
+    let dir = crate::project::create("Memoire-Drag").expect("création du projet");
+    let nom = dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .expect("nom du projet")
+        .to_string();
+    let _ = crate::project::creer_etagere("Théologie");
+    let _ = update(&mut state, Message::ProjetsVue);
+    assert!(state.projets_vue);
+
+    // 1. Glisser-déposer réel (>= 6 px) sur l'étagère « Théologie ».
+    let _ = update(
+        &mut state,
+        Message::MouseMoved(iced::Point::new(100.0, 100.0)),
+    );
+    let _ = update(&mut state, Message::DragCommencer(nom.clone()));
+    assert!(!state.drag_projet_actif, "pas encore actif avant le seuil");
+    let _ = update(
+        &mut state,
+        Message::MouseMoved(iced::Point::new(130.0, 100.0)),
+    );
+    assert!(
+        state.drag_projet_actif,
+        "actif dès que la souris dépasse 6 px"
+    );
+    let _ = update(&mut state, Message::DragSurvol("Théologie".into()));
+    let _ = update(&mut state, Message::SplitterReleased);
+
+    assert!(state.drag_projet.is_none());
+    assert_eq!(
+        state.etageres.get(&nom).map(String::as_str),
+        Some("Théologie"),
+        "le projet a été déposé dans l'étagère Théologie"
+    );
+
+    // 2. Glisser puis sortir d'une étagère et relâcher dans le vide annule sans déplacer.
+    let _ = update(
+        &mut state,
+        Message::MouseMoved(iced::Point::new(100.0, 100.0)),
+    );
+    let _ = update(&mut state, Message::DragCommencer(nom.clone()));
+    let _ = update(
+        &mut state,
+        Message::MouseMoved(iced::Point::new(140.0, 100.0)),
+    );
+    let _ = update(&mut state, Message::DragSurvol(String::new()));
+    let _ = update(&mut state, Message::DragSortir(String::new()));
+    let _ = update(&mut state, Message::SplitterReleased);
+    assert_eq!(
+        state.etageres.get(&nom).map(String::as_str),
+        Some("Théologie"),
+        "le dépôt annulé conserve l'étagère d'origine"
+    );
+
+    // 3. Clic simple (< 6 px) ouvre le projet.
+    let _ = update(
+        &mut state,
+        Message::MouseMoved(iced::Point::new(200.0, 200.0)),
+    );
+    let _ = update(&mut state, Message::DragCommencer(nom.clone()));
+    let _ = update(
+        &mut state,
+        Message::MouseMoved(iced::Point::new(202.0, 201.0)),
+    );
+    let _ = update(&mut state, Message::SplitterReleased);
+    assert_eq!(state.project.name, nom);
+    assert!(!state.projets_vue, "le clic simple ouvre le projet");
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn l_autocompletion_en_ligne_des_personnes_insere_et_enregistre_la_fiche() {
+    let mut state = etat_isole();
+    state.reglages.fonctionnalites.personnes = true;
+    state.editor.editor.request_focus();
+    let _ = state
+        .editor
+        .update(iced_code_editor::Message::CanvasFocusGained);
+
+    for ch in "Selon {{p barth".chars() {
+        let _ = update(
+            &mut state,
+            Message::Editor(iced_code_editor::Message::CharacterInput(ch)),
+        );
+    }
+
+    let completion = state
+        .plugins
+        .personnes
+        .completion
+        .as_ref()
+        .expect("la bulle d'autocomplétion personne doit s'ouvrir");
+    assert_eq!(completion.contexte.requete, "barth");
+    assert_eq!(completion.choisie().unwrap().entree.cle, "karl-barth");
+
+    // Accepter via Tab insère `{{p karl-barth}}` et persiste la fiche dans personnes.toml.
+    let _ = update(&mut state, Message::Editor(iced_code_editor::Message::Tab));
+    assert!(state.plugins.personnes.completion.is_none());
+    assert_eq!(state.editor.content(), "Selon {{p karl-barth}}");
+    assert!(
+        state
+            .plugins
+            .personnes
+            .entrees
+            .iter()
+            .any(|e| e.cle == "karl-barth" && e.naissance.as_deref() == Some("1886")),
+        "la fiche complète de Karl Barth est enregistrée dans le projet"
+    );
+
+    // Échap ferme la bulle sans toucher au texte.
+    for ch in " et {{p aug".chars() {
+        let _ = update(
+            &mut state,
+            Message::Editor(iced_code_editor::Message::CharacterInput(ch)),
+        );
+    }
+    assert!(state.plugins.personnes.completion.is_some());
+    let _ = update(
+        &mut state,
+        Message::RawKey(
+            iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+            iced::keyboard::Modifiers::default(),
+        ),
+    );
+    assert!(state.plugins.personnes.completion.is_none());
+    assert_eq!(
+        state.editor.content(),
+        "Selon {{p karl-barth}} et {{p aug}}"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn l_autocompletion_bibliographique_prefiltre_le_prefixe_et_ne_perd_pas_la_frappe_rapide() {
+    let mut state = etat_isole();
+    state.reglages.fonctionnalites.bibliographie = true;
+    state.bibliography = crate::project::parse_bibliography_text(
+        "@book{vosgeerhardus1971biblical,author={Vos, Geerhardus},title={Biblical Theology},year={1971}}
+         @book{scobie2003ways,author={Scobie, Charles},title={The Ways of Our God},year={2003}}",
+    );
+    state.editor.editor.request_focus();
+    let _ = state
+        .editor
+        .update(iced_code_editor::Message::CanvasFocusGained);
+
+    // 1. `@` via ImeCommit ouvre aussi le composeur, et une frappe rapide avant
+    // que le champ text_input ait pris le focus filtre sans perdre de lettre.
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::ImeCommit("@".into())),
+    );
+    assert!(state.composeur.is_some());
+    let _ = update(
+        &mut state,
+        Message::RawKey(
+            iced::keyboard::Key::Character("v".into()),
+            iced::keyboard::Modifiers::default(),
+        ),
+    );
+    let _ = update(
+        &mut state,
+        Message::RawKey(
+            iced::keyboard::Key::Character("o".into()),
+            iced::keyboard::Modifiers::default(),
+        ),
+    );
+    let _ = update(
+        &mut state,
+        Message::RawKey(
+            iced::keyboard::Key::Character("s".into()),
+            iced::keyboard::Modifiers::default(),
+        ),
+    );
+    let comp = state.composeur.as_ref().unwrap();
+    assert_eq!(comp.saisie, "vos");
+    assert_eq!(comp.choisie(), Some("vosgeerhardus1971biblical"));
+    let _ = update(&mut state, Message::ComposeurTerminer);
+    assert_eq!(state.editor.content(), "@vosgeerhardus1971biblical");
+
+    // 2. Tab sur `@scob` pré-remplit la recherche sans polluer `references`.
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste(" et @scob".into())),
+    );
+    let _ = update(&mut state, Message::Editor(iced_code_editor::Message::Tab));
+    let comp2 = state
+        .composeur
+        .as_ref()
+        .expect("composeur ouvert sur @scob");
+    assert_eq!(comp2.saisie, "scob");
+    assert!(
+        comp2.references.is_empty(),
+        "un préfixe inconnu ne doit pas être chargé comme référence validée"
+    );
+    assert_eq!(comp2.choisie(), Some("scobie2003ways"));
+    let _ = update(&mut state, Message::ComposeurTerminer);
+    assert_eq!(
+        state.editor.content(),
+        "@vosgeerhardus1971biblical et @scobie2003ways"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn ctrl_s_dans_l_editeur_enregistre_et_confirme() {
+    let mut state = etat_isole();
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste("Texte modifié".into())),
+    );
+    assert!(state.editor.is_modified());
+
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::WriteRequested),
+    );
+    assert!(!state.editor.is_modified(), "Ctrl+S sauvegarde sur disque");
+    assert!(
+        state
+            .note
+            .as_ref()
+            .is_some_and(|n| !n.erreur && n.texte == "Enregistré."),
+        "confirmation visuelle attendue : {:?}",
+        state.note.as_ref().map(|n| &n.texte)
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn recherche_exacte_et_surlignement_non_bloquant() {
+    let mut state = etat_isole();
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste(
+            "a.b axb chat Chat chaton".into(),
+        )),
+    );
+
+    // Pré-remplissage depuis sélection et non-blocage des clics éditeur.
+    let _ = state.editor.selectionner_plage(0, 3);
+    let _ = update(&mut state, Message::RechercheOuvrir);
+    assert!(!crate::app::pointeur_bloque(&state));
+    assert_eq!(
+        state.recherche.as_ref().map(|r| r.motif.as_str()),
+        Some("a.b")
+    );
+    assert_eq!(
+        state.recherche.as_ref().map(|r| r.occurrences.len()),
+        Some(1),
+        "recherche littérale de a.b ne doit pas matcher axb"
+    );
+    assert_eq!(
+        state.editor.editor.search_highlight_state().0,
+        1,
+        "le surlignement du canevas suit exactement l'occurrence littérale"
+    );
+
+    // Respecter la casse (`Aa`) et mot entier (`Mot`).
+    let _ = update(&mut state, Message::RechercheMotif("Chat".into()));
+    assert_eq!(
+        state.recherche.as_ref().map(|r| r.occurrences.len()),
+        Some(3)
+    );
+    let _ = update(&mut state, Message::RechercheBasculerCasse);
+    assert_eq!(
+        state.recherche.as_ref().map(|r| r.occurrences.len()),
+        Some(1),
+        "casse respectée : seul Chat correspond"
+    );
+    let _ = update(&mut state, Message::RechercheBasculerCasse);
+    let _ = update(&mut state, Message::RechercheBasculerMotEntier);
+    assert_eq!(
+        state.recherche.as_ref().map(|r| r.occurrences.len()),
+        Some(2),
+        "mot entier : chaton exclu"
+    );
+    assert_eq!(
+        state.editor.editor.search_highlight_state(),
+        (2, Some(0)),
+        "le canevas surligne exactement les 2 occurrences mot entier"
+    );
+    let _ = update(&mut state, Message::RechercheSuivant);
+    assert_eq!(state.editor.editor.search_highlight_state(), (2, Some(1)),);
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn normes_recherche_live_et_saut_sont_routes() {
+    let mut state = etat_isole();
+    let _ = update(&mut state, Message::MiseEnPageOuvrir);
+    let _ = update(&mut state, Message::MiseEnPageRecherche("marges".into()));
+    assert_eq!(
+        state.mise_en_page.as_ref().map(|d| d.recherche.as_str()),
+        Some("marges")
+    );
+
+    let _ = update(
+        &mut state,
+        Message::MiseEnPageAller {
+            plugins: true,
+            panneau: 2,
+        },
+    );
+    let d = state.mise_en_page.as_ref().expect("dialogue ouvert");
+    assert!(d.plugins);
+    assert_eq!(d.panneau_plugins, 2);
+    assert!(d.recherche.is_empty());
+
+    let _ = update(&mut state, Message::MiseEnPageRecherche("pied".into()));
+    let _ = update(
+        &mut state,
+        Message::MiseEnPageAller {
+            plugins: false,
+            panneau: 1,
+        },
+    );
+    let d = state.mise_en_page.as_ref().expect("dialogue ouvert");
+    assert!(!d.plugins);
+    assert_eq!(d.panneau, 1);
+    assert!(d.recherche.is_empty());
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn fermer_le_dernier_onglet_ouvre_la_bibliotheque() {
+    let mut state = etat_isole();
+    let id = state.espace.active;
+    let _ = update(&mut state, Message::VueFermer(id));
+    assert!(
+        state.projets_vue,
+        "fermer le dernier onglet ramène à la bibliothèque"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn deposer_une_image_ou_un_pdf_reagit_proprement() {
+    let mut state = etat_isole();
+    let base = std::env::temp_dir().join(format!("tw-drop-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    let img = base.join("mon_schema.png");
+    std::fs::write(&img, b"\x89PNG\r\n\x1a\n").unwrap();
+
+    let _ = update(&mut state, Message::OuvrirLeFichier(img));
+    assert!(
+        state.editor.content().contains("![mon schema](images/"),
+        "l'image déposée s'insère sous images/ : {}",
+        state.editor.content()
+    );
+
+    let pdf = base.join("document.pdf");
+    std::fs::write(&pdf, b"%PDF-1.4\n\x80\xff").unwrap();
+    let _ = update(&mut state, Message::OuvrirLeFichier(pdf));
+    assert!(
+        state
+            .note
+            .as_ref()
+            .is_some_and(|n| n.erreur && n.texte.contains(".pdf")),
+        "un format non pris en charge explique pourquoi : {:?}",
+        state.note.as_ref().map(|n| &n.texte)
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn ctrl_h_ouvre_remplacer_et_action_barre_ferme_menu_contextuel() {
+    let mut state = etat_isole();
+    let _ = update(&mut state, Message::RechercheOuvrirRemplacer);
+    assert!(
+        state.recherche.as_ref().is_some_and(|r| r.remplacer_ouvert),
+        "Ctrl+H ouvre directement le champ de remplacement"
+    );
+
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::ContextMenuRequested(
+            iced::Point::new(20.0, 20.0),
+        )),
+    );
+    assert!(state.menu_contextuel.is_some());
+    let _ = update(&mut state, Message::ToggleSidebar);
+    assert!(
+        state.menu_contextuel.is_none(),
+        "cliquer ailleurs dans l'interface ferme le menu contextuel"
     );
 }
