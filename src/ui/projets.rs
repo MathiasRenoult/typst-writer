@@ -503,6 +503,13 @@ fn carte_projet<'a>(
             ),
             icone_action(
                 palette,
+                lucide_icons::iced::icon_copy::<Theme>(),
+                "Dupliquer le projet",
+                Some(Message::ProjetDupliquer(projet.dir.clone())),
+                false,
+            ),
+            icone_action(
+                palette,
                 lucide_icons::iced::icon_pencil::<Theme>(),
                 "Renommer le projet",
                 Some(Message::ProjetRenommer(projet.dir.clone())),
@@ -802,6 +809,13 @@ fn ligne_projet<'a>(
             lucide_icons::iced::icon_image::<Theme>(),
             "Changer la miniature",
             Some(Message::MiniatureChoisir(projet.dir.clone())),
+            false,
+        ),
+        icone_action(
+            palette,
+            lucide_icons::iced::icon_copy::<Theme>(),
+            "Dupliquer le projet",
+            Some(Message::ProjetDupliquer(projet.dir.clone())),
             false,
         ),
         icone_action(

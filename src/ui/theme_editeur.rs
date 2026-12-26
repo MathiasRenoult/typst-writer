@@ -246,56 +246,51 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
             .ok()
             .map(|c| c.0);
 
-        let pastille = button(
-            container(
-                Space::new()
-                    .width(Length::Fixed(18.0))
-                    .height(Length::Fixed(18.0)),
-            )
-            .style(move |_theme| container::Style {
-                background: teinte.map(iced::Background::from),
-                border: iced::Border {
-                    width: 1.0,
-                    color: palette.border,
-                    ..Default::default()
-                },
-                ..Default::default()
-            }),
-        )
-        .on_press(Message::ThemeEditeurColorPicker(champ))
-        .padding(2)
-        .style(move |_, s| theme::bouton_discret(s, palette));
-
-        corps = corps.push(
-            row![
-                palette
-                    .label(libelle)
-                    .size(theme::jetons::DETAIL)
-                    .width(Length::Fixed(250.0)),
-                theme::infobulle(
-                    palette,
-                    pastille,
-                    "Cliquer pour choisir la couleur",
-                    iced::widget::tooltip::Position::Top,
-                ),
-                theme::champ(palette, "#1a1a1a", &valeur)
-                    .on_input(move |v| Message::ThemeEditeurChamp(champ, v))
-                    .padding([5, 8])
-                    .width(Length::Fixed(110.0)),
-            ]
-            .spacing(8)
-            .align_y(iced::Alignment::Center),
+        let hex_invalide =
+            !valeur.trim().is_empty() && crate::theming::HexColor::parse(valeur.trim()).is_err();
+        let controle_couleur = theme::champ_couleur(
+            palette,
+            teinte.unwrap_or(iced::Color::TRANSPARENT),
+            &valeur,
+            Message::ThemeEditeurColorPicker(champ),
+            move |v| Message::ThemeEditeurChamp(champ, v),
+            Some(Message::ThemeEditeurEnregistrer),
+            hex_invalide,
         );
+
+        let mut champ_ligne = row![
+            palette
+                .label(libelle)
+                .size(theme::jetons::DETAIL)
+                .width(Length::Fixed(240.0)),
+            controle_couleur,
+        ]
+        .spacing(8)
+        .align_y(iced::Alignment::Center);
+
+        if hex_invalide {
+            champ_ligne = champ_ligne.push(
+                palette
+                    .label("Format #rrggbb attendu")
+                    .size(theme::jetons::CHAPEAU)
+                    .color(palette.danger),
+            );
+        }
+
+        corps = corps.push(champ_ligne);
     }
 
     // La liste dépasse la hauteur d'une fenêtre : elle défile seule. L'aperçu
     // et les gestes restent en place — on voit ce qu'on change, et on peut
     // toujours enregistrer.
+    let largeur = 560.0_f32.min(state.window_size.width - 32.0).max(320.0);
+    let hauteur_liste = (state.window_size.height - 310.0).clamp(150.0, 330.0);
     let liste = iced::widget::scrollable(corps)
-        .height(Length::Fixed(330.0))
+        .height(Length::Fixed(hauteur_liste))
         .width(Length::Fill);
 
     let gestes = row![
+        theme::touche_clavier(palette, "Échap"),
         button(palette.label("Réinitialiser").size(theme::jetons::CORPS))
             .on_press(Message::ThemeEditeurReset)
             .padding(theme::jetons::PAD_BOUTON)
@@ -332,7 +327,8 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
         .spacing(theme::jetons::PAS),
     )
     .padding(theme::jetons::PAD_DIALOGUE)
-    .width(Length::Fixed(560.0))
+    .width(Length::Fixed(largeur))
+    .max_height((state.window_size.height - 40.0).max(300.0))
     .style(theme::panneau(palette));
 
     // La roue de couleur du texte sert aussi aux champs du thème : elle

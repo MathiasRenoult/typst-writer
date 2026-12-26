@@ -1199,6 +1199,7 @@ impl Typographie {
             index: crate::mise_en_page::modele::IndexCitations::default(),
             personnes: crate::project::personnes::Personnes::default(),
             index_personnes: crate::mise_en_page::modele::IndexPersonnes::default(),
+            racine_projet: None,
             citations_en_notes: true,
             style_note_inline: None,
         }

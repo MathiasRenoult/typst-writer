@@ -258,25 +258,42 @@ impl Colors {
             .unwrap_or_else(|| self.surface_hover())
     }
 
-    /// Erreur, effective.
+    fn est_clair(&self) -> bool {
+        let bg = self.background.0;
+        0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b > 0.5
+    }
+
+    /// Erreur, effective (repli adapté au thème clair vs sombre).
     pub fn danger(&self) -> Color {
-        self.danger
-            .map(|color| color.0)
-            .unwrap_or(Color::from_rgb8(0xf3, 0x8b, 0xa8))
+        self.danger.map(|color| color.0).unwrap_or_else(|| {
+            if self.est_clair() {
+                Color::from_rgb8(0xc0, 0x26, 0x3b)
+            } else {
+                Color::from_rgb8(0xf3, 0x8b, 0xa8)
+            }
+        })
     }
 
-    /// Avertissement, effectif.
+    /// Avertissement, effectif (repli adapté au thème clair vs sombre).
     pub fn warning(&self) -> Color {
-        self.warning
-            .map(|color| color.0)
-            .unwrap_or(Color::from_rgb8(0xf9, 0xe2, 0xaf))
+        self.warning.map(|color| color.0).unwrap_or_else(|| {
+            if self.est_clair() {
+                Color::from_rgb8(0x9a, 0x67, 0x00)
+            } else {
+                Color::from_rgb8(0xf9, 0xe2, 0xaf)
+            }
+        })
     }
 
-    /// Succès, effectif.
+    /// Succès, effectif (repli adapté au thème clair vs sombre).
     pub fn success(&self) -> Color {
-        self.success
-            .map(|color| color.0)
-            .unwrap_or(Color::from_rgb8(0xa6, 0xe3, 0xa1))
+        self.success.map(|color| color.0).unwrap_or_else(|| {
+            if self.est_clair() {
+                Color::from_rgb8(0x1f, 0x7a, 0x3a)
+            } else {
+                Color::from_rgb8(0xa6, 0xe3, 0xa1)
+            }
+        })
     }
 }
 

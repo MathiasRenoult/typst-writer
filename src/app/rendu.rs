@@ -14,78 +14,15 @@ use iced::widget::image::Handle;
 
 pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
     match message {
-        Message::RenduInitialiser => {
-            if state.render.pending || state.render.export_en_cours {
-                return Task::none();
-            }
-
-            // Le partage d'abord : si ce texte a déjà son rendu, la
-            // fenêtre le montre — le même PDF pour tout le monde.
-            let empreinte = state.compilation_fingerprint();
-
-            if let Some(partage) = state.rendus_partages.get(&empreinte) {
-                if partage.document.is_some() {
-                    state.render.document.clone_from(&partage.document);
-                }
-
-                if partage.lecteur.is_some() {
-                    state.render.lecteur.clone_from(&partage.lecteur);
-                    state.render.lecteur_empreinte = Some(empreinte.clone());
-                    state.render.accorder_texte_au_pdf();
-                    let texte_pret = state.render.texte_est_pret(&empreinte);
-                    if let Some(document) = state.render.document.as_ref().filter(|_| !texte_pret) {
-                        state.render.texte_en_cours = Some(empreinte.clone());
-                        let tache = extraire_texte(document.clone(), empreinte.clone());
-                        let total = state
-                            .render
-                            .document
-                            .as_deref()
-                            .map_or(0, crate::typst::render::page_count);
-                        state.render.invalidate_rasterization(total);
-                        let raster = super::rasterisation::visible(state);
-
-                        return Task::batch([raster, tache]);
-                    }
-
-                    let total = state
-                        .render
-                        .document
-                        .as_deref()
-                        .map_or(0, crate::typst::render::page_count);
-                    state.render.invalidate_rasterization(total);
-                    return super::rasterisation::visible(state);
-                }
-            }
-
-            if state.render.document.is_none() && !state.render.done {
-                state.render.pending = true;
-                return super::compile_task(state);
-            }
-
-            // Une vue de rendu ouverte après une compilation faite en édition
-            // n'a pas encore sa couche texte. Elle se prépare ici, une seule
-            // fois, sans attendre un nouveau cycle de compilation.
-            if let Some(document) = state.render.document.clone()
-                && !state.render.texte_est_pret(&empreinte)
-            {
-                state.render.texte_en_cours = Some(empreinte.clone());
-                return extraire_texte(document, empreinte);
-            }
-
-            if state.render.document.is_some()
-                && state.render.lecteur.is_none()
-                && !state.render.export_tente
-            {
-                state.render.export_tente = true;
-                return super::generer_le_pdf_du_rendu(state);
-            }
-
-            Task::none()
-        }
+        Message::RenduInitialiser => super::assurer_rendu_a_jour(state, false),
         Message::RenderTick => {
             // Le survol d'une référence devient une bulle après un court
-            // repos : on ne la voit pas clignoter au passage de la souris.
-            if let Some((point, reference, depuis)) = state.plugins.bible.survol_candidat.as_ref()
+            // repos, uniquement tant que Ctrl est maintenu.
+            if !state.controle_tenu {
+                state.plugins.bible.survol = None;
+                state.plugins.bible.survol_candidat = None;
+            } else if let Some((point, reference, depuis)) =
+                state.plugins.bible.survol_candidat.as_ref()
                 && depuis.elapsed() >= std::time::Duration::from_millis(450)
             {
                 state.plugins.bible.survol = Some((*point, reference.clone()));
@@ -121,11 +58,11 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 return tache;
             }
 
-            // Chaque fenêtre de rendu visible montre son document — celle
-            // du démarrage aussi (bug-report-9 : l'initialisation laissait
-            // l'aperçu vide tant qu'on ne basculait pas de mode).
+            // Chaque fenêtre de rendu visible montre son document — sans jamais
+            // bloquer `compile_due` si un autre panneau lance une tâche.
+            let mut taches_tick = Vec::new();
             if let Some(tache) = super::rendre_les_fenetres_de_rendu(state) {
-                return tache;
+                taches_tick.push(tache);
             }
 
             // Le compte de mots est une donnée de la vue, et la vue n'a pas le
@@ -146,6 +83,15 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 state.render.words_depuis = None;
             }
 
+            super::rafraichir_orthographe(state);
+
+            let sync = if state.plugins.personnes.images_a_verifier {
+                super::routeur::personnes::synchroniser_images_appelees(state)
+            } else {
+                Task::none()
+            };
+            taches_tick.push(sync);
+
             // Sans vue de rendu, il n'y a rien à rasteriser. La compilation
             // d'un gros document ne doit pas être le prix caché de l'écriture :
             // elle reprend quand l'aperçu est demandé — sauf pour le sommaire,
@@ -153,13 +99,17 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             // ne viennent que d'une composition. Panneau ouvert et déplié, il
             // la demande ; `compile_due` la ramène au repos.
             if !super::a_une_vue_de_rendu(state) && !super::le_sommaire_demande_les_pages(state) {
-                return Task::none();
+                return Task::batch(taches_tick);
             }
 
-            if state.render.pending {
-                // Une seule compilation à la fois ; si le contenu a changé
-                // pendant ce temps, le tick suivant relancera.
-                return Task::none();
+            if state.render.pending
+                || (state.mode == crate::app::state::ModeVue::Rendu
+                    && state.render.document.is_none()
+                    && !state.render.done)
+            {
+                // Une seule compilation à la fois ; l'initialisation en cours
+                // lance elle-même la première compilation sans doublon.
+                return Task::batch(taches_tick);
             }
 
             // L'empreinte couvre l'assemblage et le fichier ouvert : comparer le
@@ -168,16 +118,16 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             let fingerprint = state.compilation_fingerprint();
             let newlines = state.editor.content().matches('\n').count();
 
-            if !state
+            if state
                 .render
                 .compile_due(&fingerprint, newlines, std::time::Instant::now())
             {
-                return Task::none();
+                state.render.pending = true;
+                state.render.compilation_immediate = false;
+                taches_tick.push(super::compile_task(state));
             }
 
-            state.render.pending = true;
-
-            super::compile_task(state)
+            Task::batch(taches_tick)
         }
         Message::RenderDone(outcome) => {
             state.render.pending = false;
@@ -187,17 +137,26 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             // 100 ms. Le texte courant sera recompilé par `compile_due` au
             // repos, sans transformer un document volumineux en bourrage CPU.
             state.render.done = true;
+            let relancer = std::mem::take(&mut state.render.compilation_immediate);
+            let courante = state.compilation_fingerprint();
 
-            // Un retour périmé ne se fait pas passer pour l'état courant : le
-            // texte a changé depuis la compilation, ou le projet portant ce
-            // chemin a été remplacé sous le même nom. Comparer les deux
-            // empreintes — celle que `compile` rapporte et celle que la vue
-            // compilerait maintenant — est la seule façon de le savoir ; le
-            // tick suivant recompile ce qui est réellement à l'écran.
-            if outcome.content != state.compilation_fingerprint() {
+            // Un retour périmé (frappe intervenue entre-temps, projet
+            // remplacé ou invalidation externe pendant la tâche) ne se fait
+            // pas passer pour l'état courant.
+            if relancer || outcome.content != courante {
+                state.render.source_modifiee = true;
+                state.render.derniere_demande = None;
+                if relancer {
+                    return super::lancer_compilation(state, courante);
+                }
                 return Task::none();
             }
             state.render.export_tente = false;
+            state.render.source_modifiee = false;
+            state.render.recompiler = false;
+            state.render.derniere_demande = None;
+            state.render.seen.clear();
+            state.render.changed_at = None;
 
             state.render.content = outcome.content;
             // Les erreurs du fichier généré parlent du document source :
@@ -209,7 +168,11 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 .into_iter()
                 .map(|d| d.vers_la_source(&source))
                 .collect();
-            state.render.warnings = outcome.warnings;
+            state.render.warnings = outcome
+                .warnings
+                .into_iter()
+                .map(|d| d.vers_la_source(&source))
+                .collect();
             state
                 .editor
                 .set_diagnostics(&state.render.errors, state.resolved.palette.danger);
@@ -302,28 +265,45 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             } else {
                 None
             };
+            if rendu_actif
+                && let Some(lecteur_partage) = state
+                    .rendus_partages
+                    .get(&state.render.content)
+                    .and_then(|partage| partage.lecteur.clone())
+                && state.render.lecteur_empreinte.as_deref() != Some(state.render.content.as_str())
+            {
+                state.render.lecteur = Some(lecteur_partage);
+                state.render.lecteur_empreinte = Some(state.render.content.clone());
+                state.render.accorder_texte_au_pdf();
+            }
+
+            let pdf_a_jour = state.render.lecteur.is_some()
+                && state.render.lecteur_empreinte.as_deref() == Some(state.render.content.as_str());
             let pdf_a_generer = rendu_actif
                 && !state.render.export_en_cours
-                && state.render.lecteur_empreinte.as_deref() != Some(state.render.content.as_str())
+                && !pdf_a_jour
                 && document_pour_texte.is_some();
             let mut taches = Vec::new();
 
             if rendu_actif {
-                if !pdf_a_generer {
-                    taches.push(super::rasterisation::visible(state));
-                }
+                super::synchroniser_plage_visible(state);
                 if let Some(page) = reprise {
                     taches.push(super::scroll_preview_to_page(state, page));
+                }
+                if pdf_a_jour {
+                    taches.push(super::rasterisation::visible(state));
                 }
             }
 
             if rendu_actif && let Some(document) = document_pour_texte.clone() {
                 let empreinte = state.render.content.clone();
-                state.render.texte_en_cours = Some(empreinte.clone());
-                taches.push(Task::perform(
-                    async move { crate::typst::texte::extraire(&document) },
-                    move |texte| Message::TexteApercuPret(empreinte.clone(), texte),
-                ));
+                if !state.render.texte_est_pret(&empreinte) {
+                    state.render.texte_en_cours = Some(empreinte.clone());
+                    taches.push(Task::perform(
+                        async move { crate::typst::texte::extraire(&document) },
+                        move |texte| Message::TexteApercuPret(empreinte.clone(), texte),
+                    ));
+                }
             }
 
             // La vue de rendu montre le PDF du texte compilé, pas celui de la
@@ -356,10 +336,11 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             let empreinte = state.render.export_empreinte.take();
 
             // Le PDF exporté peut arriver après une frappe : il ne doit pas
-            // remplacer l'aperçu d'un texte qui n'est plus à l'écran.
+            // remplacer l'aperçu d'un texte qui n'est plus à l'écran, mais doit
+            // aussitôt lancer l'export du document plus récent déjà compilé.
             let attendue = state.compilation_fingerprint();
             if empreinte.as_deref() != Some(attendue.as_str()) {
-                return Task::none();
+                return super::regenerer_pdf_si_necessaire(state);
             }
 
             installer_pdf(state, empreinte, resultat)
@@ -368,10 +349,10 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             state.render.export_en_cours = false;
 
             // Une compilation plus récente a pris la main : ce PDF décrit un
-            // document qui n'est plus affiché. Le prochain rendu en produira
-            // un pour la version courante.
+            // document qui n'est plus celui à afficher ; on lance l'export du
+            // document courant s'il est prêt.
             if empreinte != state.render.content {
-                return Task::none();
+                return super::regenerer_pdf_si_necessaire(state);
             }
 
             installer_pdf(state, Some(empreinte), resultat)
@@ -426,7 +407,15 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             // plusieurs compilations par seconde, c'est ce qui se voyait
             // comme un clignotement.
             if state.render.image_hashes.get(&index) == Some(&image.hash) {
-                return Task::none();
+                if let Some(tranche) = state.render.page_cache.get_mut(&index) {
+                    tranche
+                        .empreinte
+                        .clone_from(&state.render.lecteur_empreinte);
+                }
+                if rapide {
+                    state.render.qualite_rapide.remove(&index);
+                }
+                return super::rasterisation::visible(state);
             }
 
             state.render.image_hashes.insert(index, image.hash);
@@ -505,6 +494,11 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             }
         }
         Message::ViewportChanged(first, last, vue, scroll) => {
+            let bounds = vue.size();
+            if bounds.width < 1.0 || bounds.height < 1.0 {
+                return Task::none();
+            }
+
             // Le rectangle de fenêtre ne vient que d'un vrai défilement :
             // les sondes de taille du panneau le rapportent à l'origine,
             // et une ancre de zoom sur cette origine serait fausse.
@@ -521,98 +515,94 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             if restaurer_l_ancre {
                 state.render.reprise_apercu = false;
             }
-            let scroll = scroll.unwrap_or(state.render.scroll);
-            let bounds = vue.size();
-            // « Aucune page » envoie (0, 0) : ce n'est pas une plage,
-            // c'est l'absence d'information. Un document tenu dans la
-            // fenêtre n'en reçoit jamais d'autre, et ses pages 2+ ne
-            // venaient qu'après un défilement manuel.
-            let total = state
-                .render
-                .document
-                .as_deref()
-                .map_or(0, crate::typst::render::page_count);
 
-            let pages = crate::ui::preview::pages_de_la_vue(&state.render);
-            let (first, last) = if (first, last) == (0, 0) && total > 1 {
-                (
-                    pages.first().copied().unwrap_or(0),
-                    pages
-                        .get(2)
-                        .copied()
-                        .unwrap_or_else(|| pages.first().copied().unwrap_or(0)),
-                )
-            } else {
-                (first, last)
-            };
+            let avant_visible = state.render.visible;
+            let avant_visible_exact = state.render.visible_exact;
+            let avant_viewport = state.render.viewport;
+            let avant_scroll = state.render.scroll;
 
-            // La plage exacte désigne les pages dont la fenêtre visible a
-            // besoin ; la plage avec marge ne matérialise que des widgets et
-            // des bandes de préchargement. Une page de marge n'est jamais
-            // rendue en entier : seulement la bande par laquelle elle entrera.
-            let visible_exact = if state.render.document.is_some() {
-                let sizes = crate::ui::preview::sizes_de_la_vue(&state.render);
-                let (debut, fin) = crate::ui::preview::visible_pages_exact(
-                    &sizes,
-                    scroll.1,
-                    scroll.1 + bounds.height,
-                );
-                Some((
-                    pages.get(debut).copied().unwrap_or(0),
-                    pages.get(fin).copied().unwrap_or(0),
-                ))
-            } else {
-                None
-            };
-
-            let unchanged = state.render.visible == Some((first, last))
-                && state.render.visible_exact == visible_exact
-                && state.render.viewport == Some(bounds)
-                && state.render.scroll == scroll;
-
-            let vue_changee = state.render.visible != Some((first, last))
-                || state.render.visible_exact != visible_exact;
-            state.render.visible = Some((first, last));
-            state.render.visible_exact = visible_exact;
-            let direction = if scroll.1 > state.render.scroll.1 + 0.5 {
-                1
-            } else if scroll.1 + 0.5 < state.render.scroll.1 {
-                -1
-            } else {
-                0
-            };
-            if direction != 0 {
-                state.render.scroll_direction = direction;
-            }
-            amorcer_l_elan(state, scroll.1, std::time::Instant::now());
-            state.render.scroll = scroll;
-
-            // La place d'une page a changé : la taille d'affichage change, donc
-            // la densité dont le rendu a besoin. Les images en cache
-            // appartiennent à l'ancienne — leur empreinte ne veut plus rien
-            // dire — mais elles restent affichées, simplement remises à
-            // l'échelle, jusqu'à l'arrivée des nouvelles.
-            if state.render.viewport != Some(bounds) {
+            let viewport_changee = avant_viewport != Some(bounds);
+            if viewport_changee {
                 state.render.viewport = Some(bounds);
-
                 let total = state
                     .render
                     .document
                     .as_deref()
                     .map_or(0, crate::typst::render::page_count);
-
                 // Une rasterisation lancée à l'ancienne taille ne satisfait
                 // pas le nouveau viewport, même si elle porte sur la même page.
                 state.render.invalidate_rasterization(total);
             }
 
-            // **Rien de neuf : ne rien faire.** C'est la garde qui empêche un
-            // cycle. Un viewport identique — même place, mêmes pages — signifie
-            // que rien n'a bougé ; le traiter relançait des rasterisations, qui
-            // produisaient des images neuves, qui reconstruisaient la vue, qui
-            // signalait le même viewport : un tour de plus, plusieurs mégaoctets
-            // à chaque fois.
-            if unchanged && !restaurer_l_ancre {
+            if let Some(scroll) = scroll {
+                let total = state
+                    .render
+                    .document
+                    .as_deref()
+                    .map_or(0, crate::typst::render::page_count);
+                let pages = crate::ui::preview::pages_de_la_vue(&state.render);
+                let (first, last) = if (first, last) == (0, 0) && total > 1 {
+                    (
+                        pages.first().copied().unwrap_or(0),
+                        pages
+                            .get(2)
+                            .copied()
+                            .unwrap_or_else(|| pages.first().copied().unwrap_or(0)),
+                    )
+                } else {
+                    (first, last)
+                };
+                let visible_exact = if state.render.document.is_some() {
+                    let sizes = crate::ui::preview::sizes_de_la_vue(&state.render);
+                    let (debut, fin) = crate::ui::preview::visible_pages_exact(
+                        &sizes,
+                        scroll.1,
+                        scroll.1 + bounds.height,
+                    );
+                    Some((
+                        pages.get(debut).copied().unwrap_or(0),
+                        pages.get(fin).copied().unwrap_or(0),
+                    ))
+                } else {
+                    None
+                };
+                state.render.visible = if state.render.document.is_some() {
+                    Some((first, last))
+                } else {
+                    None
+                };
+                state.render.visible_exact = visible_exact;
+                let direction = if scroll.1 > avant_scroll.1 + 0.5 {
+                    1
+                } else if scroll.1 + 0.5 < avant_scroll.1 {
+                    -1
+                } else {
+                    0
+                };
+                if direction != 0 {
+                    state.render.scroll_direction = direction;
+                }
+                amorcer_l_elan(state, scroll.1, std::time::Instant::now());
+                state.render.scroll = scroll;
+            } else {
+                // Mesure initiale ou redimensionnement : calculer la plage
+                // réelle depuis le document et le défilement, sans jamais figer
+                // un `(0, 0)` émis avant la compilation.
+                super::synchroniser_plage_visible(state);
+            }
+
+            let unchanged = avant_visible == state.render.visible
+                && avant_visible_exact == state.render.visible_exact
+                && !viewport_changee
+                && avant_scroll == state.render.scroll;
+
+            let vue_changee = avant_visible != state.render.visible
+                || avant_visible_exact != state.render.visible_exact;
+
+            let pages_manquantes =
+                state.render.rendering.is_empty() && state.render.a_des_pages_visibles_en_attente();
+
+            if unchanged && !restaurer_l_ancre && !pages_manquantes {
                 return Task::none();
             }
 
@@ -631,29 +621,29 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             // le reste. Les `Handle` relâchés libèrent leurs textures.
             state.render.bound_page_cache();
 
-            // Une page qui entre dans le viewport sans image valide doit
-            // être rasterisée ; une page déjà en cache et à jour ne l'est
-            // plus (c'est ce qui rendait chaque défilement coûteux).
-            // Une page sans tranche couvrant la fenêtre visible part au
-            // rendu : défiler hors de la marge coûte un rendu, défiler
-            // dedans rien du tout.
-            if let Some(document) = state.render.document.clone() {
+            // Une page qui entre dans le viewport sans image valide (ou portant
+            // l'image d'une compilation antérieure) doit être rasterisée.
+            if let Some(document) = state.render.document.clone()
+                && let Some((first, last)) = state.render.visible
+            {
+                let pages = crate::ui::preview::pages_de_la_vue(&state.render);
                 let sizes =
                     crate::ui::preview::sizes_of_with_zoom(&document, bounds, state.render.zoom);
                 let sizes_vue = crate::ui::preview::sizes_de_la_vue(&state.render);
-
+                let scroll = state.render.scroll;
                 let (debut_exact, fin_exact) = state.render.visible_exact.unwrap_or((first, last));
+                let empreinte = state.render.content.as_str();
 
-                // La page de marge est préchargée avant d'entrer dans la
-                // fenêtre : c'est ce qui évite une page blanche quand on
-                // descend vite. Les pages hors de la marge ne sont jamais
-                // touchées.
                 for index in first..=last {
                     let Some(taille) = sizes.get(index).copied() else {
                         continue;
                     };
                     let exact = index >= debut_exact && index <= fin_exact;
-                    let cache = state.render.page_cache.get(&index);
+                    let cache = state
+                        .render
+                        .page_cache
+                        .get(&index)
+                        .filter(|tranche| tranche.empreinte.as_deref() == Some(empreinte));
                     let couverte = if exact {
                         let position = pages.iter().position(|page| *page == index).unwrap_or(0);
                         let haut = crate::ui::preview::scroll_offset_for_page(&sizes_vue, position);
@@ -706,16 +696,16 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             super::set_preview_zoom(state, zoom)
         }
         Message::TogglePreview => {
-            state.layout.preview_visible = !state.layout.preview_visible;
-
-            // La bascule rafraîchit : ce qui reparaît est ce qu'on écrit,
-            // pas la mémoire du dernier rendu. Jamais de purge — l'ancien
-            // reste affiché jusqu'au neuf, sans clignotement.
-            if state.layout.preview_visible {
-                return super::compile_task(state);
+            if state.mode == crate::app::state::ModeVue::Rendu {
+                state.mode = crate::app::state::ModeVue::Edition;
+                state.layout.preview_visible = false;
+                state.editor.editor.request_focus();
+                Task::none()
+            } else {
+                state.mode = crate::app::state::ModeVue::Rendu;
+                state.layout.preview_visible = true;
+                super::assurer_rendu_a_jour(state, true)
             }
-
-            Task::none()
         }
         Message::TogglePreviewSync => {
             state.layout.follow_preview = !state.layout.follow_preview;
@@ -915,6 +905,7 @@ fn installer_pdf(
     let octets = match resultat {
         Ok(octets) => octets,
         Err(probleme) => {
+            state.render.export_tente = true;
             state.render.errors.push(crate::typst::render::Diagnostic {
                 origine: crate::typst::render::Origine::ExportPdf,
                 message: probleme.clone(),
@@ -929,6 +920,7 @@ fn installer_pdf(
 
     match crate::typst::render::ouvrir_pdf(octets) {
         Some(pdf) => {
+            state.render.export_tente = false;
             let partage = std::sync::Arc::new(pdf);
 
             if let Some(empreinte) = &empreinte {
@@ -945,6 +937,7 @@ fn installer_pdf(
             state.render.lecteur = Some(partage);
             state.render.lecteur_empreinte = empreinte;
             state.render.accorder_texte_au_pdf();
+            super::synchroniser_plage_visible(state);
             let total = state
                 .render
                 .document
@@ -970,7 +963,7 @@ fn installer_pdf(
 }
 
 /// Prépare l'extraction de la couche texte hors du fil d'affichage.
-fn extraire_texte(
+pub(super) fn extraire_texte(
     document: std::sync::Arc<typst_layout::PagedDocument>,
     empreinte: String,
 ) -> Task<Message> {

@@ -44,7 +44,7 @@ pub fn ouvrir() -> Result<Corbeille, String> {
         }
     };
 
-    let mut trouvees = Vec::new();
+    let mut trouvees: Vec<(u64, EntreeCorbeille)> = Vec::new();
     let mut illisibles = 0;
     for entree in entrees.flatten() {
         let chemin = entree.path();
@@ -59,27 +59,36 @@ pub fn ouvrir() -> Result<Corbeille, String> {
             illisibles += 1;
             continue;
         };
-        let date = metadata
+        let secs = metadata
             .modified()
             .ok()
             .and_then(|date| date.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|duree| crate::app::restauration::date_lisible(duree.as_secs()))
-            .unwrap_or_else(|| "date inconnue".to_string());
+            .map(|duree| duree.as_secs())
+            .unwrap_or(0);
+        let date = if secs > 0 {
+            crate::app::restauration::date_lisible(secs)
+        } else {
+            "date inconnue".to_string()
+        };
         let est_dossier = metadata.is_dir();
-        trouvees.push(EntreeCorbeille {
-            chemin: chemin.clone(),
-            nom,
-            date,
-            taille: if est_dossier { 0 } else { metadata.len() },
-            est_dossier,
-            origine: crate::services::stockage::origine_de(&chemin),
-        });
+        trouvees.push((
+            secs,
+            EntreeCorbeille {
+                chemin: chemin.clone(),
+                nom,
+                date,
+                taille: if est_dossier { 0 } else { metadata.len() },
+                est_dossier,
+                origine: crate::services::stockage::origine_de(&chemin),
+            },
+        ));
     }
-    trouvees.sort_by(|a, b| b.nom.cmp(&a.nom));
+    trouvees.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.nom.cmp(&b.1.nom)));
+    let entrees: Vec<EntreeCorbeille> = trouvees.into_iter().map(|(_, e)| e).collect();
 
     Ok(Corbeille {
-        choisie: (!trouvees.is_empty()).then_some(0),
-        entrees: trouvees,
+        choisie: (!entrees.is_empty()).then_some(0),
+        entrees,
         illisibles,
     })
 }

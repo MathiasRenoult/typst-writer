@@ -1,9 +1,20 @@
 # Versions bibliques
 
-L'application embarque Louis Segond 1910 et J.N. Darby. Une version
-supplémentaire s'ajoute **localement**, à partir d'un fichier JSON fourni :
-l'application ne télécharge aucun texte et n'en distribue aucun. N'installez
-qu'une version que vous avez le droit d'utiliser.
+L'application embarque **12 versions bibliques gratuites** ainsi que les
+**lexiques Strongs grec et hébreu**, classés par langue et usage :
+
+- **Français :** Louis Segond 1910 (`lsg`), J.N. Darby (`darby`), Crampon,
+  Martin, Septante Giguet (deutérocanoniques) ;
+- **Anglais :** WEB, KJV, ASV, KJVA (avec apocryphes) ;
+- **Langues sources :** Greek New Testament (`GNT`), Septante (`LXX`),
+  Westminster Leningrad Codex (`WLC`).
+
+Une traduction de repli est utilisée automatiquement pour les
+deutérocanoniques lorsqu'une version sélectionnée ne les contient pas.
+
+Une version supplémentaire peut également s'ajouter **localement**, à partir
+d'un fichier JSON fourni : l'application ne télécharge aucun texte biblique.
+N'installez qu'une version que vous avez le droit d'utiliser.
 
 ## Convertir un fichier courant
 

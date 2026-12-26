@@ -1,6 +1,6 @@
-# Callouts
+# Encadrés (callouts)
 
-Un callout encadre une citation sans la recopier. La balise se pose devant le
+Un encadré met en valeur une citation sans la recopier. La balise se pose devant le
 bloc de citation :
 
 ```text
@@ -44,25 +44,29 @@ couleur de bordure, épaisseur, rayon, marge, remplissage — viennent des
 > Une citation.
 ```
 
-Les propriétés reconnues sont `bordure`, `fond`, `titre_fond`, `titre_texte`,
-`corps_texte`, `epaisseur`, `rayon`, `marge_x`, `marge_y`, `largeur`,
-`bordure_style` (`solid`, `dashed`, `dotted`), `alignement` (`left`, `center`,
-`right`), `gras` et `rupture`.
+Les propriétés reconnues sont `bordure`, `fond`, `titre-fond` (ou `titre_fond`),
+`titre-texte` (ou `titre_texte`), `corps-texte` (ou `corps_texte`), `epaisseur`,
+`rayon`, `marge-x` (ou `marge_x`), `marge-y` (ou `marge_y`), `largeur`,
+`bordure-style` (ou `bordure_style` : `continu`/`solid`, `tirets`/`dashed`,
+`pointilles`/`dotted`), `alignement` (`gauche`/`left`, `centre`/`center`,
+`droite`/`right`), `gras` et `rupture` (`oui`/`vrai`/`true` ou `false`).
 
-## L'onglet Callouts
+## L'onglet Encadrés
 
-L'onglet **Callouts** du panneau des plugins montre les préréglages du
-document. Les cinq tons livrés — `citation`, `note`, `important`,
+L'onglet **Encadrés** de **Normes & Plugins → Plugins** montre les préréglages
+du document. Les cinq tons livrés — `citation`, `note`, `important`,
 `attention`, `astuce` — sont des entrées que l'on peut modifier, dupliquer
 ou supprimer. Chaque préréglage porte une clé stable, un nom, un titre, des
 couleurs (bordure, fond, fond du titre, texte du titre, texte du corps), des
 mesures (épaisseur, rayon, marges, largeur), un style de bordure
-(`solid`, `dashed`, `dotted`), un alignement et les options gras/rupture.
+(`continu`/`solid`, `tirets`/`dashed`, `pointilles`/`dotted`), un alignement et
+les options gras/rupture.
 
 Une valeur invalide est refusée avec son nom : elle n'entre jamais dans le
-Typst. Le bouton **Écraser « … »** enregistre les préréglages dans la norme
-chargée ; **Appliquer** écrit le tout dans le document. La source peut
-surcharger un préréglage avec les propriétés vues plus haut.
+Typst. Le bouton **Écraser « … »** de la barre supérieure partagée (avec
+confirmation) enregistre les préréglages dans le modèle de normes chargé ;
+**Appliquer** écrit le tout dans le document. La source peut surcharger un
+préréglage avec les propriétés vues plus haut.
 
 ## Exemples
 

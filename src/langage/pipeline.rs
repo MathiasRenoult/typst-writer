@@ -255,6 +255,44 @@ fn compilation_unit_document_interne(
     regles.index = normes.index.clone();
     regles.index_personnes = normes.index_personnes.clone();
     regles.personnes = crate::project::personnes::Personnes::charger(root);
+    regles.racine_projet = Some(root.to_path_buf());
+    for cle in crate::langage::index_personnes::appels_images_personnes(document) {
+        let entree = crate::langage::index_personnes::entree_ou_catalogue(&regles.personnes, &cle);
+        match crate::langage::index_personnes::resoudre_image_personne(Some(root), entree, &cle) {
+            crate::langage::index_personnes::EtatImagePersonne::Locale(_) => {}
+            crate::langage::index_personnes::EtatImagePersonne::EnAttenteUrl { nom, .. } => {
+                rapports.push(crate::langage::diagnostics::Diagnostic {
+                    origine: crate::langage::diagnostics::Origine::Analyse,
+                    message: format!(
+                        "L'image de « {nom} » ({{{{p {cle}|image}}}}) est en attente de téléchargement dans le projet."
+                    ),
+                    line: None,
+                    column: None,
+                    file: None,
+                });
+            }
+            crate::langage::index_personnes::EtatImagePersonne::ManquanteLocale { nom, chemin } => {
+                rapports.push(crate::langage::diagnostics::Diagnostic {
+                    origine: crate::langage::diagnostics::Origine::Analyse,
+                    message: format!("L'image de « {nom} » est introuvable : {chemin}."),
+                    line: None,
+                    column: None,
+                    file: None,
+                });
+            }
+            crate::langage::index_personnes::EtatImagePersonne::Absente { nom } => {
+                rapports.push(crate::langage::diagnostics::Diagnostic {
+                    origine: crate::langage::diagnostics::Origine::Analyse,
+                    message: format!(
+                        "Aucune image n'est associée à la fiche de « {nom} » ({{{{p {cle}|image}}}})."
+                    ),
+                    line: None,
+                    column: None,
+                    file: None,
+                });
+            }
+        }
+    }
     regles.numerotation_figures = normes.numerotation_figures.clone();
     regles.legende_prefixe = if normes.legende_prefixe.trim().is_empty() {
         "Figure".to_string()
@@ -3440,7 +3478,7 @@ fn assembler_le_glossaire(
     if crate::typst::paquets::assurer_glossarium().is_err() {
         rapports.push(crate::langage::diagnostics::Diagnostic {
             origine: crate::langage::diagnostics::Origine::Transformation,
-            message: "Le paquet glossarium ne s'est pas installé : les termes du glossaire                       sont neutralisés."
+            message: "Le paquet glossarium ne s'est pas installé : les termes du glossaire sont neutralisés."
                 .to_string(),
             line: None,
             column: None,
@@ -4313,7 +4351,7 @@ mod epreuves_de_mise_en_page {
             outcome
                 .errors
                 .iter()
-                .any(|diagnostic| diagnostic.message.contains("file not found")),
+                .any(|diagnostic| diagnostic.message.contains("Fichier introuvable")),
             "le refus est un diagnostic lu, pas un silence : {:?}",
             outcome.errors
         );

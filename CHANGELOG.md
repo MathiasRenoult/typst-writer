@@ -9,6 +9,97 @@ correspondante.
 > actuel ne les reconnaît plus : elles sont conservées ici comme histoire, pas
 > comme syntaxe disponible.
 
+## 0.7.1 — navigateur biblique, Strongs, orthographe, Wiktionnaire et audit qualité (2026-12-26)
+
+> Release publiée sans binaires précompilés (code source uniquement).
+
+### Nouvelles fonctionnalités
+
+- **Navigateur biblique intégré** (bouton **Bible** dans la barre d'outils)
+  avec **12 versions gratuites embarquées** : FR (*LSG*, *Darby*, *Crampon*,
+  *Martin*, *Septante Giguet*), EN (*WEB*, *KJV*, *ASV*, *KJVA*) et langues
+  sources (*GNT*, *LXX*, *WLC*), groupées par langue et usage.
+- **Deutérocanoniques / apocryphes** : filtre dédié dans la liste et la
+  recherche, navigation de chapitres corrigée et traduction de repli
+  automatique lorsque la version choisie ne les couvre pas.
+- **Sélection multi-passages et suivi des citations** : ajout de plusieurs
+  versets/passages (`Tab`) puis ouverture de l'utilitaire d'insertion prérempli ;
+  recherche ciblée par livre avec surlignage ; mode comparaison sans
+  surlignage parasite ; marquage et statistiques selon la portée (*projet*,
+  *étagère*, *tous les projets*), détail par projet au clic sur *Cité ×n*, tri
+  canonique ou ordre d'appel, et chapitres entiers signalés discrètement.
+- **Analyse biblique Strongs** : lexiques grec et hébreu embarqués, affichage
+  des codes Strongs dans les textes sources, liste des livres d'occurrences en
+  ordre canonique, aperçu dans la version sélectionnée avec surlignage et
+  défilement direct vers le verset cliqué.
+- **Interactions bibliques dans l'éditeur** : `Ctrl+survol` pour l'aperçu (≤ 5
+  versets, même avec retour à la ligne automatique), `Ctrl+clic gauche` pour
+  ouvrir le navigateur biblique sur le verset, clic droit pour éditer la balise
+  dans le panneau unifié.
+- **Correcteur orthographique FR & EN** : dictionnaires complets embarqués,
+  dictionnaire utilisateur commun à tous les projets, soulignement discret par
+  type d'erreur, suggestions au clic droit, et panneau dédié dans l'atelier
+  *Relecture* avec raccourcis `F2` / `Maj+F2`, `Alt+C` (corriger), `Alt+D`
+  (ajouter au dictionnaire) et `Alt+P` (passer).
+- **Wiktionnaire dynamique** : infobulle de définition dans l'application
+  (`F10`) ou ouverture de la page web (`Maj+F10`) sur n'importe quel mot ;
+  correction du mot ciblé depuis le panneau de relecture et gestion des
+  réponses HTTP 501.
+- **Portraits des personnes citées** : champ *Image* (fichier local ou URL) sur
+  les fiches, liens Wikipédia sur le catalogue livré, insertion via
+  `{{p cle|image}}` avec téléchargement automatique à la demande dans
+  `images/personnes/`.
+
+### Corrections du code, stabilité et audit UX
+
+- **Démarrage et rendu live** : correction de la boucle infinie au démarrage
+  sur références bibliques adjacentes (`reference_au` `offset < fin`),
+  compilation et indicateur *à jour* strictement synchronisés sur le contenu
+  exact du tampon d'édition, et correction du décodeur HTTP chunked UTF-8 de
+  Zotero.
+- **Audit UX complet** (`agent/audit-coherence-ux.md`) :
+  - Z-order aligné entre `ui/mod.rs` et `fermeture_du_dessus`, fermeture des
+    modales toujours autorisée (lecture seule / plugins désactivés), `F1`
+    bloqué sous les modales supérieures, retour de focus à l'éditeur.
+  - Fenêtre unifiée **Normes & Plugins** (`Ctrl+P`) : bouton unique, barre
+    supérieure partagée, activation des plugins dans l'en-tête de chaque onglet
+    (retrait du bandeau `MODULES` et de l'onglet doublon `Add-ons`), copie de
+    travail stricte (*Métadonnées* comprises), confirmations sur actions
+    destructives (`NormesEcraser`, suppression de profil/encadré, reset thème).
+  - Raccourcis AZERTY : ajout de `Ctrl+W`, scission `Ctrl+Maj+D` / `Ctrl+Maj+H`
+    (+ alias `Ctrl+\` / `Ctrl+Maj+\`), séparation physique `Ctrl+6` / `Ctrl+-`,
+    14 commandes ajoutées à la palette, outils de récupération dans
+    **Paramètres → Données**.
+  - Bibliothèque et sécurité : `ProjetDupliquer`, badge *Lecture seule*
+    cliquable (`ReessayerVerrou`), `CorbeilleVider` confirmé, gestion d'erreur
+    `creer_etagere`, récupération des temporaires au démarrage.
+  - Fusion des doublons : suppression de `src/ui/extension.rs` (redirigé vers
+    `src/ui/chart.rs`) et de `src/ui/bible_edition.rs` (fusionné dans
+    `src/ui/bible.rs` via `BiblePanneau::edition_entree`).
+  - Design System : contraste WCAG 2.1 sRGB linéarisé, unification des polices
+    de l'interface, scrollbars ne masquant plus le contenu à droite, seuils
+    responsives de la barre d'outils validés de 820 à 1440 px, terminologie
+    unifiée (**Plugins**, **Encadrés**, **Modèles de normes**).
+  - Petits formulaires : rejet des notes vides, état vide Zotero, traduction
+    des types BibTeX, libellés d'édition personne, pluriels français et retrait
+    du jargon technique visible.
+- **Exports, parseur `.tw` et asynchrone** :
+  - Métadonnées incluses dans l'export PDF unitaire et par lot.
+  - DOCX enrichi (titres 1–6, listes, citations, mise en forme en ligne,
+    échappement `\^[`, balises `.tw` usuelles, `---`/`===`, légendes
+    `| légende`, vrais séparateurs de tableaux) + nettoyage RAII
+    `/tmp/tw-export-docx-*`.
+  - `.tw` portable : section `@bibliographie-zotero`, `glossaire.toml` dédupliqué,
+    échappement réversible `~~~~` (détection `diviser` en début de ligne),
+    export du contenu éditeur en mémoire (`exporter_tw_avec_source`).
+  - Parseur `.tw` : alias français et underscore pour les encadrés, valeurs
+    `"…"` dans `lire_proprietes_ligne`, gestion des échappements dans
+    `reference_bible` et `lien_interne`, diagnostics Typst traduits en français.
+  - Déchargement asynchrone (`smol::unblock`) pour `StyleParentTelecharger`,
+    l'export par lot, la lecture de miniature et l'instantané `.tw` 60 s.
+- **Documentation** : mise à jour de `README.md`, `RELEASE_NOTES.md`,
+  `CHANGELOG.md` et des guides dans `docs/guide/`.
+
 ## 0.7.0 — le studio d'écriture mûri (2026-12-21)
 
 - **Interface harmonisée et ateliers.** Six ateliers adaptés au moment

@@ -203,7 +203,11 @@ fn liste<'a>(
                     palette.label(nom.clone()).size(theme::jetons::CORPS),
                     Space::new().width(Length::Fill),
                     palette
-                        .label(format!("{} notice(s)", collection.notices))
+                        .label(if collection.notices <= 1 {
+                            format!("{} notice", collection.notices)
+                        } else {
+                            format!("{} notices", collection.notices)
+                        })
                         .size(theme::jetons::DETAIL)
                         .color(palette.text_muted),
                 ]
@@ -237,8 +241,25 @@ fn liste<'a>(
 
     let mut colonne: iced::widget::Column<'_, Message> = column![].spacing(2);
 
-    for rang in rangs {
-        colonne = colonne.push(rang);
+    if rangs.is_empty() {
+        let message = if collections.is_empty() {
+            "Aucune collection dans Zotero."
+        } else {
+            "Aucune collection ne correspond."
+        };
+        colonne = colonne.push(
+            container(
+                palette
+                    .label(message)
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
+            )
+            .padding([12, 8]),
+        );
+    } else {
+        for rang in rangs {
+            colonne = colonne.push(rang);
+        }
     }
 
     let corps = column![

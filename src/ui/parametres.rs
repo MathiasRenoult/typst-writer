@@ -60,7 +60,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
         ParametresPanneau::Barre => panneau_barre(state, palette),
         ParametresPanneau::Editeur => panneau_editeur(state, palette),
         ParametresPanneau::Apparence => panneau_apparence(state, palette),
-        ParametresPanneau::Donnees => panneau_donnees(palette),
+        ParametresPanneau::Donnees => panneau_donnees(state, palette),
     };
 
     container(
@@ -208,13 +208,14 @@ fn panneau_editeur<'a>(state: &'a State, palette: Palette) -> Element<'a, Messag
     clavier = clavier.push(
         button(
             palette
-                .label("Rétablir les raccourcis d’origine")
+                .label("Rétablir les raccourcis d'origine")
                 .size(theme::jetons::DETAIL),
         )
         .on_press(Message::RaccourcisRetablir)
         .padding(theme::jetons::PAD_BOUTON)
         .style(move |_, statut| theme::bouton_secondaire(statut, palette)),
     );
+    let ortho = section_orthographe(state, palette);
     column![
         titre(
             palette,
@@ -233,6 +234,7 @@ fn panneau_editeur<'a>(state: &'a State, palette: Palette) -> Element<'a, Messag
                 "Utile pour se repérer dans une longue note ou retrouver une ligne signalée.",
             ),
         ),
+        ortho,
         section(
             palette,
             "Raccourcis clavier",
@@ -241,6 +243,162 @@ fn panneau_editeur<'a>(state: &'a State, palette: Palette) -> Element<'a, Messag
         ),
     ]
     .spacing(22)
+    .into()
+}
+
+fn section_orthographe<'a>(state: &'a State, palette: Palette) -> Element<'a, Message> {
+    use crate::editor::orthographe::{LangueOrthographe, TypeErreurOrthographe};
+
+    let mut corps = column![
+        preference(
+            palette,
+            state.orthographe.actif,
+            Message::OrthographeBasculer,
+            "Activer le correcteur orthographique",
+            "Souligne discrètement les anomalies en français et en anglais. Clic droit pour corriger, ajouter au dictionnaire ou ouvrir le Wiktionnaire.",
+        ),
+        row![
+            palette
+                .label("Langue vérifiée")
+                .size(theme::jetons::CORPS)
+                .width(Length::Fill),
+            theme::selecteur(
+                palette,
+                LangueOrthographe::TOUTES.to_vec(),
+                Some(state.orthographe.langue),
+                Message::OrthographeLangue,
+            )
+            .text_size(theme::jetons::DETAIL)
+            .width(200),
+        ]
+        .align_y(Alignment::Center),
+        preference(
+            palette,
+            state.orthographe.verifier_repetitions,
+            Message::OrthographeBasculeRepetitions,
+            "Signaler les mots répétés",
+            "Détecte les doublons immédiats comme « le le » ou « the the ».",
+        ),
+        preference(
+            palette,
+            state.orthographe.verifier_majuscules,
+            Message::OrthographeBasculeMajuscules,
+            "Vérifier les majuscules en début de phrase",
+            "Signale une minuscule au début d'une phrase.",
+        ),
+        preference(
+            palette,
+            state.orthographe.verifier_typographie,
+            Message::OrthographeBasculeTypographie,
+            "Vérifier la typographie française",
+            "Signale les doubles espaces et les `; ? !` collés sans espace insécable.",
+        ),
+        theme::separateur_horizontal(palette),
+        row![
+            palette
+                .label("Code couleur :")
+                .size(theme::jetons::DETAIL)
+                .color(palette.text_muted),
+            legende_couleur_ortho(palette, TypeErreurOrthographe::Orthographe),
+            legende_couleur_ortho(palette, TypeErreurOrthographe::Repetition),
+            legende_couleur_ortho(palette, TypeErreurOrthographe::Majuscule),
+            legende_couleur_ortho(palette, TypeErreurOrthographe::Typographie),
+        ]
+        .spacing(12)
+        .align_y(Alignment::Center),
+        theme::separateur_horizontal(palette),
+        palette
+            .label_gras("Dictionnaire personnel (commun à tous vos projets)")
+            .size(theme::jetons::CORPS),
+        palette
+            .label(format!(
+                "Enregistré dans {} ({} mot(s)).",
+                state.correcteur.chemin_dictionnaire().display(),
+                state.correcteur.nombre_mots_personnels()
+            ))
+            .size(theme::jetons::DETAIL)
+            .color(palette.text_muted),
+        row![
+            theme::champ(
+                palette,
+                "Ajouter un mot…",
+                &state.correcteur.saisie_dictionnaire
+            )
+            .on_input(Message::OrthographeSaisieDictionnaire)
+            .on_submit(Message::OrthographeAjouterDictionnaire(
+                state.correcteur.saisie_dictionnaire.clone()
+            ))
+            .width(Length::Fill),
+            button(palette.label("Ajouter").size(theme::jetons::DETAIL))
+                .on_press(Message::OrthographeAjouterDictionnaire(
+                    state.correcteur.saisie_dictionnaire.clone()
+                ))
+                .padding(theme::jetons::PAD_BOUTON)
+                .style(move |_, statut| theme::bouton_secondaire(statut, palette)),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
+    ]
+    .spacing(10);
+
+    let mots = state.correcteur.mots_personnels();
+    if mots.is_empty() {
+        corps = corps.push(
+            palette
+                .label("Aucun mot ajouté pour le moment.")
+                .size(theme::jetons::DETAIL)
+                .color(palette.text_muted),
+        );
+    } else {
+        let mut liste = column![].spacing(4);
+        for mot in mots {
+            let mot_suppression = mot.clone();
+            liste = liste.push(
+                row![
+                    palette
+                        .label(mot)
+                        .size(theme::jetons::DETAIL)
+                        .width(Length::Fill),
+                    button(palette.label("Retirer").size(theme::jetons::DETAIL))
+                        .on_press(Message::OrthographeRetirerDictionnaire(mot_suppression))
+                        .padding([2, 8])
+                        .style(move |_, statut| theme::bouton_discret(statut, palette)),
+                ]
+                .align_y(Alignment::Center),
+            );
+        }
+        corps = corps.push(scrollable(liste).height(Length::Shrink));
+    }
+
+    section(
+        palette,
+        "Correcteur orthographique",
+        "Vérification discrète hors ligne (complétée par les dictionnaires Hunspell du système s'ils sont installés).",
+        corps,
+    )
+}
+
+fn legende_couleur_ortho<'a>(
+    palette: Palette,
+    type_erreur: crate::editor::orthographe::TypeErreurOrthographe,
+) -> Element<'a, Message> {
+    let couleur = type_erreur.couleur(&palette);
+    row![
+        container(Space::new().width(10).height(3)).style(move |_| container::Style {
+            background: Some(couleur.into()),
+            border: iced::Border {
+                radius: 2.0.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        }),
+        palette
+            .label(type_erreur.libelle())
+            .size(theme::jetons::DETAIL)
+            .color(palette.text_muted),
+    ]
+    .spacing(5)
+    .align_y(Alignment::Center)
     .into()
 }
 
@@ -264,15 +422,11 @@ fn panneau_apparence<'a>(state: &'a State, palette: Palette) -> Element<'a, Mess
         boutons_modes = boutons_modes.push(
             button(
                 column![
-                    palette.label_gras(libelle).size(theme::jetons::DETAIL),
+                    palette.label_gras(libelle).size(theme::jetons::CORPS),
                     palette
                         .label(detail)
                         .size(theme::jetons::DETAIL)
-                        .color(if actif {
-                            palette.accent
-                        } else {
-                            palette.text_muted
-                        }),
+                        .color(palette.text_muted),
                 ]
                 .spacing(2),
             )
@@ -351,7 +505,7 @@ fn panneau_apparence<'a>(state: &'a State, palette: Palette) -> Element<'a, Mess
     .into()
 }
 
-fn panneau_donnees(palette: Palette) -> Element<'static, Message> {
+fn panneau_donnees(state: &State, palette: Palette) -> Element<'_, Message> {
     column![
         titre(
             palette,
@@ -373,6 +527,26 @@ fn panneau_donnees(palette: Palette) -> Element<'static, Message> {
                     .style(move |_, statut| theme::bouton_secondaire(statut, palette)),
             ]
             .spacing(8),
+        ),
+        section(
+            palette,
+            "Récupération et sauvegardes",
+            "Les temporaires perdus sont récupérés automatiquement au démarrage.",
+            row![
+                theme::action_secondaire(palette, "Corbeille…", Message::CorbeilleOuvrir),
+                theme::action_secondaire(palette, "Sauvegardes du projet", Message::OuvrirSauvegardes),
+                theme::action_secondaire(palette, "Restaurer une version…", Message::RestaurationOuvrir),
+            ]
+            .spacing(8),
+        ),
+        section(
+            palette,
+            "Diagnostic",
+            "État des outils locaux utilisés par l'application.",
+            palette
+                .label(crate::ui::aide::diagnostic_resume(state))
+                .size(theme::jetons::DETAIL)
+                .color(palette.text_muted),
         ),
     ]
     .spacing(22)

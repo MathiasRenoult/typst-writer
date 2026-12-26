@@ -25,17 +25,33 @@ pub fn id_premier_champ() -> iced::widget::Id {
 }
 
 /// Les types de document, du plus courant au plus rare.
-const TYPES: &[&str] = &[
-    "book",
-    "article",
-    "incollection",
-    "inproceedings",
-    "phdthesis",
-    "mastersthesis",
-    "techreport",
-    "online",
-    "misc",
+const TYPES: &[(&str, &str)] = &[
+    ("book", "Livre"),
+    ("article", "Article"),
+    ("incollection", "Chapitre d'ouvrage"),
+    ("inproceedings", "Actes de colloque"),
+    ("phdthesis", "Thèse de doctorat"),
+    ("mastersthesis", "Mémoire"),
+    ("techreport", "Rapport"),
+    ("online", "En ligne"),
+    ("misc", "Autre"),
 ];
+
+fn libelle_type(code: &str) -> String {
+    TYPES
+        .iter()
+        .find(|(c, _)| *c == code)
+        .map(|(_, l)| (*l).to_string())
+        .unwrap_or_else(|| code.to_string())
+}
+
+fn code_type(libelle: &str) -> String {
+    TYPES
+        .iter()
+        .find(|(_, l)| *l == libelle)
+        .map(|(c, _)| (*c).to_string())
+        .unwrap_or_else(|| libelle.to_string())
+}
 
 /// La couche d'édition : la fenêtre quand elle est ouverte, rien sinon.
 pub fn view(state: &crate::app::State) -> Element<'_, Message> {
@@ -122,24 +138,34 @@ fn fenetre<'a>(edition: &'a EditionReference, palette: Palette) -> Element<'a, M
                     palette,
                     TYPES
                         .iter()
-                        .map(|type_| type_.to_string())
+                        .map(|(_, libelle)| (*libelle).to_string())
                         .collect::<Vec<_>>(),
-                    Some(edition.kind.clone()),
-                    |choisi: String| Message::EditionReferenceChamp("kind".to_string(), choisi),
+                    Some(libelle_type(&edition.kind)),
+                    |choisi: String| Message::EditionReferenceChamp(
+                        "kind".to_string(),
+                        code_type(&choisi)
+                    ),
                 )
-                .width(Length::Fixed(130.0)),
+                .width(Length::Fixed(155.0)),
             ]
             .spacing(theme::jetons::PAS),
+        );
+    } else if lecture_seule {
+        formulaire = formulaire.push(
+            palette
+                .label(format!("Type : {}", libelle_type(&edition.kind)))
+                .size(theme::jetons::DETAIL)
+                .color(palette.text_muted),
         );
     } else {
         formulaire = formulaire.push(theme::selecteur(
             palette,
             TYPES
                 .iter()
-                .map(|type_| type_.to_string())
+                .map(|(_, libelle)| (*libelle).to_string())
                 .collect::<Vec<_>>(),
-            Some(edition.kind.clone()),
-            |choisi: String| Message::EditionReferenceChamp("kind".to_string(), choisi),
+            Some(libelle_type(&edition.kind)),
+            |choisi: String| Message::EditionReferenceChamp("kind".to_string(), code_type(&choisi)),
         ));
     }
 
@@ -163,22 +189,27 @@ fn fenetre<'a>(edition: &'a EditionReference, palette: Palette) -> Element<'a, M
     formulaire = formulaire.push(champ("Lieu", &edition.lieu, "lieu"));
 
     let pied = if edition.locale {
-        row![
-            theme::action_danger(
+        let mut p = row![]
+            .spacing(theme::jetons::PAS)
+            .align_y(Alignment::Center);
+        if !edition.creation {
+            p = p.push(theme::action_danger(
                 palette,
                 "Supprimer",
                 Message::ReferenceSupprimer(edition.cle.clone()),
-            ),
-            Space::new().width(Length::Fill),
-            theme::action_secondaire(palette, "Annuler", Message::EditionReferenceFermer),
-            theme::action_principale(
+            ));
+        }
+        p.push(Space::new().width(Length::Fill))
+            .push(theme::action_secondaire(
+                palette,
+                "Annuler",
+                Message::EditionReferenceFermer,
+            ))
+            .push(theme::action_principale(
                 palette,
                 "Enregistrer",
                 Some(Message::EditionReferenceEnregistrer),
-            ),
-        ]
-        .spacing(theme::jetons::PAS)
-        .align_y(Alignment::Center)
+            ))
     } else {
         // Zotero : la notice se lit, et c'est tout.
         row![

@@ -118,24 +118,29 @@ pub fn view(state: &State) -> Element<'_, Message> {
     }
 
     if largeur >= 980.0 {
-        let recherche_msg = if matches!(state.mode, crate::app::state::ModeVue::Rendu) {
+        let en_rendu = matches!(state.mode, crate::app::state::ModeVue::Rendu);
+        let recherche_msg = if en_rendu {
             Message::RechercheApercuOuvrir
         } else {
             Message::RechercheOuvrir
         };
         bar = bar.push(icon_button(
             lucide_icons::iced::icon_search::<Theme>(),
-            "Rechercher et remplacer (Ctrl+F / Ctrl+H)",
+            if en_rendu {
+                "Rechercher dans le rendu (Ctrl+F)"
+            } else {
+                "Rechercher et remplacer (Ctrl+F / Ctrl+H)"
+            },
             recherche_msg,
             palette,
             state.recherche.is_some() || state.render.recherche_apercu.visible,
         ));
     }
 
-    if largeur >= 1140.0 && state.atelier == Atelier::Classique {
+    if largeur >= 1280.0 {
         bar = bar.push(icon_button(
             lucide_icons::iced::icon_file_text::<Theme>(),
-            "Ouvrir le document d'écriture du projet (Ctrl+N)",
+            "Document principal (Ctrl+N)",
             Message::NewFile,
             palette,
             false,
@@ -153,7 +158,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
 
         bar = bar.push(icon_button(
             lucide_icons::iced::icon_x::<Theme>(),
-            "Fermer l'onglet actif",
+            "Fermer l'onglet actif (Ctrl+W)",
             Message::VueFermer(state.espace.active),
             palette,
             false,
@@ -201,21 +206,16 @@ pub fn view(state: &State) -> Element<'_, Message> {
                 if edition {
                     action(
                         "Titre suivant",
-                        "Aller au titre suivant",
+                        "Aller au titre suivant (Ctrl+T)",
                         Message::TitreSuivant,
                     );
                 }
             }
             Atelier::Organisation => {
-                action(
-                    "Bibliothèque",
-                    "Ouvrir la bibliothèque des projets",
-                    Message::ProjetsVue,
-                );
                 if edition {
                     action(
                         "Titre suivant",
-                        "Aller au titre suivant",
+                        "Aller au titre suivant (Ctrl+T)",
                         Message::TitreSuivant,
                     );
                 }
@@ -255,7 +255,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
         ));
         bar = bar.push(icon_button(
             lucide_icons::iced::icon_zoom_in::<Theme>(),
-            "Augmenter le zoom",
+            "Augmenter le zoom (Ctrl+=)",
             Message::PreviewZoomStep(1),
             palette,
             false,
@@ -271,12 +271,79 @@ pub fn view(state: &State) -> Element<'_, Message> {
             bar = bar.push(format_menu(palette));
         }
 
+        if state
+            .reglages
+            .fonctionnalites
+            .actif(crate::base::valeurs::CLE_REFERENCES_BIBLIQUES)
+            && largeur >= 560.0
+        {
+            let ouvert = state.plugins.bible.navigateur.is_some();
+            bar = bar.push(avec_indication(
+                button(
+                    row![
+                        theme::icon(
+                            lucide_icons::iced::icon_book_open_text::<Theme>(),
+                            14.0,
+                            if ouvert {
+                                palette.accent
+                            } else {
+                                palette.text_muted
+                            },
+                        ),
+                        palette
+                            .label("Bible")
+                            .size(theme::jetons::DETAIL)
+                            .color(if ouvert { palette.accent } else { palette.text }),
+                    ]
+                    .spacing(5)
+                    .align_y(Alignment::Center),
+                )
+                .padding([5, 8])
+                .on_press(Message::BibleNavigateurOuvrir)
+                .style(move |_, s| theme::bouton_pilule(s, palette, ouvert))
+                .into(),
+                palette,
+                "Ouvrir le navigateur biblique".to_string(),
+            ));
+        }
+
+        if state.outils_insertion && largeur >= 1220.0 {
+            bar = bar.push(icon_button(
+                lucide_icons::iced::icon_quote::<Theme>(),
+                "Insérer une citation bibliographique (@)",
+                Message::InsertCitation(String::new()),
+                palette,
+                state.composeur.is_some(),
+            ));
+            bar = bar.push(icon_button(
+                lucide_icons::iced::icon_message_square_plus::<Theme>(),
+                "Insérer une note de bas de page (Ctrl+Maj+N)",
+                Message::NoteInserer,
+                palette,
+                state.note_dialogue.is_some(),
+            ));
+            bar = bar.push(icon_button(
+                lucide_icons::iced::icon_image::<Theme>(),
+                "Insérer une image",
+                Message::ImageInserer,
+                palette,
+                false,
+            ));
+            bar = bar.push(icon_button(
+                lucide_icons::iced::icon_table::<Theme>(),
+                "Insérer un tableau",
+                Message::TableauOuvrir,
+                palette,
+                state.tableau.is_some(),
+            ));
+        }
+
         if state.outils_insertion && largeur >= 650.0 {
             bar = bar.push(inserer_menu(state, palette));
         }
     }
 
-    if largeur < 1140.0 {
+    if largeur < 1280.0 {
         bar = bar.push(overflow_menu(state, palette, largeur));
     }
 
@@ -337,25 +404,11 @@ pub fn view(state: &State) -> Element<'_, Message> {
 
     if largeur >= 540.0 {
         bar = bar.push(icon_button(
-            lucide_icons::iced::icon_file_cog::<Theme>(),
-            "Les normes du document : papier, marges, titres, citations (Ctrl+P)",
+            lucide_icons::iced::icon_sliders_horizontal::<Theme>(),
+            "Normes & Plugins : mise en page, typographie, titres, bibliographie, bible, glossaire, graphiques, encadrés, personnes (Ctrl+P)",
             Message::MiseEnPageOuvrir,
             palette,
-            state
-                .mise_en_page
-                .as_ref()
-                .is_some_and(|dialogue| !dialogue.plugins),
-        ));
-
-        bar = bar.push(icon_button(
-            lucide_icons::iced::icon_puzzle::<Theme>(),
-            "Les paramètres des plugins : bibliographie, biblique, glossaire, graphiques, callouts",
-            Message::PluginsOuvrir,
-            palette,
-            state
-                .mise_en_page
-                .as_ref()
-                .is_some_and(|dialogue| dialogue.plugins),
+            state.mise_en_page.is_some(),
         ));
 
         bar = bar.push(separation(palette));
@@ -395,6 +448,25 @@ pub fn view(state: &State) -> Element<'_, Message> {
             state.layout.focus_mode,
         ));
     }
+    if largeur >= 1280.0 {
+        bar = bar.push(icon_button(
+            lucide_icons::iced::icon_columns_2::<Theme>(),
+            "Scinder la vue à droite (Ctrl+Maj+D)",
+            Message::Scinder(iced::widget::pane_grid::Edge::Right),
+            palette,
+            state.espace.grille.len() > 1,
+        ));
+    }
+    if largeur >= 1280.0 {
+        bar = bar.push(icon_button(
+            lucide_icons::iced::icon_circle_help::<Theme>(),
+            "Aide et raccourcis (F1)",
+            Message::AideBasculer,
+            palette,
+            state.aide,
+        ));
+    }
+
     bar = bar.push(icon_button(
         lucide_icons::iced::icon_settings::<Theme>(),
         "Paramètres de l'application (Ctrl+,)",
@@ -465,14 +537,22 @@ fn menu_atelier(state: &State, palette: Palette) -> Element<'_, Message> {
 fn projet_menu<'a>(palette: Palette) -> Element<'a, Message> {
     let items = vec![
         menu_item(palette, "Nouveau projet…", Message::ProjetCreer),
+        menu_item(palette, "Enregistrer sous…", Message::SaveAs),
         menu_item(
             palette,
             "Définir comme modèle, ou l'en retirer",
             Message::ProjetModeleBascule,
         ),
+        menu_item(
+            palette,
+            "Restaurer une version…",
+            Message::RestaurationOuvrir,
+        ),
+        menu_item(palette, "Sauvegardes du projet", Message::OuvrirSauvegardes),
+        menu_item(palette, "Corbeille…", Message::CorbeilleOuvrir),
         menu_item(palette, "Exporter en .tw unique…", Message::ProjetExportTw),
         menu_item(palette, "Importer un .tw unique…", Message::ProjetImportTw),
-        menu_item(palette, "Importer un document .typ…", Message::OpenFile),
+        menu_item(palette, "Ouvrir / Importer un document…", Message::OpenFile),
         menu_item(
             palette,
             "Exporter le projet (archive)…",
@@ -658,6 +738,27 @@ fn inserer_menu<'a>(state: &State, palette: Palette) -> Element<'a, Message> {
             Message::GlossaireFenetreOuvrir,
         ));
     }
+    if state
+        .reglages
+        .fonctionnalites
+        .actif(crate::base::valeurs::CLE_PERSONNES)
+    {
+        items.push(menu_item(
+            palette,
+            "Personne citée…",
+            Message::PersonnePanneauOuvrir,
+        ));
+        items.push(menu_item(
+            palette,
+            "Registre des personnes…",
+            Message::PersonnesFenetreOuvrir,
+        ));
+        items.push(menu_item(
+            palette,
+            "Index des personnes",
+            Message::PersonnesIndexInserer,
+        ));
+    }
 
     items.push(menu_item(palette, "Image…", Message::ImageInserer));
     items.push(entree(Geste::Tableau));
@@ -671,9 +772,8 @@ fn inserer_menu<'a>(state: &State, palette: Palette) -> Element<'a, Message> {
         items.push(menu_item(palette, "Graphique…", Message::ChartOuvrir));
     }
     if state.reglages.fonctionnalites.callouts {
-        items.push(menu_item(palette, "Callout…", Message::CalloutOuvrir));
+        items.push(menu_item(palette, "Encadré…", Message::CalloutOuvrir));
     }
-    items.push(menu_item(palette, "Extension…", Message::ExtensionOuvrir));
 
     iced_aw::menu::MenuBar::new(vec![iced_aw::menu::Item::with_menu(
         menu_declencheur(palette, lucide_icons::iced::icon_plus::<Theme>(), "Insérer"),
@@ -834,7 +934,7 @@ fn overflow_menu<'a>(state: &State, palette: Palette, largeur: f32) -> Element<'
         };
         items.push(menu_item_raccourci(palette, "Rechercher…", "Ctrl+F", msg));
     }
-    if largeur < 1140.0 {
+    if largeur < 1280.0 {
         items.push(menu_item_raccourci(
             palette,
             "Document principal",
@@ -843,10 +943,27 @@ fn overflow_menu<'a>(state: &State, palette: Palette, largeur: f32) -> Element<'
         ));
         items.push(menu_item(palette, "Exporter en PDF…", Message::ExportPdf));
         items.push(menu_item(palette, "Exporter en DOCX…", Message::ExportDocx));
-        items.push(menu_item(
+        items.push(menu_item_raccourci(
             palette,
             "Fermer l'onglet actif",
+            "Ctrl+W",
             Message::VueFermer(state.espace.active),
+        ));
+    }
+    if largeur < 1280.0 {
+        items.push(menu_item_raccourci(
+            palette,
+            "Scinder la vue à droite",
+            "Ctrl+Maj+D",
+            Message::Scinder(iced::widget::pane_grid::Edge::Right),
+        ));
+    }
+    if largeur < 1280.0 {
+        items.push(menu_item_raccourci(
+            palette,
+            "Aide et raccourcis",
+            "F1",
+            Message::AideBasculer,
         ));
     }
     if largeur < 980.0
@@ -880,17 +997,35 @@ fn overflow_menu<'a>(state: &State, palette: Palette, largeur: f32) -> Element<'
         items.push(menu_item(palette, "Image…", Message::ImageInserer));
         items.push(menu_item(palette, "Tableau…", Message::TableauOuvrir));
     }
+    if (980.0..1220.0).contains(&largeur)
+        && state.outils_insertion
+        && state.mode == crate::app::state::ModeVue::Edition
+        && state.editor.is_intermediate()
+    {
+        items.push(menu_item_raccourci(
+            palette,
+            "Citation bibliographique",
+            "Ctrl+Maj+J",
+            Message::InsertCitation(String::new()),
+        ));
+        items.push(menu_item(
+            palette,
+            "Note de bas de page",
+            Message::NoteInserer,
+        ));
+        items.push(menu_item(palette, "Image…", Message::ImageInserer));
+        items.push(menu_item(palette, "Tableau…", Message::TableauOuvrir));
+    }
     if largeur < 650.0 {
         items.push(menu_item(palette, "Nouveau projet…", Message::ProjetCreer));
     }
     if largeur < 540.0 {
         items.push(menu_item_raccourci(
             palette,
-            "Normes du document…",
+            "Normes & Plugins…",
             "Ctrl+P",
             Message::MiseEnPageOuvrir,
         ));
-        items.push(menu_item(palette, "Plugins…", Message::PluginsOuvrir));
     }
     if largeur < 480.0 {
         items.push(menu_item_raccourci(
@@ -913,26 +1048,30 @@ fn overflow_menu<'a>(state: &State, palette: Palette, largeur: f32) -> Element<'
         ));
     }
 
-    iced_aw::menu::MenuBar::new(vec![iced_aw::menu::Item::with_menu(
-        container(theme::icon(
-            lucide_icons::iced::icon_ellipsis::<Theme>(),
-            15.0,
-            palette.text_muted,
-        ))
-        .padding([6, 8])
-        .style(move |_| container::Style {
-            background: Some(palette.surface.into()),
-            border: iced::Border {
-                color: palette.border,
-                width: 1.0,
-                radius: theme::jetons::RAYON_PETIT.into(),
-            },
-            ..Default::default()
-        }),
-        iced_aw::menu::Menu::new(items).width(Length::Fixed(MENU_WIDTH)),
-    )])
-    .style(menu_bar_style(palette))
-    .into()
+    avec_indication(
+        iced_aw::menu::MenuBar::new(vec![iced_aw::menu::Item::with_menu(
+            container(theme::icon(
+                lucide_icons::iced::icon_ellipsis::<Theme>(),
+                15.0,
+                palette.text_muted,
+            ))
+            .padding([6, 8])
+            .style(move |_| container::Style {
+                background: Some(palette.surface.into()),
+                border: iced::Border {
+                    color: palette.border,
+                    width: 1.0,
+                    radius: theme::jetons::RAYON_PETIT.into(),
+                },
+                ..Default::default()
+            }),
+            iced_aw::menu::Menu::new(items).width(Length::Fixed(MENU_WIDTH)),
+        )])
+        .style(menu_bar_style(palette))
+        .into(),
+        palette,
+        "Plus d'actions",
+    )
 }
 
 /// Largeur du menu de mise en forme : assez pour les libellés de titres,

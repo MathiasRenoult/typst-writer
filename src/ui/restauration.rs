@@ -75,15 +75,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
             .spacing(6)
         });
 
-    let mut corps = column![
-        palette
-            .label_gras("Restaurer une version")
-            .size(theme::jetons::TITRE),
-        palette
-            .label(format!("Document : {}", restauration.cible.display()))
-            .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
-        theme::separateur_horizontal(palette),
+    let mut contenu = column![
         container(scrollable(liste).height(Length::Fixed(190.0)))
             .padding(8)
             .width(Length::Fill)
@@ -92,13 +84,13 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
     .spacing(10);
 
     if let Some(apercu) = apercu {
-        corps = corps.push(apercu);
+        contenu = contenu.push(apercu);
     }
 
     if let Some(comparaison) = restauration.comparaison.as_ref()
         && restauration.choisie.is_some()
     {
-        corps = corps.push(comparaison_view(palette, comparaison));
+        contenu = contenu.push(comparaison_view(palette, comparaison));
     }
 
     let restaurer = theme::action_principale(
@@ -110,19 +102,34 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
             .then_some(Message::RestaurationRestaurer),
     );
 
-    corps = corps.push(theme::separateur_horizontal(palette));
-    corps = corps.push(
-        row![
-            Space::new().width(Length::Fill),
-            theme::action_secondaire(palette, "Fermer", Message::RestaurationFermer),
-            restaurer,
-        ]
-        .spacing(theme::jetons::PAS)
-        .align_y(Alignment::Center),
-    );
+    let largeur = 760.0_f32.min(state.window_size.width - 32.0).max(340.0);
+    let hauteur_max = (state.window_size.height - 48.0).max(280.0);
+
+    let pied = row![
+        theme::touche_clavier(palette, "Échap"),
+        Space::new().width(Length::Fill),
+        theme::action_secondaire(palette, "Fermer", Message::RestaurationFermer),
+        restaurer,
+    ]
+    .spacing(theme::jetons::PAS)
+    .align_y(Alignment::Center);
+
+    let corps = column![
+        theme::entete_dialogue(
+            palette,
+            "Restaurer une version",
+            Some(format!("Document : {}", restauration.cible.display())),
+        ),
+        theme::separateur_horizontal(palette),
+        scrollable(contenu).height(Length::Shrink),
+        theme::separateur_horizontal(palette),
+        pied,
+    ]
+    .spacing(10);
 
     let fenetre = container(corps)
-        .width(Length::Fixed(760.0))
+        .width(Length::Fixed(largeur))
+        .max_height(hauteur_max)
         .padding(theme::jetons::PAD_DIALOGUE)
         .style(theme::panneau(palette));
 

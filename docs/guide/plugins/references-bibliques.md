@@ -40,18 +40,38 @@ Le livre, le chapitre et les versets laissés dans les champs sont pris en
 compte au moment d'insérer, même sans cliquer sur **Ajouter**. Un nom de livre
 tapé sans sélection peut être résolu s'il désigne un livre sans ambiguïté.
 
+## Le navigateur biblique et l'analyse Strongs
+
+Le bouton **Bible** de la barre d'outils ouvre le **navigateur biblique**,
+extension intégrée du plugin biblique. Il permet de :
+
+- lire les **12 versions embarquées** (françaises, anglaises, deutérocanoniques
+  et langues sources grec/hébreu) avec traduction de repli automatique pour les
+  deutérocanoniques lorsqu'une version ne les inclut pas ;
+- **comparer** un passage entre plusieurs versions ;
+- **rechercher** un terme dans tout le corpus ou dans un livre précis (avec
+  surlignage), en choisissant d'inclure ou non les deutérocanoniques ;
+- **accumuler plusieurs versets ou passages** en une seule session avec `Tab`,
+  puis ouvrir l'utilitaire d'insertion prérempli pour régler le format et le
+  texte libre ;
+- **suivre les citations déjà posées** selon la portée choisie (projet courant,
+  étagère ou tous les projets), afficher le détail par projet en cliquant sur
+  *Cité ×n*, et parcourir la liste des citations du projet par ordre canonique
+  ou ordre d'appel (les chapitres entiers étant signalés discrètement) ;
+- **consulter les codes Strongs** (grec et hébreu) dans les textes sources, lire
+  leur entrée lexicale, parcourir les livres d'occurrences dans l'ordre
+  canonique, voir les versets dans la version active avec surlignage et défiler
+  directement jusqu'au verset choisi.
+
 ## Le survol et la référence cliquée
 
-Le survol d'une référence affiche son extrait après un court repos, sans
-touche à maintenir. La bulle est placée au-dessus du curseur et reste dans la
-fenêtre. Tant qu'une fenêtre flottante est ouverte, le texte ne répond ni au
-survol ni au clic : le pointeur ne fait que désigner la fenêtre.
-
-Cliquer sur une balise ouvre **La référence cliquée** dans le panneau gauche :
-chaque citation y est séparée, avec son livre et son chapitre (ou sa suite de
-chapitres), et chacune porte son propre extrait. Le crayon d'une ligne ouvre
-une fenêtre flottante (livre, chapitre, versets) ; **Enregistrer** réécrit la
-balise entière en conservant son texte libre et sa forme.
+Maintenir `Ctrl` en survolant une référence biblique affiche son extrait
+(limité aux **5 premiers versets**, y compris lorsqu'une référence est coupée
+par un retour à la ligne automatique). Un `Ctrl+clic gauche` ouvre directement
+le navigateur biblique positionné sur le verset cliqué. Le clic gauche simple
+n'ouvre aucune modale ; un **clic droit** ouvre le panneau d'insertion unifié
+prérempli avec la balise pour la modifier (en conservant son texte libre, sa
+forme et la traduction de chaque référence).
 
 ## Les statistiques bibliques
 

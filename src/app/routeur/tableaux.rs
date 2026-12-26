@@ -56,12 +56,14 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         Message::TableauRangs(valeur) => {
             if let Some(tableau) = state.tableau.as_mut() {
                 tableau.rangs = valeur;
+                tableau.erreur = None;
             }
             Task::none()
         }
         Message::TableauColonnes(valeur) => {
             if let Some(tableau) = state.tableau.as_mut() {
                 tableau.colonnes = valeur;
+                tableau.erreur = None;
             }
             Task::none()
         }

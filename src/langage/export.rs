@@ -234,19 +234,127 @@ const NOTE_FERMANTE: &str = "[[[/TWNOTE]]]";
 /// dans le texte, jamais perdu en silence. Les notes y sont marquées
 /// (`[[[TWNOTE:1]]]corps[[[/TWNOTE]]]`) pour que le DOCX les rende en
 /// vraies notes de bas de page.
+#[allow(dead_code)] // Raccourci des tests.
 pub fn vers_html(source: &str) -> String {
+    vers_html_projet(source, None)
+}
+
+/// Le document, en HTML, en résolvant aussi les images des balises `{{p cle|image}}`
+/// depuis le dossier du projet lorsqu'il est connu.
+/// Vrai uniquement pour une vraie ligne séparatrice de tableau Markdown (`| --- | :---: |`).
+fn est_separateur_tableau(ligne: &str) -> bool {
+    let inner = ligne.trim().trim_matches('|');
+    !inner.is_empty()
+        && inner.split('|').all(|cellule| {
+            let c = cellule.trim();
+            !c.is_empty()
+                && c.contains('-')
+                && c.chars().all(|ch| ch == '-' || ch == ':' || ch == ' ')
+        })
+}
+
+pub fn vers_html_projet(source: &str, dossier_projet: Option<&Path>) -> String {
+    let personnes = dossier_projet.map(crate::project::personnes::Personnes::charger);
     let mut html = String::from("<html><body>\n<meta charset=\"utf-8\">\n");
     let mut numero = 0;
     let mut lignes = source.lines().peekable();
     while let Some(ligne) = lignes.next() {
         let nu = ligne.trim();
-        if nu.is_empty() {
+        if nu.is_empty() || nu.starts_with("//") {
             continue;
         }
-        if let Some(reste) = nu.strip_prefix("## ") {
-            html.push_str(&format!("<h2>{}</h2>\n", texte_html(reste, &mut numero)));
+        if nu == "---" || nu == "***" {
+            html.push_str("<hr/>\n");
+        } else if nu == "===" {
+            html.push_str("<div style=\"page-break-after: always;\"></div>\n");
+        } else if let Some(reste) = nu.strip_prefix("###### ") {
+            html.push_str(&format!(
+                "<h6>{}</h6>\n",
+                texte_html_ctx(reste, &mut numero, personnes.as_ref())
+            ));
+        } else if let Some(reste) = nu.strip_prefix("##### ") {
+            html.push_str(&format!(
+                "<h5>{}</h5>\n",
+                texte_html_ctx(reste, &mut numero, personnes.as_ref())
+            ));
+        } else if let Some(reste) = nu.strip_prefix("#### ") {
+            html.push_str(&format!(
+                "<h4>{}</h4>\n",
+                texte_html_ctx(reste, &mut numero, personnes.as_ref())
+            ));
+        } else if let Some(reste) = nu.strip_prefix("### ") {
+            html.push_str(&format!(
+                "<h3>{}</h3>\n",
+                texte_html_ctx(reste, &mut numero, personnes.as_ref())
+            ));
+        } else if let Some(reste) = nu.strip_prefix("## ") {
+            html.push_str(&format!(
+                "<h2>{}</h2>\n",
+                texte_html_ctx(reste, &mut numero, personnes.as_ref())
+            ));
         } else if let Some(reste) = nu.strip_prefix("# ") {
-            html.push_str(&format!("<h1>{}</h1>\n", texte_html(reste, &mut numero)));
+            html.push_str(&format!(
+                "<h1>{}</h1>\n",
+                texte_html_ctx(reste, &mut numero, personnes.as_ref())
+            ));
+        } else if nu.starts_with("> ") || nu == ">" {
+            let mut items = vec![nu.strip_prefix("> ").unwrap_or("").to_string()];
+            while let Some(suite) = lignes.peek() {
+                let s = suite.trim();
+                if let Some(r) = s.strip_prefix("> ") {
+                    items.push(r.to_string());
+                    lignes.next();
+                } else if s == ">" {
+                    items.push(String::new());
+                    lignes.next();
+                } else {
+                    break;
+                }
+            }
+            html.push_str("<blockquote>");
+            for item in items {
+                if !item.is_empty() {
+                    html.push_str(&format!("<p>{}</p>", texte_html(&item, &mut numero)));
+                }
+            }
+            html.push_str("</blockquote>\n");
+        } else if nu.starts_with("- ") || nu.starts_with("* ") {
+            html.push_str("<ul>\n");
+            let premiere = nu[2..].trim();
+            html.push_str(&format!("<li>{}</li>\n", texte_html(premiere, &mut numero)));
+            while let Some(suite) = lignes.peek() {
+                let s = suite.trim();
+                if let Some(r) = s.strip_prefix("- ").or_else(|| s.strip_prefix("* ")) {
+                    html.push_str(&format!("<li>{}</li>\n", texte_html(r.trim(), &mut numero)));
+                    lignes.next();
+                } else {
+                    break;
+                }
+            }
+            html.push_str("</ul>\n");
+        } else if let Some((_, premiere)) = nu.split_once(". ")
+            && nu
+                .split_once(". ")
+                .is_some_and(|(num, _)| !num.is_empty() && num.chars().all(|c| c.is_ascii_digit()))
+        {
+            html.push_str("<ol>\n");
+            html.push_str(&format!(
+                "<li>{}</li>\n",
+                texte_html(premiere.trim(), &mut numero)
+            ));
+            while let Some(suite) = lignes.peek() {
+                let s = suite.trim();
+                if let Some((num, r)) = s.split_once(". ")
+                    && !num.is_empty()
+                    && num.chars().all(|c| c.is_ascii_digit())
+                {
+                    html.push_str(&format!("<li>{}</li>\n", texte_html(r.trim(), &mut numero)));
+                    lignes.next();
+                } else {
+                    break;
+                }
+            }
+            html.push_str("</ol>\n");
         } else if nu.starts_with('|') {
             html.push_str("<table>\n");
             html.push_str(&rangee_html(nu, true, &mut numero));
@@ -255,7 +363,7 @@ pub fn vers_html(source: &str) -> String {
                 if !s.starts_with('|') {
                     break;
                 }
-                if !s.contains("---") {
+                if !est_separateur_tableau(s) {
                     html.push_str(&rangee_html(s, false, &mut numero));
                 }
                 lignes.next();
@@ -268,8 +376,21 @@ pub fn vers_html(source: &str) -> String {
                 texte_html(&cible, &mut numero),
                 texte_html(&legende, &mut numero)
             ));
+        } else if let Some((cle, legende)) = decouper_image_personne_seule(nu)
+            && let Some((chemin, nom)) =
+                image_personne_export(dossier_projet, personnes.as_ref(), &cle)
+        {
+            let cap = legende.unwrap_or(nom);
+            html.push_str(&format!(
+                "<figure><img src=\"{}\"/><figcaption>{}</figcaption></figure>\n",
+                texte_html(&chemin, &mut numero),
+                texte_html(&cap, &mut numero)
+            ));
         } else {
-            html.push_str(&format!("<p>{}</p>\n", texte_html(nu, &mut numero)));
+            html.push_str(&format!(
+                "<p>{}</p>\n",
+                texte_html_ctx(nu, &mut numero, personnes.as_ref())
+            ));
         }
     }
     html.push_str("</body></html>\n");
@@ -280,6 +401,7 @@ pub fn vers_html(source: &str) -> String {
 ///
 /// Sans LibreOffice, l'erreur dit le geste : installer LibreOffice, ou
 /// exporter en Markdown.
+#[cfg(test)]
 pub fn vers_docx(source: &str, cible: &Path) -> Result<(), String> {
     vers_docx_projet(source, None, cible)
 }
@@ -295,6 +417,13 @@ pub fn vers_docx_projet(
         return Err(message_absence());
     }
 
+    struct NettoyeurDossier(std::path::PathBuf);
+    impl Drop for NettoyeurDossier {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     let atelier = std::env::temp_dir().join(format!(
         "tw-export-docx-{}-{}",
         std::process::id(),
@@ -305,11 +434,12 @@ pub fn vers_docx_projet(
     ));
     std::fs::create_dir_all(&atelier)
         .map_err(|e| format!("Le dossier de travail ne se crée pas : {e}."))?;
+    let _nettoyage = NettoyeurDossier(atelier.clone());
     if let Some(projet) = dossier_projet {
         copier_images_references(source, projet, &atelier);
     }
     let entree = atelier.join("document.html");
-    std::fs::write(&entree, vers_html(source))
+    std::fs::write(&entree, vers_html_projet(source, dossier_projet))
         .map_err(|e| format!("Le HTML intermédiaire ne s'écrit pas : {e}."))?;
 
     let profil = atelier.join("profil");
@@ -327,10 +457,10 @@ pub fn vers_docx_projet(
         .output()
         .map_err(|e| format!("LibreOffice ne se lance pas : {e}."))?;
     if !resultat.status.success() {
-        return Err(format!(
-            "LibreOffice a refusé la conversion : {}",
-            String::from_utf8_lossy(&resultat.stderr)
-        ));
+        return Err(
+            "La conversion DOCX via LibreOffice a échoué. Vérifiez que LibreOffice fonctionne correctement, ou exportez en Markdown."
+                .to_string(),
+        );
     }
 
     let produit = atelier.join("document.docx");
@@ -695,19 +825,13 @@ fn rangee_html(ligne: &str, entete: bool, numero: &mut usize) -> String {
 }
 
 fn copier_images_references(source: &str, dossier_projet: &Path, atelier: &Path) {
-    for ligne in source.lines() {
-        let nu = ligne.trim();
-        if !nu.starts_with("![") {
-            continue;
-        }
-        let (_, cible) = decouper_image(nu);
-        let propre = cible.trim();
+    let copier = |propre: &str| {
         if propre.is_empty()
             || propre.starts_with("http://")
             || propre.starts_with("https://")
             || propre.starts_with("data:")
         {
-            continue;
+            return;
         }
         let rel = Path::new(propre);
         if rel.is_absolute()
@@ -715,7 +839,7 @@ fn copier_images_references(source: &str, dossier_projet: &Path, atelier: &Path)
                 .components()
                 .any(|c| matches!(c, std::path::Component::ParentDir))
         {
-            continue;
+            return;
         }
         let src_fichier = dossier_projet.join(rel);
         let dst_fichier = atelier.join(rel);
@@ -725,52 +849,245 @@ fn copier_images_references(source: &str, dossier_projet: &Path, atelier: &Path)
             }
             let _ = std::fs::copy(&src_fichier, &dst_fichier);
         }
+    };
+
+    for ligne in source.lines() {
+        let nu = ligne.trim();
+        if !nu.starts_with("![") {
+            continue;
+        }
+        let (_, cible) = decouper_image(nu);
+        copier(cible.trim());
+    }
+
+    let document = parse(source);
+    let personnes = crate::project::personnes::Personnes::charger(dossier_projet);
+    for cle in crate::langage::index_personnes::appels_images_personnes(&document) {
+        if let Some((chemin, _)) =
+            image_personne_export(Some(dossier_projet), Some(&personnes), &cle)
+        {
+            copier(&chemin);
+        }
+    }
+}
+
+fn decouper_image_personne_seule(ligne: &str) -> Option<(String, Option<String>)> {
+    let interieur = ligne.strip_prefix("{{p ")?.strip_suffix("}}")?;
+    let (cle, expr) = interieur.split_once('|')?;
+    let cle = cle.trim();
+    if !crate::project::personnes::EntreePersonne::cle_valide(cle) {
+        return None;
+    }
+    match crate::langage::index_personnes::expression_personne_texte(expr) {
+        crate::langage::index_personnes::ExpressionPersonne::Image { legende, .. } => {
+            Some((cle.to_string(), legende))
+        }
+        _ => None,
+    }
+}
+
+fn image_personne_export(
+    dossier_projet: Option<&Path>,
+    personnes: Option<&crate::project::personnes::Personnes>,
+    cle: &str,
+) -> Option<(String, String)> {
+    let personnes = personnes?;
+    let entree = crate::langage::index_personnes::entree_ou_catalogue(personnes, cle);
+    let nom = entree
+        .map(crate::project::personnes::EntreePersonne::nom_affiche)
+        .unwrap_or(cle)
+        .to_string();
+    match crate::langage::index_personnes::resoudre_image_personne(dossier_projet, entree, cle) {
+        crate::langage::index_personnes::EtatImagePersonne::Locale(rel) => Some((rel, nom)),
+        _ => None,
     }
 }
 
 fn decouper_image(ligne: &str) -> (String, String) {
     let sans = ligne.trim_start_matches("![").trim_end_matches(')');
     if let Some(ouvrante) = sans.find("](") {
-        (
-            sans[..ouvrante].to_string(),
-            sans[ouvrante + 2..].to_string(),
-        )
+        let alt = sans[..ouvrante].trim().to_string();
+        let brut = sans[ouvrante + 2..].trim();
+        if let Some((chemin, legende)) = brut.split_once('|') {
+            let cap = legende.trim();
+            (
+                if cap.is_empty() { alt } else { cap.to_string() },
+                chemin.trim().to_string(),
+            )
+        } else {
+            (alt, brut.to_string())
+        }
     } else {
         (String::new(), sans.to_string())
     }
 }
 
-/// Le texte nu, échappé pour le HTML — et les notes y deviennent ce
-/// qu'elles sont dans une chaîne sans note de bas de page : du texte.
+/// Le texte en ligne, échappé pour le HTML, avec notes, mise en forme
+/// Markdown et balises `.tw` usuelles.
 fn texte_html(texte: &str, numero: &mut usize) -> String {
-    let mut sorti = String::new();
-    let mut reste = texte;
-    while let Some(ouvrante) = reste.find("^[") {
-        echapper(&mut sorti, &reste[..ouvrante]);
-        reste = &reste[ouvrante + 2..];
-        match fin_de_note(reste) {
-            Some(fermante) => {
-                let corps = &reste[..fermante];
+    texte_html_ctx(texte, numero, None)
+}
 
-                // Un corps qui imite la marque resterait ambigu : il garde
-                // alors la forme lisible `[note: …]`, jamais perdue.
-                if corps.contains(NOTE_OUVRANTE) || corps.contains(NOTE_FERMANTE) {
-                    sorti.push_str("[note: ");
-                    echapper(&mut sorti, corps);
-                    sorti.push(']');
-                } else {
-                    *numero += 1;
-                    sorti.push_str(&format!("{NOTE_OUVRANTE}{numero}]]]"));
-                    echapper(&mut sorti, corps);
-                    sorti.push_str(NOTE_FERMANTE);
-                }
+fn texte_html_ctx(
+    texte: &str,
+    numero: &mut usize,
+    personnes: Option<&crate::project::personnes::Personnes>,
+) -> String {
+    let mut sorti = String::with_capacity(texte.len());
+    let mut i = 0;
 
-                reste = &reste[fermante + 1..];
+    while i < texte.len() {
+        let reste = &texte[i..];
+        let Some(ch) = reste.chars().next() else {
+            break;
+        };
+
+        // Échappement `\` : `\^[` ne s'ouvre pas en note, `\*` reste `*`.
+        if ch == '\\' {
+            let mut it = reste.chars();
+            it.next();
+            if let Some(suivant) = it.next() {
+                let mut buf = [0u8; 4];
+                echapper(&mut sorti, suivant.encode_utf8(&mut buf));
+                i += 1 + suivant.len_utf8();
+                continue;
             }
-            None => break,
+            sorti.push('\\');
+            i += 1;
+            continue;
         }
+
+        // Note de bas de page `^[...]`.
+        if let Some(apres) = reste.strip_prefix("^[")
+            && let Some(fermante) = fin_de_note(apres)
+        {
+            let corps = &apres[..fermante];
+            if corps.contains(NOTE_OUVRANTE) || corps.contains(NOTE_FERMANTE) {
+                sorti.push_str("[note: ");
+                echapper(&mut sorti, corps);
+                sorti.push(']');
+            } else {
+                *numero += 1;
+                sorti.push_str(&format!("{NOTE_OUVRANTE}{numero}]]]"));
+                echapper(&mut sorti, corps);
+                sorti.push_str(NOTE_FERMANTE);
+            }
+            i += 2 + fermante + 1;
+            continue;
+        }
+
+        // Code en ligne `` `...` ``.
+        if ch == '`'
+            && let Some(fin) = reste[1..].find('`')
+        {
+            sorti.push_str("<code>");
+            echapper(&mut sorti, &reste[1..1 + fin]);
+            sorti.push_str("</code>");
+            i += 1 + fin + 1;
+            continue;
+        }
+
+        // Balises `.tw` inline `{{...}}`.
+        if reste.starts_with("{{")
+            && let Some(fin) = reste[2..].find("}}")
+        {
+            let interieur = reste[2..2 + fin].trim();
+            if let Some(spec) = interieur.strip_prefix("c ")
+                && let Some((couleur, contenu)) = spec.split_once('|')
+            {
+                let c = couleur.trim();
+                let couleur_ok = (c.starts_with('#')
+                    && (c.len() == 4 || c.len() == 7)
+                    && c[1..].chars().all(|h| h.is_ascii_hexdigit()))
+                    || (!c.is_empty() && c.chars().all(|h| h.is_ascii_alphabetic()));
+                if couleur_ok {
+                    sorti.push_str(&format!("<span style=\"color:{c}\">"));
+                    sorti.push_str(&texte_html_ctx(contenu, numero, personnes));
+                    sorti.push_str("</span>");
+                } else {
+                    sorti.push_str(&texte_html_ctx(contenu, numero, personnes));
+                }
+            } else if let Some(spec) = interieur.strip_prefix("p ") {
+                let cle = spec.split('|').next().unwrap_or(spec).trim();
+                let nom = personnes
+                    .and_then(|p| crate::langage::index_personnes::entree_ou_catalogue(p, cle))
+                    .map(crate::project::personnes::EntreePersonne::nom_affiche)
+                    .unwrap_or(cle);
+                echapper(&mut sorti, nom);
+            } else if let Some(spec) = interieur.strip_prefix("g ") {
+                echapper(&mut sorti, spec.split('|').next().unwrap_or(spec).trim());
+            } else if let Some(spec) = interieur.strip_prefix("d ") {
+                echapper(&mut sorti, spec.trim().trim_matches('"'));
+            } else if let Some(spec) = interieur.strip_prefix("m ") {
+                echapper(&mut sorti, spec.trim());
+            } else {
+                echapper(&mut sorti, &reste[..2 + fin + 2]);
+            }
+            i += 2 + fin + 2;
+            continue;
+        }
+
+        // Emphases Markdown : `**`, `__`, `~~`, `*`.
+        if let Some((marque, balise_o, balise_f)) = [
+            ("**", "<strong>", "</strong>"),
+            ("__", "<u>", "</u>"),
+            ("~~", "<del>", "</del>"),
+        ]
+        .into_iter()
+        .find(|(m, _, _)| reste.starts_with(m))
+            && let Some(fin) = reste[marque.len()..].find(marque)
+            && fin > 0
+        {
+            sorti.push_str(balise_o);
+            sorti.push_str(&texte_html_ctx(
+                &reste[marque.len()..marque.len() + fin],
+                numero,
+                personnes,
+            ));
+            sorti.push_str(balise_f);
+            i += marque.len() + fin + marque.len();
+            continue;
+        }
+        if ch == '*'
+            && !reste.starts_with("**")
+            && let Some(fin) = reste[1..].find('*')
+            && fin > 0
+        {
+            sorti.push_str("<em>");
+            sorti.push_str(&texte_html_ctx(&reste[1..1 + fin], numero, personnes));
+            sorti.push_str("</em>");
+            i += 1 + fin + 1;
+            continue;
+        }
+
+        // Lien `[texte](url)`.
+        if ch == '['
+            && let Some(milieu) = reste[1..].find("](")
+            && let Some(fin_url) = reste[1 + milieu + 2..].find(')')
+        {
+            let libelle = &reste[1..1 + milieu];
+            let url = reste[1 + milieu + 2..1 + milieu + 2 + fin_url].trim();
+            let url_sure = url.starts_with("http://")
+                || url.starts_with("https://")
+                || url.starts_with("mailto:")
+                || url.starts_with('#')
+                || !url.contains(':');
+            if url_sure && !url.is_empty() {
+                sorti.push_str("<a href=\"");
+                echapper(&mut sorti, url);
+                sorti.push_str("\">");
+                sorti.push_str(&texte_html_ctx(libelle, numero, personnes));
+                sorti.push_str("</a>");
+                i += 1 + milieu + 2 + fin_url + 1;
+                continue;
+            }
+        }
+
+        let mut buf = [0u8; 4];
+        echapper(&mut sorti, ch.encode_utf8(&mut buf));
+        i += ch.len_utf8();
     }
-    echapper(&mut sorti, reste);
+
     sorti
 }
 
@@ -818,6 +1135,49 @@ fn echapper(sorti: &mut String, texte: &str) {
             '>' => sorti.push_str("&gt;"),
             _ => sorti.push(caractere),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests_audit_html {
+    use super::*;
+
+    #[test]
+    fn vers_html_gere_titres_listes_citations_et_tableaux_tirets() {
+        let source = "// commentaire ignoré\n\n### Titre 3\n\n> Citation\n\n- un\n- deux\n\n1. premier\n\n---\n\n===\n\n| A | B |\n| --- | --- |\n| --- garder --- | val |\n";
+        let html = vers_html(source);
+        assert!(!html.contains("commentaire ignoré"));
+        assert!(html.contains("<h3>Titre 3</h3>"));
+        assert!(html.contains("<blockquote><p>Citation</p></blockquote>"));
+        assert!(html.contains("<ul>\n<li>un</li>\n<li>deux</li>\n</ul>"));
+        assert!(html.contains("<ol>\n<li>premier</li>\n</ol>"));
+        assert!(html.contains("<hr/>"));
+        assert!(html.contains("page-break-after: always"));
+        assert!(html.contains("--- garder ---"));
+    }
+
+    #[test]
+    fn vers_html_convertit_inline_echappement_balises_et_image_legende() {
+        let source = "Texte **gras** *it* __soul__ ~~bar~~ `code` [lien](https://example.org) \\^[litt] {{c #ff0000|rouge}} {{p augustin}}\n\n![alt](img.png | Ma légende)";
+        let html = vers_html(source);
+        assert!(html.contains("<strong>gras</strong>"));
+        assert!(html.contains("<em>it</em>"));
+        assert!(html.contains("<u>soul</u>"));
+        assert!(html.contains("<del>bar</del>"));
+        assert!(html.contains("<code>code</code>"));
+        assert!(html.contains("<a href=\"https://example.org\">lien</a>"));
+        assert!(html.contains("^[litt]"));
+        assert!(!html.contains(NOTE_OUVRANTE));
+        assert!(html.contains("<span style=\"color:#ff0000\">rouge</span>"));
+        assert!(html.contains("augustin"));
+        assert!(html.contains("<img src=\"img.png\"/>"));
+        assert!(html.contains("<figcaption>Ma légende</figcaption>"));
+    }
+
+    #[test]
+    fn vers_markdown_standard_separe_les_paragraphes() {
+        let md = vers_markdown_standard("Premier paragraphe.\n\nSecond paragraphe.\n");
+        assert!(md.contains("Premier paragraphe.\n\nSecond paragraphe."));
     }
 }
 
@@ -1141,6 +1501,40 @@ Un paragraphe avec du texte et une note^[la note attachée] et une citation @dup
 
         copier_images_references("Texte\n![Fig](images/fig.png)\n", &projet, &atelier);
         assert!(atelier.join("images/fig.png").is_file());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn export_html_et_docx_embarquent_les_images_de_personnes() {
+        let base = std::env::temp_dir().join(format!("tw-test-docx-pers-{}", std::process::id()));
+        let projet = base.join("projet");
+        let atelier = base.join("atelier");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(projet.join("images/personnes")).unwrap();
+        std::fs::create_dir_all(&atelier).unwrap();
+        std::fs::write(projet.join("images/personnes/augustin.png"), b"PNG").unwrap();
+
+        let mut personnes = crate::project::personnes::Personnes::default();
+        personnes.definir(crate::project::personnes::EntreePersonne {
+            cle: "augustin".into(),
+            nom: "Augustin d'Hippone".into(),
+            image: Some("images/personnes/augustin.png".into()),
+            ..Default::default()
+        });
+        personnes.sauver(&projet).unwrap();
+
+        let source = "{{p augustin|image legende=\"Saint Augustin\"}}\n";
+        let html = vers_html_projet(source, Some(&projet));
+        assert!(
+            html.contains(
+                r#"<figure><img src="images/personnes/augustin.png"/><figcaption>Saint Augustin</figcaption></figure>"#
+            ),
+            "{html}"
+        );
+
+        copier_images_references(source, &projet, &atelier);
+        assert!(atelier.join("images/personnes/augustin.png").is_file());
 
         let _ = std::fs::remove_dir_all(&base);
     }

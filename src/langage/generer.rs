@@ -969,14 +969,93 @@ fn generer_inline_dans(
                 // Le corps de la balise est une petite expression de rendu :
                 // vide ou `auto` = règles de première mention et de reprise,
                 // mot réservé = forme nommée, jetons séparés par `+` = champs
-                // choisis. Le suivi de première mention est propre à cette
-                // génération, jamais au document.
-                use crate::langage::index_personnes::ExpressionPersonne;
+                // choisis, `image` = portrait associé à la fiche.
+                // Le suivi de première mention est propre au texte de cette
+                // génération : afficher le portrait ne consomme pas la première
+                // mention nominative.
+                use crate::langage::index_personnes::{
+                    EtatImagePersonne, ExpressionPersonne, entree_ou_catalogue,
+                    resoudre_image_personne,
+                };
 
                 let expression = crate::langage::index_personnes::expression_personne(contenu);
+
+                if let ExpressionPersonne::Image {
+                    largeur,
+                    hauteur,
+                    legende,
+                } = expression
+                {
+                    let entree = entree_ou_catalogue(&regles.personnes, cle);
+                    match resoudre_image_personne(regles.racine_projet.as_deref(), entree, cle) {
+                        EtatImagePersonne::Locale(relatif) => {
+                            let mut appel = String::from("image(\"");
+                            echapper_chaine(&relatif, &mut appel);
+                            appel.push('"');
+                            if let Some(l) = &largeur {
+                                appel.push_str(", width: ");
+                                appel.push_str(l);
+                            }
+                            if let Some(h) = &hauteur {
+                                appel.push_str(", height: ");
+                                appel.push_str(h);
+                            }
+                            appel.push(')');
+
+                            if let Some(cap) = &legende {
+                                out.push_str("#figure(");
+                                out.push_str(&appel);
+                                out.push_str(", caption: [");
+                                echapper_texte(cap, out, false);
+                                out.push(']');
+                                if !regles.numerotation_figures.is_empty() {
+                                    out.push_str(", numbering: \"");
+                                    out.push_str(&regles.numerotation_figures);
+                                    out.push('"');
+                                }
+                                out.push(')');
+                            } else {
+                                out.push('#');
+                                out.push_str(&appel);
+                            }
+                        }
+                        EtatImagePersonne::EnAttenteUrl { nom, .. } => {
+                            out.push_str("#text(style: \"italic\")[");
+                            echapper_texte(
+                                &format!("[image de {nom} — téléchargement…]"),
+                                out,
+                                false,
+                            );
+                            out.push(']');
+                        }
+                        EtatImagePersonne::ManquanteLocale { nom, chemin } => {
+                            out.push_str("#text(style: \"italic\")[");
+                            echapper_texte(
+                                &format!("[image introuvable : {nom} ({chemin})]"),
+                                out,
+                                false,
+                            );
+                            out.push(']');
+                        }
+                        EtatImagePersonne::Absente { nom } => {
+                            out.push_str("#text(style: \"italic\")[");
+                            echapper_texte(&format!("[aucune image : {nom}]"), out, false);
+                            out.push(']');
+                        }
+                    }
+
+                    out.push_str(&crate::langage::index_personnes::reperes_typst(
+                        cle, dans_note,
+                    ));
+                    en_tete = false;
+                    contexte.precedent = Some('p');
+                    contexte.venant_du_guillemet = false;
+                    continue;
+                }
+
+                let entree = regles.personnes.entree(cle);
                 let auto = matches!(expression, ExpressionPersonne::Auto);
                 let premiere = personnes_vues.insert(cle.clone());
-                let entree = regles.personnes.entree(cle);
 
                 let expression = match expression {
                     ExpressionPersonne::Auto => {
@@ -1024,7 +1103,9 @@ fn generer_inline_dans(
                             personnes_vues,
                         );
                     }
-                    ExpressionPersonne::Auto => unreachable!("auto est résolu avant"),
+                    ExpressionPersonne::Auto | ExpressionPersonne::Image { .. } => {
+                        unreachable!("auto et image sont résolus avant")
+                    }
                 }
 
                 // Les dates ne s'ajoutent automatiquement qu'avec la règle
@@ -1667,10 +1748,29 @@ fn couleur_en_typst(valeur: &str) -> String {
     let valeur = valeur.trim();
 
     if valeur.starts_with('#') {
-        format!("rgb(\"{valeur}\")")
-    } else {
-        valeur.to_string()
+        return format!("rgb(\"{valeur}\")");
     }
+
+    match valeur.to_lowercase().as_str() {
+        "noir" => "black",
+        "blanc" => "white",
+        "gris" => "gray",
+        "argent" => "silver",
+        "rouge" => "red",
+        "bordeaux" => "maroon",
+        "orange" => "orange",
+        "jaune" => "yellow",
+        "vert" => "green",
+        "citron" => "lime",
+        "sarcelle" => "teal",
+        "cyan" => "aqua",
+        "bleu" => "blue",
+        "marine" => "navy",
+        "violet" => "purple",
+        "magenta" => "fuchsia",
+        _ => valeur,
+    }
+    .to_string()
 }
 
 #[cfg(test)]
@@ -2689,7 +2789,7 @@ mod experience_docx {
     use crate::langage::parse::parse;
     use std::process::Command;
 
-    const PNG: [u8; 70] = [
+    pub(super) const PNG: [u8; 70] = [
         137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6,
         0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 218, 99, 100, 96, 248, 95, 15,
         0, 2, 135, 1, 128, 235, 71, 186, 146, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
@@ -3549,5 +3649,94 @@ mod tests_personnes {
 
         assert!(typst.contains("breakable: false"), "{typst}");
         assert!(typst.contains("luma(250)"), "{typst}");
+    }
+
+    #[test]
+    fn balise_personne_image_compile_en_typst_sans_consommer_la_premiere_mention() {
+        let root =
+            std::env::temp_dir().join(format!("tw-personne-image-compile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("images/personnes")).unwrap();
+        std::fs::write(
+            root.join("images/personnes/augustin.png"),
+            super::experience_docx::PNG,
+        )
+        .unwrap();
+
+        let mut personnes = crate::project::personnes::Personnes::default();
+        personnes.definir(crate::project::personnes::EntreePersonne {
+            cle: "augustin".into(),
+            nom: "Augustin d'Hippone".into(),
+            nom_simple: Some("Augustin".into()),
+            image: Some("images/personnes/augustin.png".into()),
+            ..Default::default()
+        });
+        personnes.sauver(&root).unwrap();
+
+        let mut regles = crate::langage::typographie::Regles::francaise();
+        regles.personnes = personnes;
+        regles.racine_projet = Some(root.clone());
+        regles.index_personnes.forme_premiere = crate::mise_en_page::modele::FormePersonne::Complet;
+        regles.index_personnes.forme_suivantes = crate::mise_en_page::modele::FormePersonne::Simple;
+
+        let source = "{{p augustin|image}}\n\nPremière prose : {{p augustin}}. Seconde : {{p augustin}}.\n\n{{p augustin|image largeur=4cm legende=\"Portrait\"}}\n";
+        let typst = generer_avec(
+            &crate::langage::parse::parse(source),
+            &regles,
+            &crate::mise_en_page::modele::Decor::default(),
+        );
+
+        assert!(
+            typst.contains("#image(\"images/personnes/augustin.png\")"),
+            "{typst}"
+        );
+        assert!(
+            typst.contains(
+                "#figure(image(\"images/personnes/augustin.png\", width: 4cm), caption: [Portrait])"
+            ),
+            "{typst}"
+        );
+        assert!(
+            typst.contains("Augustin d'Hippone"),
+            "le portrait ne doit pas consommer la première mention nominative : {typst}"
+        );
+        assert!(typst.contains("Seconde~: Augustin"), "{typst}");
+
+        let (entry, overrides) = crate::langage::pipeline::compilation_unit(&root, "", source);
+        let outcome = crate::typst::render::compile(&root, &entry, &overrides);
+        assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn balise_personne_image_distante_non_telechargee_reste_sure_a_la_compilation() {
+        let root =
+            std::env::temp_dir().join(format!("tw-personne-image-attente-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+
+        let mut personnes = crate::project::personnes::Personnes::default();
+        personnes.definir(crate::project::personnes::EntreePersonne {
+            cle: "testurl".into(),
+            nom: "Jean Test".into(),
+            image: Some("https://upload.wikimedia.org/exemple.jpg".into()),
+            ..Default::default()
+        });
+        personnes.sauver(&root).unwrap();
+
+        let source = "{{p testurl|image}}\n";
+        let (entry, overrides, diagnostics) =
+            crate::langage::pipeline::compilation_unit_avec_diagnostics_explicite(
+                &root, "", source,
+            );
+        assert!(
+            !diagnostics.is_empty(),
+            "l'image en attente remonte un diagnostic informatif"
+        );
+        let outcome = crate::typst::render::compile(&root, &entry, &overrides);
+        assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -58,6 +58,11 @@ pub struct EntreePersonne {
     /// à reconnaître automatiquement une mention dans le texte.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub variantes: Vec<String>,
+
+    /// Le portrait ou l'image associée : chemin relatif dans le projet
+    /// (`images/...`) ou lien internet (`https://...`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
 }
 
 impl EntreePersonne {
@@ -155,6 +160,20 @@ impl EntreePersonne {
             .as_deref()
             .map(str::trim)
             .filter(|dates| !dates.is_empty())
+    }
+
+    /// L'image associée (chemin local ou lien internet), si renseignée.
+    pub fn image_affichee(&self) -> Option<&str> {
+        self.image
+            .as_deref()
+            .map(str::trim)
+            .filter(|image| !image.is_empty())
+    }
+
+    /// L'image désignée est-elle une URL HTTP(S) à télécharger ?
+    pub fn image_est_url(cible: &str) -> bool {
+        let cible = cible.trim();
+        cible.starts_with("http://") || cible.starts_with("https://")
     }
 
     /// Les dates composées selon la forme demandée.
@@ -322,6 +341,7 @@ mod tests {
             mort: Some("430".into()),
             qualite: Some("évêque d'Hippone".into()),
             variantes: vec!["saint Augustin".into()],
+            image: Some("images/personnes/augustin.jpg".into()),
         });
         personnes.definir(EntreePersonne::nouvelle("aquin"));
 
@@ -334,6 +354,11 @@ mod tests {
             relu.entree("augustin")
                 .and_then(EntreePersonne::qualite_affichee),
             Some("évêque d'Hippone")
+        );
+        assert_eq!(
+            relu.entree("augustin")
+                .and_then(EntreePersonne::image_affichee),
+            Some("images/personnes/augustin.jpg")
         );
 
         let _ = std::fs::remove_dir_all(&root);
@@ -354,6 +379,7 @@ mod tests {
         assert!(entree.alias.is_none());
         assert!(entree.naissance.is_none());
         assert!(entree.mort.is_none());
+        assert!(entree.image.is_none());
         assert_eq!(
             entree.dates_pour(FormeDatesPersonne::NaissanceMort),
             Some("354-430".to_string())

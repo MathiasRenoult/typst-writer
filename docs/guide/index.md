@@ -45,11 +45,11 @@ restent dans `docs/design/`.
 | [Citations](normes/citations.md) | blocs `>` |
 | [Titres](normes/titres.md) | numérotation et styles par niveau |
 | [Figures et dates](normes/figures-dates.md) | légendes et formats de dates |
-| [En-tête et pied](normes/en-tete-pied.md) | trois places, quick parts, numéros |
+| [En-tête et pied](normes/en-tete-pied.md) | trois places, variables, numéros |
 | [Typographie](normes/typographie.md) | espaces et guillemets |
 | [Couleurs et décor](normes/couleurs-decor.md) | couleurs et mesures |
-| [Métadonnées](normes/metadonnees.md) | quick parts et profils |
-| [Plugins dans les normes](normes/plugins.md) | paramètres et add-ons |
+| [Métadonnées](normes/metadonnees.md) | variables et profils |
+| [Plugins dans les normes](normes/plugins.md) | paramètres et activation |
 
 ## Les plugins
 
@@ -61,7 +61,7 @@ Chaque plugin a sa page, avec sa syntaxe, son panneau et ses exemples :
 - [Glossaire](plugins/glossaire.md)
 - [Personnes citées](plugins/personnes.md)
 - [Graphiques](plugins/graphiques.md)
-- [Callouts](plugins/callouts.md)
+- [Encadrés](plugins/callouts.md)
 - [Index des plugins](plugins/index.md)
 
 ## L'application

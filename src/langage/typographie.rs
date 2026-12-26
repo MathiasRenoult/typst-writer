@@ -117,6 +117,10 @@ pub struct Regles {
     /// La configuration de l'index des personnes.
     pub index_personnes: crate::mise_en_page::modele::IndexPersonnes,
 
+    /// Dossier du projet courant, pour résoudre les images locales des fiches
+    /// de personnes (`{{p clé|image}}`).
+    pub racine_projet: Option<std::path::PathBuf>,
+
     /// La forme de la numérotation des figures : "1", "A", "a", "I", "i", "1.1".
     /// Vide = les défauts de Typst.
     pub numerotation_figures: String,
@@ -168,6 +172,7 @@ impl Regles {
             index: crate::mise_en_page::modele::IndexCitations::default(),
             personnes: crate::project::personnes::Personnes::default(),
             index_personnes: crate::mise_en_page::modele::IndexPersonnes::default(),
+            racine_projet: None,
             citations_en_notes: true,
             style_note_inline: None,
         }
@@ -193,6 +198,7 @@ impl Regles {
             index: crate::mise_en_page::modele::IndexCitations::default(),
             personnes: crate::project::personnes::Personnes::default(),
             index_personnes: crate::mise_en_page::modele::IndexPersonnes::default(),
+            racine_projet: None,
             citations_en_notes: true,
             style_note_inline: None,
         }
@@ -217,6 +223,7 @@ impl Regles {
             index: crate::mise_en_page::modele::IndexCitations::default(),
             personnes: crate::project::personnes::Personnes::default(),
             index_personnes: crate::mise_en_page::modele::IndexPersonnes::default(),
+            racine_projet: None,
             citations_en_notes: true,
             style_note_inline: None,
         }
@@ -242,6 +249,7 @@ impl Regles {
             index: crate::mise_en_page::modele::IndexCitations::default(),
             personnes: crate::project::personnes::Personnes::default(),
             index_personnes: crate::mise_en_page::modele::IndexPersonnes::default(),
+            racine_projet: None,
             citations_en_notes: true,
             style_note_inline: None,
         }

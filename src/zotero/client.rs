@@ -453,36 +453,52 @@ fn corps_de(reponse: &str) -> Result<String, Erreur> {
     Ok(corps.to_string())
 }
 
-/// Un corps en morceaux, remis dans l'ordre.
+/// Un corps en morceaux (RFC 9112), décodé en **octets** puis converti en UTF-8.
 fn morceaux(corps: &str) -> String {
-    let mut sortie = String::new();
-    let mut reste = corps;
+    let mut sortie = Vec::new();
+    let mut reste = corps.as_bytes();
 
-    while let Some((taille, suite)) = reste.split_once("\r\n") {
-        let taille = usize::from_str_radix(taille.trim(), 16).unwrap_or(0);
+    while let Some(pos) = reste.windows(2).position(|w| w == b"\r\n") {
+        let entete = &reste[..pos];
+        // Une ligne de taille peut porter des extensions (`taille;ext=val`).
+        let taille_hex = entete.split(|&b| b == b';').next().unwrap_or(entete);
+        let Ok(taille_str) = std::str::from_utf8(taille_hex) else {
+            break;
+        };
+        let Ok(taille) = usize::from_str_radix(taille_str.trim(), 16) else {
+            break;
+        };
         if taille == 0 {
             break;
         }
 
-        let morceau: String = suite.chars().take(taille).collect();
-        sortie.push_str(&morceau);
-
-        // Le morceau fini, son séparateur aussi. La taille est en
-        // **caractères** : le reste se découpe au même cran, jamais au
-        // nombre d'octets — un accent y coupait en deux.
-        let suite = {
-            let octets = suite.len();
-            let pris: String = suite.chars().take(taille).collect();
-            &suite[pris.len()..octets]
-        };
-        reste = suite.strip_prefix("\r\n").unwrap_or(suite);
+        let debut_donnee = pos + 2;
+        if reste.len() < debut_donnee + taille {
+            sortie.extend_from_slice(&reste[debut_donnee..]);
+            break;
+        }
+        sortie.extend_from_slice(&reste[debut_donnee..debut_donnee + taille]);
+        let suite = &reste[debut_donnee + taille..];
+        reste = suite.strip_prefix(b"\r\n").unwrap_or(suite);
     }
 
-    sortie
+    String::from_utf8_lossy(&sortie).into_owned()
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn morceaux_decode_utf8_en_octets() {
+        let morceau1 = "{\"titre\":\"Théologie & exégèse — ";
+        let morceau2 = "écrits d'à-propos, leçon\"}";
+        let flux = format!(
+            "{:x}\r\n{morceau1}\r\n{:x};ext=1\r\n{morceau2}\r\n0\r\n\r\n",
+            morceau1.len(),
+            morceau2.len()
+        );
+        assert_eq!(morceaux(&flux), format!("{morceau1}{morceau2}"));
+    }
+
     /// Le vrai Zotero, quand il tourne : la base `/api` doit s'y trouver.
     #[test]
     #[ignore]

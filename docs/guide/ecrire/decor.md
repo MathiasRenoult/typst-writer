@@ -10,7 +10,8 @@ Quand un bloc doit paraître autrement, une ligne de propriétés le précède :
 
 La ligne s'applique au bloc qui suit : citation, paragraphe, tableau, liste,
 image. Les propriétés sont des mots-clés simples ou des paires `clé=valeur` ;
-une valeur qui contient une espace s'écrit entre accolades :
+une valeur qui contient une espace s'écrit entre guillemets `"…"` ou entre
+accolades `{…}` :
 
 ```text
 {{centré police="Libertinus Serif" taille=12pt couleur=navy}}
@@ -58,5 +59,5 @@ casse pas l'éditeur : vérifiez le diagnostic et le PDF.
 ## Voir aussi
 
 - [Normes — couleurs et décor](../normes/couleurs-decor.md)
-- [Callouts](../plugins/callouts.md)
+- [Encadrés](../plugins/callouts.md)
 - [Tableaux](tableaux.md)

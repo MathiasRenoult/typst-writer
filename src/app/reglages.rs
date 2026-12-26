@@ -96,9 +96,22 @@ pub(super) fn update(state: &mut State, message: Message) -> Option<Task<Message
         }
 
         Message::MetaProfilSupprimer(nom) => {
+            if !state.geste_confirme {
+                state.confirmation = Some(crate::app::state::Confirmation {
+                    question: format!("Supprimer le profil de métadonnées « {nom} » ?"),
+                    action: Message::MetaProfilSupprimer(nom),
+                });
+                return Some(Task::none());
+            }
+            state.geste_confirme = false;
+            state.confirmation = None;
             if let Some(dialogue) = state.mise_en_page.as_mut() {
                 dialogue.metadonnees.supprimer_profil(&nom);
+                dialogue.modifie = true;
             }
+            state.note = Some(crate::app::state::Note::info(format!(
+                "Profil « {nom} » retiré (cliquez « Appliquer » pour enregistrer)."
+            )));
 
             Task::none()
         }
@@ -149,7 +162,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Option<Task<Message
 
             if let Some(dialogue) = state.mise_en_page.as_mut() {
                 dialogue.metadonnees.definir(&ancienne, nouvelle, valeur);
-                let _ = dialogue.metadonnees.sauver(&state.project.dir);
+                dialogue.modifie = true;
             }
             Task::none()
         }
@@ -157,7 +170,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Option<Task<Message
         Message::MetaAjouter => {
             if let Some(dialogue) = state.mise_en_page.as_mut() {
                 dialogue.metadonnees.ajouter();
-                let _ = dialogue.metadonnees.sauver(&state.project.dir);
+                dialogue.modifie = true;
             }
             Task::none()
         }
@@ -165,7 +178,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Option<Task<Message
         Message::MetaSupprimer(cle) => {
             if let Some(dialogue) = state.mise_en_page.as_mut() {
                 dialogue.metadonnees.supprimer(&cle);
-                let _ = dialogue.metadonnees.sauver(&state.project.dir);
+                dialogue.modifie = true;
             }
             Task::none()
         }
@@ -288,6 +301,23 @@ pub(super) fn update(state: &mut State, message: Message) -> Option<Task<Message
         }
 
         Message::CalloutPresetSupprimer(index) => {
+            if let Some(nom) = state
+                .mise_en_page
+                .as_ref()
+                .filter(|d| d.reglages.parametres_plugins.callouts.presets.len() > 1)
+                .and_then(|d| d.reglages.parametres_plugins.callouts.presets.get(index))
+                .map(|p| p.nom.clone())
+            {
+                if !state.geste_confirme {
+                    state.confirmation = Some(crate::app::state::Confirmation {
+                        question: format!("Supprimer le préréglage d'encadré « {nom} » ?"),
+                        action: Message::CalloutPresetSupprimer(index),
+                    });
+                    return Some(Task::none());
+                }
+                state.geste_confirme = false;
+                state.confirmation = None;
+            }
             if let Some(dialogue) = state.mise_en_page.as_mut() {
                 let callouts = &mut dialogue.reglages.parametres_plugins.callouts;
                 if callouts.presets.len() > 1 && index < callouts.presets.len() {
@@ -494,6 +524,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Option<Task<Message
 
 /// Ouvre le panneau de travail — les normes, ou les paramètres des plugins.
 fn ouvrir_panneau(state: &mut State, plugins: bool) -> Task<Message> {
+    crate::app::fermer_ecrans_principaux(state);
     let mut reglages = mise_en_page::charger(&state.project.dir);
     let accroche_manquante = mise_en_page::accroche_manquante(&state.project.dir);
     let apercu_style = crate::typst::styles::apercu_du_style(
@@ -581,8 +612,15 @@ fn appliquer(state: &mut State) -> Task<Message> {
     }
 
     let reglages = dialogue.reglages.clone();
+    let metadonnees = dialogue.metadonnees.clone();
     let accrocher = dialogue.accrocher;
     let norme = dialogue.norme_originale.trim().to_string();
+    // Les métadonnées suivent désormais le contrat copie de travail + Appliquer.
+    if let Err(erreur) = metadonnees.sauver(&state.project.dir) {
+        state.note = Some(crate::app::state::Note::erreur(format!(
+            "Enregistrement des métadonnées impossible : {erreur}"
+        )));
+    }
     // Les normes appliquées sont celles que l'interface lit pour
     // montrer ou cacher les fonctionnalités du projet, et celles qui
     // configurent les plugins à l'ouverture.

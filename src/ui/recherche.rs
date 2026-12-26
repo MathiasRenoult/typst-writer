@@ -298,7 +298,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
                 }
             } else {
                 let mut liste = column![].spacing(2);
-                for resultat in etat.resultats_projet.iter().take(40) {
+                for resultat in etat.resultats_projet.iter().take(200) {
                     liste = liste.push(
                         button(
                             column![
@@ -323,12 +323,12 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
                         .style(move |_, s| theme::bouton_liste(s, palette, false)),
                     );
                 }
-                if etat.resultats_projet.len() > 40 {
+                if etat.resultats_projet.len() > 200 {
                     liste = liste.push(
                         palette
                             .label(format!(
                                 "… et {} autre(s) résultat(s)",
-                                etat.resultats_projet.len() - 40
+                                etat.resultats_projet.len() - 200
                             ))
                             .size(theme::jetons::CHAPEAU)
                             .color(palette.text_muted),

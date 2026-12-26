@@ -91,6 +91,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         }
         Message::EditionReferenceFermer => {
             state.plugins.bibliographie.edition = None;
+            state.editor.editor.request_focus();
 
             Task::none()
         }

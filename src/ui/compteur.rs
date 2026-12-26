@@ -59,14 +59,19 @@ pub fn view(state: &State) -> Element<'_, Message> {
             .label_gras("Compteur de mots")
             .size(theme::jetons::SAILLANT),
         Space::new().width(Length::Fill),
-        button(theme::icon(
-            lucide_icons::iced::icon_x::<Theme>(),
-            14.0,
-            palette.text_muted,
-        ))
-        .on_press(Message::CompteurFermer)
-        .padding([4, 6])
-        .style(move |_, s| theme::bouton_discret(s, palette)),
+        theme::infobulle(
+            palette,
+            button(theme::icon(
+                lucide_icons::iced::icon_x::<Theme>(),
+                14.0,
+                palette.text_muted,
+            ))
+            .on_press(Message::CompteurFermer)
+            .padding([4, 6])
+            .style(move |_, s| theme::bouton_discret(s, palette)),
+            "Fermer le compteur (Échap)",
+            iced::widget::tooltip::Position::Top,
+        ),
     ]
     .spacing(8)
     .align_y(Alignment::Center);

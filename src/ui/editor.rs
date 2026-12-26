@@ -133,12 +133,22 @@ fn bulle(state: &State, palette: Palette) -> Option<Bulle<'_>> {
         });
     }
 
-    // Le survol d'une référence biblique : son extrait (le système de
-    // références bibliques).
+    // Infobulle dynamique Wiktionnaire (ouverte par clic droit sur n'importe quel mot).
+    if let Some(info) = state.wiktionnaire_infobulle.as_ref() {
+        return Some(Bulle {
+            contenu: contenu_wiktionnaire(info, palette),
+            position: info.position,
+            placement: Placement::AuPoint,
+        });
+    }
+
+    // Le survol d'une référence biblique (avec Ctrl tenu) : aperçu compact
+    // borné aux cinq premiers versets du passage.
     if let Some((point, reference)) = state.plugins.bible.survol.as_ref() {
-        let contenu = crate::plugins::bible::extrait(
+        let contenu = crate::plugins::bible::domaine::extrait_limite(
             std::slice::from_ref(reference),
             state.plugins.bible.traduction,
+            Some(5),
         );
         let boite = container(
             palette
@@ -148,7 +158,7 @@ fn bulle(state: &State, palette: Palette) -> Option<Bulle<'_>> {
         )
         .padding(10)
         .width(Length::Fixed(420.0))
-        .style(bubble_style(palette));
+        .style(crate::ui::theme::panneau(palette));
         return Some(Bulle {
             contenu: boite.into(),
             position: *point,
@@ -172,7 +182,7 @@ fn bulle(state: &State, palette: Palette) -> Option<Bulle<'_>> {
             .spacing(4.0),
         )
         .padding(8)
-        .style(bubble_style(palette));
+        .style(crate::ui::theme::panneau(palette));
 
         return Some(Bulle {
             contenu: essai.into(),
@@ -187,12 +197,183 @@ fn bulle(state: &State, palette: Palette) -> Option<Bulle<'_>> {
 /// Le menu contextuel, quand il est ouvert : sa position est celle du clic
 /// dans la vue de rédaction, pas une coordonnée approximative de fenêtre.
 fn menu(state: &State) -> Option<Bulle<'_>> {
-    let _menu = state.menu_contextuel?;
+    let menu = state.menu_contextuel.as_ref()?;
     Some(Bulle {
         contenu: crate::ui::menu_contextuel::carte(state)?,
-        position: state.menu_contextuel?.position,
+        position: menu.position,
         placement: Placement::AuPoint,
     })
+}
+
+fn contenu_wiktionnaire<'a>(
+    info: &'a crate::editor::wiktionnaire::InfobulleWiktionnaire,
+    palette: Palette,
+) -> Element<'a, Message> {
+    use crate::editor::wiktionnaire::EtatWiktionnaire;
+    use crate::ui::theme;
+    use iced::widget::{Space, scrollable};
+
+    let mot_pour_wiki = info.mot.clone();
+    let entete = row![
+        palette
+            .label_gras(info.mot.clone())
+            .size(theme::jetons::SAILLANT)
+            .color(palette.text),
+        theme::pastille(
+            palette,
+            info.langue.code_wiktionnaire().to_uppercase(),
+            palette.accent,
+        ),
+        Space::new().width(Length::Fill),
+        theme::infobulle(
+            palette,
+            button(theme::icon(
+                lucide_icons::iced::icon_external_link::<iced::Theme>(),
+                13.0,
+                palette.text_muted,
+            ))
+            .on_press(Message::OrthographeWiktionnaire(mot_pour_wiki))
+            .padding(4)
+            .style(move |_, s| theme::bouton_discret(s, palette)),
+            "Ouvrir la page Wiktionnaire",
+            iced::widget::tooltip::Position::Top,
+        ),
+        button(theme::icon(
+            lucide_icons::iced::icon_x::<iced::Theme>(),
+            13.0,
+            palette.text_muted,
+        ))
+        .on_press(Message::WiktionnaireFermer)
+        .padding(4)
+        .style(move |_, s| theme::bouton_discret(s, palette)),
+    ]
+    .spacing(6)
+    .align_y(alignment::Vertical::Center);
+
+    let corps: Element<'a, Message> = match &info.etat {
+        EtatWiktionnaire::EnChargement => palette
+            .label("Recherche sur le Wiktionnaire…")
+            .size(theme::jetons::DETAIL)
+            .color(palette.text_muted)
+            .into(),
+        EtatWiktionnaire::Introuvable => column![
+            palette
+                .label(format!(
+                    "Aucune définition trouvée pour « {} » ({}).",
+                    info.mot,
+                    info.langue.libelle()
+                ))
+                .size(theme::jetons::DETAIL)
+                .color(palette.text_muted),
+            button(
+                row![
+                    theme::icon(
+                        lucide_icons::iced::icon_external_link::<iced::Theme>(),
+                        12.0,
+                        palette.accent,
+                    ),
+                    palette
+                        .label("Ouvrir la page Wiktionnaire")
+                        .size(theme::jetons::DETAIL)
+                        .color(palette.accent),
+                ]
+                .spacing(6)
+                .align_y(alignment::Vertical::Center),
+            )
+            .on_press(Message::OrthographeWiktionnaire(info.mot.clone()))
+            .padding([4, 8])
+            .style(move |_, s| theme::bouton_discret(s, palette)),
+        ]
+        .spacing(8)
+        .into(),
+        EtatWiktionnaire::Erreur(err) => column![
+            palette
+                .label(err.clone())
+                .size(theme::jetons::DETAIL)
+                .color(palette.warning),
+            button(
+                row![
+                    theme::icon(
+                        lucide_icons::iced::icon_external_link::<iced::Theme>(),
+                        12.0,
+                        palette.accent,
+                    ),
+                    palette
+                        .label("Ouvrir la page Wiktionnaire")
+                        .size(theme::jetons::DETAIL)
+                        .color(palette.accent),
+                ]
+                .spacing(6)
+                .align_y(alignment::Vertical::Center),
+            )
+            .on_press(Message::OrthographeWiktionnaire(info.mot.clone()))
+            .padding([4, 8])
+            .style(move |_, s| theme::bouton_discret(s, palette)),
+        ]
+        .spacing(8)
+        .into(),
+        EtatWiktionnaire::Trouve(def) => {
+            let mut blocs = column![].spacing(8);
+            for entree in &def.entrees {
+                let mut bloc = column![
+                    palette
+                        .label_gras(entree.categorie.clone())
+                        .size(theme::jetons::DETAIL)
+                        .color(palette.accent),
+                ]
+                .spacing(3);
+                for (i, d) in entree.definitions.iter().enumerate() {
+                    bloc = bloc.push(
+                        row![
+                            palette
+                                .label(format!("{}.", i + 1))
+                                .size(theme::jetons::DETAIL)
+                                .color(palette.text_muted),
+                            palette
+                                .label(d.clone())
+                                .size(theme::jetons::DETAIL)
+                                .color(palette.text)
+                                .width(Length::Fill),
+                        ]
+                        .spacing(5)
+                        .align_y(alignment::Vertical::Top),
+                    );
+                }
+                blocs = blocs.push(bloc);
+            }
+            blocs = blocs.push(theme::separateur_horizontal(palette)).push(
+                button(
+                    row![
+                        theme::icon(
+                            lucide_icons::iced::icon_external_link::<iced::Theme>(),
+                            12.0,
+                            palette.text_muted,
+                        ),
+                        palette
+                            .label("Voir l'article complet sur le Wiktionnaire")
+                            .size(theme::jetons::CHAPEAU)
+                            .color(palette.text_muted),
+                    ]
+                    .spacing(6)
+                    .align_y(alignment::Vertical::Center),
+                )
+                .on_press(Message::OrthographeWiktionnaire(info.mot.clone()))
+                .padding([3, 6])
+                .style(move |_, s| theme::bouton_discret(s, palette)),
+            );
+            scrollable(blocs).height(Length::Shrink).into()
+        }
+    };
+
+    container(
+        column![entete, theme::separateur_horizontal(palette), corps]
+            .spacing(8)
+            .width(Length::Fixed(348.0)),
+    )
+    .padding(10)
+    .max_height(320.0)
+    .style(crate::ui::theme::panneau(palette))
+    .into()
 }
 
 impl<'a> Widget<Message, iced::Theme, iced::Renderer> for EditorOverlay<'a> {
@@ -678,7 +859,7 @@ pub(super) fn completion_popup<'a>(
             .padding([5, 8]),
         )
         .width(Length::Fixed(width))
-        .style(bubble_style(palette))
+        .style(crate::ui::theme::panneau(palette))
         .into();
     }
 
@@ -725,29 +906,8 @@ pub(super) fn completion_popup<'a>(
 
     container(list)
         .width(Length::Fixed(width))
-        .style(bubble_style(palette))
+        .style(crate::ui::theme::panneau(palette))
         .into()
-}
-
-/// Le fond d'une bulle : **détaché de ce qu'elle recouvre**.
-///
-/// `surface` est la couleur de la zone de rédaction elle-même : un menu peint de
-/// cette teinte se confond avec le texte qu'il couvre, et l'on croit qu'il ne
-/// s'est jamais ouvert. C'est très exactement ce qui est arrivé. La bulle prend
-/// donc la teinte « active » — celle d'un élément choisi, mesurée ici à 50
-/// niveaux au-dessus du fond de l'éditeur, donc visible — et un trait qui la
-/// borde.
-pub(super) fn bubble_style(palette: Palette) -> impl Fn(&iced::Theme) -> container::Style {
-    move |_| container::Style {
-        background: Some(palette.surface.into()),
-        border: iced::Border {
-            color: palette.border,
-            width: 1.0,
-            radius: crate::ui::theme::jetons::RAYON.into(),
-        },
-        shadow: crate::ui::theme::ombre_modale(),
-        ..Default::default()
-    }
 }
 
 #[cfg(test)]

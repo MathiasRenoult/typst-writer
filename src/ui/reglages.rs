@@ -12,7 +12,6 @@ use iced::{Element, Length};
 use crate::app::message::Message;
 use crate::app::state::State;
 use crate::mise_en_page::modele::Champ;
-use crate::ui::editor::bubble_style;
 use crate::ui::theme::{self, Palette};
 
 const FORMATS: &[&str] = &["a3", "a4", "a5", "a6", "b4", "b5", "letter", "legal"];
@@ -76,65 +75,8 @@ pub fn view(state: &State) -> Element<'_, Message> {
     let en_recherche = !requete.is_empty();
 
     // ---- L'en-tête harmonisé : titre, bascule Normes / Plugins et sélecteur de modèle compact ----
-    let noms_normes = crate::project::noms_de_normes();
-    let selection_norme = if !dialogue.norme.is_empty() {
-        Some(dialogue.norme.clone())
-    } else if !dialogue.norme_originale.is_empty() {
-        Some(dialogue.norme_originale.clone())
-    } else {
-        noms_normes.first().cloned()
-    };
-
-    let mut actions_entete = row![
-        theme::icon(
-            lucide_icons::iced::icon_file_text::<iced::Theme>(),
-            13.0,
-            palette.text_muted,
-        ),
-        theme::selecteur(
-            palette,
-            noms_normes,
-            selection_norme,
-            Message::NormesAppliquer,
-        )
-        .text_size(theme::jetons::DETAIL)
-        .width(Length::Fixed(165.0)),
-    ]
-    .spacing(6)
-    .align_y(iced::Alignment::Center);
-
-    if dialogue.modifie && !dialogue.norme_originale.is_empty() {
-        actions_entete = actions_entete.push(theme::pastille(palette, "modifiée", palette.accent));
-        actions_entete = actions_entete.push(theme::infobulle(
-            palette,
-            button(theme::icon(
-                lucide_icons::iced::icon_save::<iced::Theme>(),
-                13.0,
-                palette.accent,
-            ))
-            .on_press(Message::NormesEcraser)
-            .padding([5, 7])
-            .style(move |_, s| theme::bouton_secondaire(s, palette)),
-            format!("Écraser « {} »", dialogue.norme_originale),
-            iced::widget::tooltip::Position::Bottom,
-        ));
-    }
-
-    actions_entete = actions_entete.push(theme::infobulle(
-        palette,
-        button(theme::icon(
-            lucide_icons::iced::icon_folder_open::<iced::Theme>(),
-            13.0,
-            palette.text_muted,
-        ))
-        .on_press(Message::MiseEnPagePanneau(11))
-        .padding([5, 7])
-        .style(move |_, s| theme::bouton_discret(s, palette)),
-        "Gérer les modèles de normes (copier, importer, exporter, supprimer)",
-        iced::widget::tooltip::Position::Bottom,
-    ));
-
-    let entete = barre_entete_reglages(palette, false, Some(actions_entete.into()));
+    let actions_entete = actions_entete_reglages(palette, dialogue);
+    let entete = barre_entete_reglages(palette, false, Some(actions_entete));
 
     // ---- Barre de recherche dynamique (Normes + Plugins) ----
     let nb_resultats = if en_recherche {
@@ -144,29 +86,32 @@ pub fn view(state: &State) -> Element<'_, Message> {
     };
     let barre_recherche = barre_recherche_reglages(palette, &dialogue.recherche, nb_resultats);
 
-    // ---- Le rail des onglets : à gauche, une icône, son nom et les comptes ----
+    // ---- Le rail des onglets : à gauche, icône accentuée quand active ----
     macro_rules! picto {
-        ($icone:ident) => {
+        ($idx:expr, $icone:ident) => {
             theme::icon(
                 lucide_icons::iced::$icone::<iced::Theme>(),
                 15.0,
-                palette.text,
+                if !en_recherche && dialogue.panneau == $idx {
+                    palette.accent
+                } else {
+                    palette.text_muted
+                },
             )
         };
     }
     let onglets: Vec<(Element<'_, Message>, &str)> = [
-        (picto!(icon_tag).into(), "Métadonnées"),
-        (picto!(icon_file).into(), "Page"),
-        (picto!(icon_type).into(), "Texte"),
-        (picto!(icon_text_quote).into(), "Citations"),
-        (picto!(icon_notebook_text).into(), "Notes"),
-        (picto!(icon_heading).into(), "Titres"),
-        (picto!(icon_calendar).into(), "Figures et dates"),
-        (picto!(icon_layout).into(), "En-tête et pied"),
-        (picto!(icon_paintbrush).into(), "Typographie"),
-        (picto!(icon_palette).into(), "Couleurs et décor"),
-        (picto!(icon_puzzle).into(), "Add-ons"),
-        (picto!(icon_folder_open).into(), "Fichiers"),
+        (picto!(0, icon_tag).into(), "Métadonnées"),
+        (picto!(1, icon_file).into(), "Page"),
+        (picto!(2, icon_type).into(), "Texte"),
+        (picto!(3, icon_text_quote).into(), "Citations"),
+        (picto!(4, icon_notebook_text).into(), "Notes"),
+        (picto!(5, icon_heading).into(), "Titres"),
+        (picto!(6, icon_calendar).into(), "Figures et dates"),
+        (picto!(7, icon_layout).into(), "En-tête et pied"),
+        (picto!(8, icon_paintbrush).into(), "Typographie"),
+        (picto!(9, icon_palette).into(), "Couleurs et décor"),
+        (picto!(10, icon_folder_open).into(), "Fichiers"),
     ]
     .into_iter()
     .collect();
@@ -184,6 +129,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
         false,
         en_recherche,
         &compteurs,
+        None,
     );
 
     let corps: Element<'_, Message> = if en_recherche {
@@ -204,8 +150,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
             ]
             .spacing(20)
             .into(),
-            10 => corps_addons(palette, dialogue).into(),
-            11 => crate::ui::normes_fichiers::corps(palette, dialogue).into(),
+            10 => crate::ui::normes_fichiers::corps(palette, dialogue).into(),
             _ => column![corps_metadonnees(palette, dialogue)]
                 .spacing(20)
                 .into(),
@@ -241,8 +186,12 @@ pub fn view(state: &State) -> Element<'_, Message> {
         pied = pied.push(
             palette
                 .label(format!(
-                    "main.typ porte déjà {} règles #set écrites à la main : elles priment sur cette fenêtre.",
-                    dialogue.regles_main
+                    "main.typ porte déjà {} règle{} #set écrite{} à la main : elle{} prime{} sur cette fenêtre.",
+                    dialogue.regles_main,
+                    if dialogue.regles_main > 1 { "s" } else { "" },
+                    if dialogue.regles_main > 1 { "s" } else { "" },
+                    if dialogue.regles_main > 1 { "s" } else { "" },
+                    if dialogue.regles_main > 1 { "nt" } else { "" },
                 ))
                 .size(theme::jetons::DETAIL)
                 .color(palette.text_muted),
@@ -292,41 +241,11 @@ pub fn view(state: &State) -> Element<'_, Message> {
     .spacing(12)
     .height(Length::Fill);
 
-    // Les fonctionnalités du projet : compactes dans une surface douce.
-    let mut fonctionnalites = iced::widget::Row::new()
-        .push(
-            palette
-                .label_gras("MODULES")
-                .size(theme::jetons::CHAPEAU)
-                .color(palette.text_muted),
-        )
-        .spacing(10)
-        .align_y(iced::Alignment::Center);
-
-    for desc in crate::base::valeurs::PLUGINS {
-        let cle = desc.cle;
-        fonctionnalites = fonctionnalites.push(
-            theme::case(palette, reglages.fonctionnalites.actif(cle))
-                .label(desc.nom)
-                .text_size(theme::jetons::DETAIL)
-                .on_toggle(move |v| Message::ReglagesFonctionnalite(cle.to_string(), v)),
-        );
-    }
-
-    let bloc_fonctionnalites = container(fonctionnalites)
-        .padding([6, 12])
-        .width(Length::Fill)
-        .style(theme::surface_douce(palette));
-
-    let mut pile = column![entete, barre_recherche].spacing(10);
-    if !en_recherche {
-        pile = pile.push(bloc_fonctionnalites);
-    }
-    pile = pile.push(vu).push(pied);
+    let pile = column![entete, barre_recherche, vu, pied].spacing(10);
 
     let fenetre = container(pile)
-        .padding(18)
-        .style(bubble_style(palette))
+        .padding(theme::jetons::PAD_DIALOGUE)
+        .style(theme::panneau(palette))
         .width(Length::Fixed(largeur))
         .height(Length::Fixed(hauteur));
 
@@ -422,6 +341,7 @@ fn corps_metadonnees<'a>(
                 .width(Length::Fixed(160.0)),
             theme::champ(palette, "Nom du profil", &dialogue.profil_nom)
                 .on_input(Message::MetaProfilNom)
+                .on_submit(Message::MetaProfilEnregistrer(dialogue.profil_nom.clone()))
                 .width(Length::Fixed(140.0)),
             button(theme::icon(
                 lucide_icons::iced::icon_save::<iced::Theme>(),
@@ -515,7 +435,7 @@ fn corps_entete_pied<'a>(
     // l'auteur** — ses métadonnées s'offrent d'elles-mêmes (demande du
     // 2026-11-04).
     let mut quick: Vec<(String, String)> = vec![
-        ("Quick part…".to_string(), String::new()),
+        ("Variable…".to_string(), String::new()),
         ("Page : {page}".to_string(), "{page}".to_string()),
         ("Total : {pages}".to_string(), "{pages}".to_string()),
         ("Date : {date}".to_string(), "{date}".to_string()),
@@ -569,8 +489,7 @@ fn corps_entete_pied<'a>(
             palette,
             "Hauteur des images",
             "En pourcentage de la hauteur de l'en-tête ou du pied qui les \
-             porte — les proportions se gardent, jamais de débordement \
-             (bug-report-8, T4.4).",
+             porte — les proportions se gardent sans débordement.",
             saisie_numerique(
                 palette,
                 &entete_pied.images_hauteur,
@@ -597,7 +516,7 @@ fn corps_entete_pied<'a>(
         let rapide = theme::selecteur(
             palette,
             libelles,
-            Some("Quick part…".to_string()),
+            Some("Variable…".to_string()),
             move |choisi: String| {
                 let marqueur = quick
                     .iter()
@@ -1700,31 +1619,31 @@ fn corps_decor(
             ligne(
                 palette,
                 "Couleur de bordure",
-                "Une valeur Typst : `gray`, `#555`, `luma(160)`.",
+                "Nom de couleur, code hexadécimal (ex. #555555) ou nuance de gris.",
                 controle_couleur(palette, &decor.couleur, Champ::DecorCouleur, "gray")
             ),
             ligne(
                 palette,
                 "Épaisseur",
-                "La graisse du trait : `1pt`, `0.5pt`.",
+                "La graisse du trait (ex. 1pt, 0.5pt).",
                 saisie_numerique(palette, &decor.epaisseur, Champ::DecorEpaisseur, "1pt")
             ),
             ligne(
                 palette,
                 "Rayon des coins",
-                "L'arrondi : `4pt`, `0pt` pour un angle droit.",
+                "L'arrondi des angles (ex. 4pt, ou 0pt pour un angle droit).",
                 saisie_numerique(palette, &decor.rayon, Champ::DecorRayon, "4pt")
             ),
             ligne(
                 palette,
                 "Marge intérieure",
-                "L'air entre la bordure et le contenu : `8pt`.",
+                "L'air entre la bordure et le contenu (ex. 8pt).",
                 saisie_numerique(palette, &decor.marge, Champ::DecorMarge, "8pt")
             ),
             ligne(
                 palette,
                 "Remplissage",
-                "La teinte de fond : `aucun`, une couleur — ou un dégradé, écrit en valeur Typst (gradient.linear(#a, #b)).",
+                "La teinte de fond : aucun, une couleur unie ou un dégradé.",
                 controle_couleur(
                     palette,
                     &decor.remplissage,
@@ -1952,43 +1871,6 @@ fn choix_defaut(palette: Palette, valeur: &str) -> Element<'static, Message> {
     .into()
 }
 
-/// L'onglet Add-ons : les fonctionnalités que l'on active ou désactive à
-/// souhait — comme les plugins natifs.
-fn corps_addons(
-    palette: Palette,
-    dialogue: &crate::app::state::DialogueMiseEnPage,
-) -> iced::widget::Column<'static, Message> {
-    let f = &dialogue.reglages.fonctionnalites;
-
-    let mut contenu = column![palette.label_gras("Add-ons").size(theme::jetons::TITRE)]
-        .spacing(10)
-        .padding(16);
-    for desc in crate::base::valeurs::PLUGINS {
-        let actif = f.actif(desc.cle);
-        let cle = desc.cle;
-        let nom = desc.nom;
-        let aide = desc.aide;
-        contenu = contenu.push(
-            row![
-                theme::case(palette, actif).label("").on_toggle(move |_| {
-                    Message::ReglagesFonctionnalite(cle.to_string(), !actif)
-                }),
-                column![
-                    palette.label(nom).size(theme::jetons::CORPS),
-                    palette
-                        .label(aide)
-                        .size(theme::jetons::DETAIL)
-                        .color(palette.text_muted),
-                ]
-                .spacing(2),
-            ]
-            .spacing(8)
-            .align_y(iced::Alignment::Center),
-        );
-    }
-    contenu
-}
-
 /// Le rail des onglets, toujours défilant.
 ///
 /// Les panneaux de normes et de plugins partagent cette forme : un onglet
@@ -2046,8 +1928,8 @@ const INDEX_RECHERCHE: &[EntreeRecherche] = &[
     },
     EntreeRecherche {
         plugins: false,
-        panneau: 3,
-        onglet: "Citations",
+        panneau: 8,
+        onglet: "Typographie",
         titre: "Citations en bloc et guillemets",
         description: "Retrait, taille, police, guillemets de niveau 1, 2 et 3",
         mots_cles: "citation bloc guillemets retrait niveau francais anglais",
@@ -2119,14 +2001,6 @@ const INDEX_RECHERCHE: &[EntreeRecherche] = &[
     EntreeRecherche {
         plugins: false,
         panneau: 10,
-        onglet: "Add-ons",
-        titre: "Extensions et add-ons Typst",
-        description: "Activation et configuration des modules complémentaires du projet",
-        mots_cles: "addon add-on extension module plugin",
-    },
-    EntreeRecherche {
-        plugins: false,
-        panneau: 11,
         onglet: "Fichiers",
         titre: "Fichiers de normes et modèles",
         description: "Import, export, gestion et suppression des fichiers de normes",
@@ -2474,6 +2348,74 @@ pub(crate) fn corps_resultats_recherche<'a>(
     contenu.into()
 }
 
+pub(crate) fn actions_entete_reglages<'a>(
+    palette: Palette,
+    dialogue: &'a crate::app::state::DialogueMiseEnPage,
+) -> Element<'a, Message> {
+    let noms_normes = crate::project::noms_de_normes();
+    let selection_norme = if !dialogue.norme_originale.is_empty() {
+        Some(dialogue.norme_originale.clone())
+    } else if !dialogue.norme.is_empty() && noms_normes.contains(&dialogue.norme) {
+        Some(dialogue.norme.clone())
+    } else {
+        noms_normes.first().cloned()
+    };
+
+    let mut actions_entete = row![
+        theme::icon(
+            lucide_icons::iced::icon_file_text::<iced::Theme>(),
+            13.0,
+            palette.text_muted,
+        ),
+        theme::selecteur(
+            palette,
+            noms_normes,
+            selection_norme,
+            Message::NormesAppliquer,
+        )
+        .text_size(theme::jetons::DETAIL)
+        .width(Length::Fixed(165.0)),
+    ]
+    .spacing(6)
+    .align_y(iced::Alignment::Center);
+
+    if dialogue.modifie && !dialogue.norme_originale.is_empty() {
+        actions_entete = actions_entete.push(theme::pastille(palette, "modifiée", palette.accent));
+        actions_entete = actions_entete.push(theme::infobulle(
+            palette,
+            button(theme::icon(
+                lucide_icons::iced::icon_save::<iced::Theme>(),
+                13.0,
+                palette.accent,
+            ))
+            .on_press(Message::NormesEcraser)
+            .padding([5, 7])
+            .style(move |_, s| theme::bouton_secondaire(s, palette)),
+            format!("Écraser « {} »", dialogue.norme_originale),
+            iced::widget::tooltip::Position::Bottom,
+        ));
+    }
+
+    actions_entete = actions_entete.push(theme::infobulle(
+        palette,
+        button(theme::icon(
+            lucide_icons::iced::icon_folder_open::<iced::Theme>(),
+            13.0,
+            palette.text_muted,
+        ))
+        .on_press(Message::MiseEnPageAller {
+            plugins: false,
+            panneau: 10,
+        })
+        .padding([5, 7])
+        .style(move |_, s| theme::bouton_discret(s, palette)),
+        "Gérer les modèles de normes (copier, importer, exporter, supprimer)",
+        iced::widget::tooltip::Position::Bottom,
+    ));
+
+    actions_entete.into()
+}
+
 pub(crate) fn rail_onglets_avec_compteurs<'a>(
     palette: Palette,
     onglets: Vec<(Element<'a, Message>, &'a str)>,
@@ -2481,6 +2423,7 @@ pub(crate) fn rail_onglets_avec_compteurs<'a>(
     plugins: bool,
     en_recherche: bool,
     compteurs: &[usize],
+    etats_actifs: Option<&[bool]>,
 ) -> Element<'a, Message> {
     let mut rail = column![].spacing(2);
     for (indice, (picto, nom)) in onglets.into_iter().enumerate() {
@@ -2488,6 +2431,7 @@ pub(crate) fn rail_onglets_avec_compteurs<'a>(
         if en_recherche && count == 0 {
             continue;
         }
+        let actif_plugin = etats_actifs.and_then(|e| e.get(indice).copied());
         rail = rail.push(onglet_vertical_avec_compteur(
             palette,
             picto,
@@ -2496,6 +2440,7 @@ pub(crate) fn rail_onglets_avec_compteurs<'a>(
             courant,
             plugins,
             if en_recherche { Some(count) } else { None },
+            actif_plugin,
         ));
     }
 
@@ -2506,6 +2451,7 @@ pub(crate) fn rail_onglets_avec_compteurs<'a>(
 }
 
 /// Un onglet vertical : son pictogramme, son nom — et l'élu, marqué.
+#[allow(clippy::too_many_arguments)]
 fn onglet_vertical_avec_compteur<'a>(
     palette: Palette,
     pictogramme: impl Into<Element<'a, Message>>,
@@ -2514,6 +2460,7 @@ fn onglet_vertical_avec_compteur<'a>(
     courant: usize,
     plugins: bool,
     compteur: Option<usize>,
+    actif_plugin: Option<bool>,
 ) -> Element<'a, Message> {
     let actif = index == courant && compteur.is_none();
 
@@ -2527,6 +2474,27 @@ fn onglet_vertical_avec_compteur<'a>(
     ]
     .spacing(8)
     .align_y(iced::Alignment::Center);
+    if let Some(plugin_on) = actif_plugin {
+        ligne = ligne.push(
+            container(Space::new().width(7.0).height(7.0)).style(move |_| {
+                iced::widget::container::Style {
+                    background: Some(
+                        (if plugin_on {
+                            palette.success
+                        } else {
+                            palette.text_muted
+                        })
+                        .into(),
+                    ),
+                    border: iced::Border {
+                        radius: theme::jetons::RAYON_PILULE.into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }
+            }),
+        );
+    }
 
     if let Some(n) = compteur {
         ligne = ligne.push(theme::pastille(palette, n.to_string(), palette.accent));
@@ -2928,7 +2896,11 @@ fn saisie_interne(
         palette,
         exemple,
         valeur,
-        Length::Fixed(140.0),
+        if numerique {
+            Length::Fill
+        } else {
+            Length::Fixed(140.0)
+        },
         move |texte| Message::MiseEnPageChamp(champ, texte),
     );
     let contenu: Element<'static, Message> = if numerique {
@@ -3157,19 +3129,28 @@ fn controle_couleur(
 }
 
 /// Une couleur `#rrggbb` ou `#rgb`, en couleur d'écran.
-/// Une couleur, par son nom ou son hexadécimal — le nuancier la suit.
+/// Une couleur, par son nom Typst officiel (ou français) ou son hexadécimal.
 pub(crate) fn couleur_depuis(valeur: &str) -> Option<iced::Color> {
     let nom = valeur.trim().to_lowercase();
 
     let connue = match nom.as_str() {
         "black" | "noir" => Some(iced::Color::BLACK),
         "white" | "blanc" => Some(iced::Color::WHITE),
-        "gray" | "gris" => Some(iced::Color::from_rgb8(128, 128, 128)),
-        "red" | "rouge" => Some(iced::Color::from_rgb8(200, 60, 60)),
-        "green" | "vert" => Some(iced::Color::from_rgb8(70, 140, 80)),
-        "blue" | "bleu" => Some(iced::Color::from_rgb8(60, 90, 180)),
-        "orange" => Some(iced::Color::from_rgb8(220, 140, 50)),
-        "purple" | "violet" => Some(iced::Color::from_rgb8(130, 80, 160)),
+        "gray" | "grey" | "gris" => Some(iced::Color::from_rgb8(0xaa, 0xaa, 0xaa)),
+        "silver" | "argent" => Some(iced::Color::from_rgb8(0xdd, 0xdd, 0xdd)),
+        "red" | "rouge" => Some(iced::Color::from_rgb8(0xff, 0x41, 0x36)),
+        "maroon" | "bordeaux" => Some(iced::Color::from_rgb8(0x85, 0x14, 0x4b)),
+        "orange" => Some(iced::Color::from_rgb8(0xff, 0x85, 0x1b)),
+        "yellow" | "jaune" => Some(iced::Color::from_rgb8(0xff, 0xdc, 0x00)),
+        "olive" => Some(iced::Color::from_rgb8(0x3d, 0x99, 0x70)),
+        "green" | "vert" => Some(iced::Color::from_rgb8(0x2e, 0xcc, 0x40)),
+        "lime" | "citron" => Some(iced::Color::from_rgb8(0x01, 0xff, 0x70)),
+        "teal" | "sarcelle" => Some(iced::Color::from_rgb8(0x39, 0xcc, 0xcc)),
+        "aqua" | "cyan" => Some(iced::Color::from_rgb8(0x7f, 0xdb, 0xff)),
+        "blue" | "bleu" => Some(iced::Color::from_rgb8(0x00, 0x74, 0xd9)),
+        "navy" | "marine" => Some(iced::Color::from_rgb8(0x00, 0x1f, 0x3f)),
+        "purple" | "violet" => Some(iced::Color::from_rgb8(0xb1, 0x0d, 0xc9)),
+        "fuchsia" | "magenta" => Some(iced::Color::from_rgb8(0xf0, 0x12, 0xbe)),
         _ => None,
     };
 

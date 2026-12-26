@@ -56,15 +56,11 @@ pub(crate) fn corps<'a>(
             .on_submit(Message::NormesEnregistrer(dialogue.norme.clone()))
             .size(theme::jetons::DETAIL)
             .width(Length::Fixed(220.0)),
-        button(
-            palette
-                .label_gras("Enregistrer une copie")
-                .size(theme::jetons::DETAIL)
-                .color(theme::lisible_sur(palette.accent)),
-        )
-        .on_press(Message::NormesEnregistrer(dialogue.norme.clone()))
-        .padding([6, 12])
-        .style(move |_, s| theme::bouton_principal(s, palette)),
+        theme::action_principale(
+            palette,
+            "Enregistrer une copie",
+            Some(Message::NormesEnregistrer(dialogue.norme.clone())),
+        ),
         Space::new().width(Length::Fill),
         button(
             palette
@@ -112,19 +108,12 @@ pub(crate) fn corps<'a>(
         .align_y(Alignment::Center);
 
         let actions = row![
-            button(palette.label("Charger").size(theme::jetons::DETAIL))
-                .on_press(Message::NormesAppliquer(nom.clone()))
-                .padding([5, 11])
-                .style(move |_, s| theme::bouton_secondaire(s, palette)),
-            button(
-                palette
-                    .label_gras("Appliquer au document")
-                    .size(theme::jetons::DETAIL)
-                    .color(theme::lisible_sur(palette.accent)),
-            )
-            .on_press(Message::NormesAppliquerAuDocument(nom.clone()))
-            .padding([5, 11])
-            .style(move |_, s| theme::bouton_principal(s, palette)),
+            theme::action_secondaire(palette, "Charger", Message::NormesAppliquer(nom.clone())),
+            theme::action_principale(
+                palette,
+                "Appliquer au document",
+                Some(Message::NormesAppliquerAuDocument(nom.clone())),
+            ),
             Space::new().width(Length::Fill),
             button(theme::icon(
                 lucide_icons::iced::icon_download::<iced::Theme>(),
@@ -200,13 +189,12 @@ pub(crate) fn corps<'a>(
 pub(crate) fn resume_norme(norme: &crate::mise_en_page::modele::MiseEnPage) -> String {
     let f = &norme.fonctionnalites;
     let biblique = if f.references_bibliques {
+        let code = &norme.parametres_plugins.biblique.traduction;
+        let nom_trad = crate::plugins::bible::Traduction::depuis_code(code)
+            .map(|t| t.nom().to_string())
+            .unwrap_or_else(|| code.to_uppercase());
         format!(
-            "biblique {} · {}",
-            if norme.parametres_plugins.biblique.traduction == "darby" {
-                "Darby"
-            } else {
-                "LSG"
-            },
+            "biblique {nom_trad} · {}",
             if norme.parametres_plugins.biblique.tri == "canonique" {
                 "ordre canonique"
             } else {
@@ -270,7 +258,7 @@ mod tests {
 
         assert!(resume.contains("A5"));
         assert!(resume.contains("bibliographie apa"));
-        assert!(resume.contains("biblique Darby"));
+        assert!(resume.contains("biblique") && resume.contains("Darby"));
         assert!(resume.contains("ordre canonique"));
         assert!(resume.contains("glossaire actif"));
         assert!(resume.contains("callouts actifs"));

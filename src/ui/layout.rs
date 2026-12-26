@@ -354,6 +354,11 @@ pub(crate) fn bord_du_panneau(
 }
 
 fn message_vue(id: VueId, message: Message) -> Message {
+    // Un saut vers un diagnostic doit toujours atteindre l'éditeur du document
+    // actif (même s'il vient d'un panneau d'aperçu scindé).
+    if matches!(&message, Message::GotoError(_, _)) {
+        return message;
+    }
     let fond = match &message {
         Message::ViewportChanged(..) | Message::RetourVue(..) | Message::RetourDocument(..) => true,
         Message::Editor(message) => !matches!(

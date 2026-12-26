@@ -41,14 +41,36 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         }
 
         Message::GotoError(line, column) => {
+            // En vue scindée, cibler d'abord une vue du même document déjà en
+            // mode Édition ; sinon basculer la vue courante en Édition.
+            if state.mode != crate::app::state::ModeVue::Edition {
+                let cle_courante = (state.project.dir.clone(), state.editor.path.clone());
+                let autre_edition = state
+                    .espace
+                    .vues
+                    .iter()
+                    .find(|(_, vue)| {
+                        vue.mode == crate::app::state::ModeVue::Edition
+                            && (vue.project.dir.clone(), vue.editor.path.clone()) == cle_courante
+                    })
+                    .map(|(id, _)| *id);
+                if let Some(id) = autre_edition {
+                    state.choisir_vue(id);
+                } else {
+                    state.mode = crate::app::state::ModeVue::Edition;
+                }
+            }
             // Les positions de typst sont 1-based ; l'éditeur attend du
             // 0-based.
-            let _ = state.editor.update(iced_code_editor::Message::GotoPosition(
-                line.saturating_sub(1),
-                column.saturating_sub(1),
-            ));
-
-            Task::none()
+            let saut = state
+                .editor
+                .update(iced_code_editor::Message::GotoPosition(
+                    line.saturating_sub(1),
+                    column.saturating_sub(1),
+                ))
+                .map(Message::Editor);
+            state.editor.editor.request_focus();
+            saut
         }
 
         _ => Task::none(),

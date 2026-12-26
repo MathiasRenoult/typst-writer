@@ -49,18 +49,12 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
     }
 
     let corps = column![
-        row![
-            theme::icon(
-                lucide_icons::iced::icon_table::<Theme>(),
-                17.0,
-                palette.accent,
-            ),
-            palette
-                .label_gras("Insérer un tableau")
-                .size(theme::jetons::TITRE),
-        ]
-        .spacing(8)
-        .align_y(Alignment::Center),
+        theme::entete_dialogue_icone(
+            palette,
+            lucide_icons::iced::icon_table::<Theme>(),
+            "Insérer un tableau",
+            None::<&str>,
+        ),
         rapides,
         row![
             palette
@@ -102,20 +96,10 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
             }),
         theme::separateur_horizontal(palette),
         row![
+            theme::touche_clavier(palette, "Échap"),
             Space::new().width(Length::Fill),
-            button(palette.label("Annuler").size(theme::jetons::CORPS))
-                .on_press(Message::TableauAnnuler)
-                .padding(theme::jetons::PAD_BOUTON)
-                .style(move |_, s| theme::bouton_secondaire(s, palette)),
-            button(
-                palette
-                    .label_gras("Insérer")
-                    .size(theme::jetons::CORPS)
-                    .color(theme::lisible_sur(palette.accent)),
-            )
-            .on_press(Message::TableauInserer)
-            .padding(theme::jetons::PAD_BOUTON)
-            .style(move |_, s| theme::bouton_principal(s, palette)),
+            theme::action_secondaire(palette, "Annuler", Message::TableauAnnuler),
+            theme::action_principale(palette, "Insérer", Some(Message::TableauInserer)),
         ]
         .spacing(theme::jetons::PAS)
         .align_y(Alignment::Center),
@@ -125,7 +109,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
     let fenetre = container(corps)
         .width(Length::Fill)
         .max_width(480)
-        .padding(20)
+        .padding(theme::jetons::PAD_DIALOGUE)
         .style(theme::panneau(palette));
 
     crate::ui::voile(

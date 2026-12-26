@@ -26,7 +26,9 @@ fn libelle_norme(fichier_present: bool, norme: &str) -> String {
 pub fn view(state: &State) -> Element<'_, Message> {
     let palette = state.resolved.palette;
 
-    let save = if state.editor.is_modified() {
+    let save = if state.verrou.is_none() {
+        ("Lecture seule", palette.warning)
+    } else if state.editor.is_modified() {
         ("Non enregistré", palette.warning)
     } else {
         ("Enregistré", palette.success)
@@ -46,6 +48,11 @@ pub fn view(state: &State) -> Element<'_, Message> {
                 palette.danger,
                 true,
             )
+        } else if state.render.source_modifiee
+            || state.render.recompiler
+            || state.render.changed_at.is_some()
+        {
+            ("Non à jour".to_string(), palette.warning, true)
         } else if !state.render.warnings.is_empty() {
             (
                 format!("{} avertissement(s)", state.render.warnings.len()),
@@ -53,7 +60,16 @@ pub fn view(state: &State) -> Element<'_, Message> {
                 true,
             )
         } else if state.render.done {
-            ("Document prêt".to_string(), palette.success, false)
+            if state.mode == crate::app::state::ModeVue::Rendu
+                && (state.render.export_en_cours
+                    || state.render.lecteur.is_none()
+                    || state.render.lecteur_empreinte.as_deref()
+                        != Some(state.render.content.as_str()))
+            {
+                ("Actualisation…".to_string(), palette.text_muted, false)
+            } else {
+                ("Document prêt".to_string(), palette.success, false)
+            }
         } else {
             (String::new(), palette.text_muted, false)
         };
@@ -99,20 +115,66 @@ pub fn view(state: &State) -> Element<'_, Message> {
         &state.norme_document,
     );
     bar = bar.push(
-        row![
-            theme::icon(
-                lucide_icons::iced::icon_file_cog::<Theme>(),
-                12.0,
-                palette.text_muted,
-            ),
-            palette
-                .label(norme)
-                .size(theme::jetons::DETAIL)
-                .color(palette.text_muted),
-        ]
-        .spacing(5)
-        .align_y(Alignment::Center),
+        button(
+            row![
+                theme::icon(
+                    lucide_icons::iced::icon_file_cog::<Theme>(),
+                    12.0,
+                    palette.text_muted,
+                ),
+                palette
+                    .label(norme)
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
+        )
+        .on_press(Message::MiseEnPageOuvrir)
+        .padding([2, 6])
+        .style(move |_, s| theme::bouton_discret(s, palette)),
     );
+
+    if state.verrou.is_none() {
+        bar = bar.push(theme::infobulle(
+            palette,
+            button(theme::pastille(palette, "Lecture seule", palette.warning))
+                .on_press(Message::ReessayerVerrou)
+                .padding(0)
+                .style(move |_, s| theme::bouton_discret(s, palette)),
+            "Cliquer pour réessayer de prendre le verrou",
+            tooltip::Position::Top,
+        ));
+    }
+
+    bar = bar.push(
+        palette
+            .label(state.atelier.nom())
+            .size(theme::jetons::CHAPEAU)
+            .color(palette.text_muted),
+    );
+
+    if state.mode == crate::app::state::ModeVue::Rendu || state.espace.grille.len() > 1 {
+        let suivi = state.layout.follow_preview;
+        bar = bar.push(theme::infobulle(
+            palette,
+            button(
+                palette
+                    .label(if suivi { "Suivi ON" } else { "Suivi OFF" })
+                    .size(theme::jetons::CHAPEAU)
+                    .color(if suivi {
+                        palette.accent
+                    } else {
+                        palette.text_muted
+                    }),
+            )
+            .on_press(Message::TogglePreviewSync)
+            .padding([2, 6])
+            .style(move |_, s| theme::bouton_discret(s, palette)),
+            "Synchroniser le défilement avec l'aperçu (Ctrl+Maj+L)",
+            iced::widget::tooltip::Position::Top,
+        ));
+    }
 
     if let Some(note) = state.note.as_ref() {
         let couleur = if note.erreur {
@@ -120,7 +182,27 @@ pub fn view(state: &State) -> Element<'_, Message> {
         } else {
             palette.success
         };
-        bar = bar.push(theme::pastille(palette, note.texte.clone(), couleur));
+        bar = bar.push(
+            row![
+                iced::widget::container(theme::pastille(palette, note.texte.clone(), couleur))
+                    .max_width(420.0),
+                theme::infobulle(
+                    palette,
+                    button(theme::icon(
+                        lucide_icons::iced::icon_x::<Theme>(),
+                        11.0,
+                        palette.text_muted,
+                    ))
+                    .on_press(Message::NoteFermer)
+                    .padding([1, 4])
+                    .style(move |_, s| theme::bouton_discret(s, palette)),
+                    "Fermer la notification",
+                    iced::widget::tooltip::Position::Top,
+                ),
+            ]
+            .spacing(4)
+            .align_y(Alignment::Center),
+        );
     }
 
     if state.note.is_none()

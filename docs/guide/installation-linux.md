@@ -1,6 +1,6 @@
 # Installer Typst Writer sous Linux
 
-La version `0.7.0` dispose d'un script d'empaquetage Linux générant une
+La version `0.7.1` dispose d'un script d'empaquetage Linux générant une
 archive installable sans `sudo`, avec icône officielle, entrée de menu et
 association des fichiers `*.tw`.
 
@@ -12,7 +12,7 @@ Depuis la racine du dépôt (une chaîne Rust stable récente est requise) :
 bash scripts/paquet-linux.sh
 ```
 
-Le script produit dans `dist/` une archive `typst-writer-0.7.0-linux-<arch>.tar.gz`
+Le script produit dans `dist/` une archive `typst-writer-0.7.1-linux-<arch>.tar.gz`
 et son empreinte `.sha256`. Une fois extraite, l'installation utilisateur se
 fait par :
 

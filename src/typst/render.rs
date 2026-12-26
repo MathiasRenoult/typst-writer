@@ -663,15 +663,40 @@ fn assurer_si_showybox(entry: &str, overrides: &[(PathBuf, String)]) {
 /// l'assemblage inclut les chapitres, donc un diagnostic peut tomber n'importe
 /// où. Rapporter une position calculée sur un autre fichier produirait un saut
 /// au mauvais endroit — pire que pas de saut du tout.
+fn traduire_message_typst(msg: &str) -> String {
+    if let Some(reste) = msg.strip_prefix("unknown variable: ") {
+        return format!("Variable inconnue : {reste}");
+    }
+    if let Some(reste) = msg.strip_prefix("file not found (searched at ") {
+        return format!("Fichier introuvable (cherché à {reste}");
+    }
+    if let Some(reste) = msg.strip_prefix("expected ") {
+        return format!("Attendu : {reste}");
+    }
+    if let Some(reste) = msg.strip_prefix("unclosed delimiter") {
+        return format!("Délimiteur non fermé{reste}");
+    }
+    if let Some(reste) = msg.strip_prefix("unclosed string") {
+        return format!("Chaîne de caractères non fermée{reste}");
+    }
+    msg.to_string()
+}
+
 fn convert_diagnostics(diagnostics: &[SourceDiagnostic], world: &PreviewWorld) -> Vec<Diagnostic> {
     diagnostics
         .iter()
         .map(|diagnostic| {
             let (file, line, column) = locate(diagnostic.span, world);
+            let mut message = traduire_message_typst(&diagnostic.message);
+            if !diagnostic.hints.is_empty() {
+                let conseils: Vec<String> =
+                    diagnostic.hints.iter().map(|h| h.v.to_string()).collect();
+                message.push_str(&format!(" (conseil : {})", conseils.join(" ; ")));
+            }
 
             Diagnostic {
                 origine: Origine::CompilationTypst,
-                message: diagnostic.message.to_string(),
+                message,
                 line,
                 column,
                 file,
@@ -1531,7 +1556,7 @@ mod tests {
         let outcome = compile(&dir, "= Titre\n\n#foo()\n", &[]);
 
         assert_eq!(outcome.errors.len(), 1, "une erreur attendue");
-        assert_eq!(outcome.errors[0].message, "unknown variable: foo");
+        assert_eq!(outcome.errors[0].message, "Variable inconnue : foo");
         assert_eq!(outcome.errors[0].line, Some(3));
         assert!(
             outcome.document.is_none(),

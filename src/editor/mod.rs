@@ -37,6 +37,17 @@ pub struct EditorState {
     /// structure est rejouée quand une action ou le rendu la demande.
     document_dirty: bool,
 
+    /// Révision du tampon sur laquelle [`Self::document`] a été construit.
+    /// Tant qu'elle diffère de `editor.buffer_revision()`, l'AST est considéré
+    /// obsolète même si un chemin d'édition a contourné `EditorState::update`.
+    document_revision: Option<u64>,
+
+    /// Soulignements d'erreurs de compilation Typst.
+    soulignements_diagnostics: Vec<iced_code_editor::SoulignementDiagnostic>,
+
+    /// Soulignements discrets du correcteur orthographique.
+    soulignements_orthographe: Vec<iced_code_editor::SoulignementDiagnostic>,
+
     /// Position verticale de la vue au dernier départ — en pixels.
     ///
     /// Changer de mode retire le widget d'édition de l'arbre : le défilement
@@ -142,6 +153,9 @@ impl Default for EditorState {
             path: None,
             document: None,
             document_dirty: false,
+            document_revision: None,
+            soulignements_diagnostics: Vec::new(),
+            soulignements_orthographe: Vec::new(),
             ancre_defilement: 0.0,
             reprise_a_restaurer: false,
         };
@@ -166,11 +180,16 @@ impl EditorState {
             .extension()
             .is_some_and(|extension| extension == "tw" && content.len() > PARSE_IMMEDIAT_MAX);
         let syntax = syntax_for_path(&path);
+        let editor = CodeEditor::new(&content, syntax);
+        let document_revision = document.as_ref().map(|_| editor.buffer_revision());
         let mut state = Self {
-            editor: CodeEditor::new(&content, syntax),
+            editor,
             path: Some(path),
             document,
             document_dirty,
+            document_revision,
+            soulignements_diagnostics: Vec::new(),
+            soulignements_orthographe: Vec::new(),
             ancre_defilement: 0.0,
             reprise_a_restaurer: false,
         };
@@ -211,7 +230,30 @@ impl EditorState {
                 })
             })
             .collect();
-        self.editor.set_soulignements(soulignements);
+        self.soulignements_diagnostics = soulignements;
+        self.appliquer_soulignements();
+    }
+
+    /// Pose les soulignements discrets du correcteur orthographique sans
+    /// écraser les diagnostics de compilation Typst.
+    pub fn set_soulignements_orthographe(
+        &mut self,
+        soulignements: Vec<iced_code_editor::SoulignementDiagnostic>,
+    ) {
+        if self.soulignements_orthographe == soulignements {
+            return;
+        }
+        self.soulignements_orthographe = soulignements;
+        self.appliquer_soulignements();
+    }
+
+    fn appliquer_soulignements(&mut self) {
+        let mut tous = Vec::with_capacity(
+            self.soulignements_orthographe.len() + self.soulignements_diagnostics.len(),
+        );
+        tous.extend(self.soulignements_orthographe.iter().cloned());
+        tous.extend(self.soulignements_diagnostics.iter().cloned());
+        self.editor.set_soulignements(tous);
     }
 
     /// Remplace entièrement le texte du document, comme une relecture depuis
@@ -244,22 +286,40 @@ impl EditorState {
         self.refresh_document();
     }
 
+    /// Indique si l'AST en cache ne correspond plus au tampon de l'éditeur.
+    fn document_obsolete(&self) -> bool {
+        self.is_intermediate()
+            && (self.document_dirty
+                || self.document_revision != Some(self.editor.buffer_revision()))
+    }
+
+    /// Met à jour ou diffère l'AST immédiatement après une mutation du tampon.
+    fn sync_document_after_edit(&mut self) {
+        if self.is_intermediate() && self.editor.content().len() > PARSE_IMMEDIAT_MAX {
+            self.document_dirty = true;
+        } else {
+            self.refresh_document();
+        }
+    }
+
     /// Met à jour l'AST après une modification du source sérialisé.
     fn refresh_document(&mut self) {
         self.document = self
             .is_intermediate()
             .then(|| crate::langage::parse(&self.editor.content()));
         self.document_dirty = false;
+        self.document_revision = Some(self.editor.buffer_revision());
     }
 
-    /// Rejoue l'AST s'il a été différé, pour une action ou le rendu.
+    /// Rejoue l'AST s'il a été différé ou désynchronisé, pour une action ou le rendu.
     pub fn actualiser_document(&mut self) {
-        if self.document_dirty {
+        if self.document_obsolete() {
             self.refresh_document();
         }
     }
 
-    /// L'AST courant, y compris si une frappe volumineuse l'a laissé périmé.
+    /// L'AST courant, y compris si une frappe volumineuse l'a laissé périmé
+    /// ou si le tampon a été muté directement.
     ///
     /// Version de lecture : elle ne modifie pas l'état de l'éditeur, ce qui
     /// permet de l'appeler depuis la compilation, qui ne dispose que d'un
@@ -269,7 +329,7 @@ impl EditorState {
             return None;
         }
 
-        if self.document_dirty {
+        if self.document_obsolete() {
             Some(crate::langage::parse(&self.editor.content()))
         } else {
             self.document.clone()
@@ -284,9 +344,11 @@ impl EditorState {
         // d'éviter pendant la frappe. Il sera fait à la première lecture.
         if self.is_intermediate() {
             self.document_dirty = true;
+            self.document_revision = None;
         } else {
             self.document = None;
             self.document_dirty = false;
+            self.document_revision = Some(self.editor.buffer_revision());
         }
     }
 
@@ -389,11 +451,7 @@ impl EditorState {
         let task = self.editor.update(&message);
 
         if content_may_change {
-            if self.is_intermediate() && self.editor.content().len() > PARSE_IMMEDIAT_MAX {
-                self.document_dirty = true;
-            } else {
-                self.refresh_document();
-            }
+            self.sync_document_after_edit();
         }
 
         task
@@ -406,13 +464,13 @@ impl EditorState {
         let current = content.lines().nth(line).unwrap_or_default();
         let Some((marker, marker_bytes, marker_columns)) = markdown_continuation(current) else {
             let task = self.editor.update(&EditorMessage::Enter);
-            self.refresh_document();
+            self.sync_document_after_edit();
             return task;
         };
 
         if column < marker_columns {
             let task = self.editor.update(&EditorMessage::Enter);
-            self.refresh_document();
+            self.sync_document_after_edit();
             return task;
         }
 
@@ -422,14 +480,14 @@ impl EditorState {
             let line_len = current.chars().count();
             self.editor.selectionner((line, 0), (line, line_len));
             let task = self.editor.update(&EditorMessage::Paste("\n".to_string()));
-            self.refresh_document();
+            self.sync_document_after_edit();
             return task;
         }
 
         let continuation = self
             .editor
             .update(&EditorMessage::Paste(format!("\n{marker}")));
-        self.refresh_document();
+        self.sync_document_after_edit();
 
         continuation
     }
@@ -507,7 +565,7 @@ impl EditorState {
             tasks.push(self.editor.update(&EditorMessage::Paste(text.to_string())));
         }
 
-        self.refresh_document();
+        self.sync_document_after_edit();
 
         Task::batch(tasks)
     }
@@ -527,7 +585,7 @@ impl EditorState {
         let fin = self.position_de_offset(fin);
 
         self.editor.selectionner(debut, fin);
-        self.refresh_document();
+        self.actualiser_document();
 
         // La sélection seule ne déplace pas la vue : sans ce défilement, une
         // occurrence hors de la fenêtre restait invisible au « suivant ».
@@ -539,15 +597,17 @@ impl EditorState {
         let fin = self.position_de_offset(end);
 
         self.editor.selectionner(debut, fin);
-        self.refresh_document();
 
-        if text.is_empty() {
+        let task = if text.is_empty() {
             // Le collage vide est interdit (il prendrait le presse-papiers) :
             // c'est le retour arrière qui efface la sélection.
             self.editor.update(&EditorMessage::Backspace)
         } else {
             self.editor.update(&EditorMessage::Paste(text.to_string()))
-        }
+        };
+
+        self.sync_document_after_edit();
+        task
     }
 
     /// Déplace le curseur d'un mot entier.
@@ -636,7 +696,7 @@ impl EditorState {
     /// est reconstruite immédiatement après la modification et sert à produire
     /// le rendu Typst.
     pub fn apply_format(&mut self, action: FormatAction) -> Task<EditorMessage> {
-        let task = match action {
+        match action {
             FormatAction::Gras => {
                 self.selectionner_le_mot_si_aucune_selection();
                 self.toggle_wrap_selection("**", "**")
@@ -671,10 +731,7 @@ impl EditorState {
                 self.formater_le_bloc(crate::langage::blocs::Genre::Citation)
             }
             FormatAction::BlocTypst => self.format_raw_typst(),
-        };
-
-        self.refresh_document();
-        task
+        }
     }
 
     /// La marque d'un genre, quand le bloc n'a rien à transformer : elle
@@ -729,7 +786,6 @@ impl EditorState {
 
         let remplacement = format!("{ouvrant}{texte}{fermant}");
         let tache = self.replace_span(debut, fin, &remplacement);
-        self.refresh_document();
         Some(tache)
     }
 
@@ -821,9 +877,11 @@ impl EditorState {
     /// curseur entre eux pour que l'écriture puisse continuer directement.
     fn wrap_selection(&mut self, prefix: &str, suffix: &str) -> Task<EditorMessage> {
         if let Some(selection) = self.editor.selected_text().filter(|text| !text.is_empty()) {
-            return self.editor.update(&EditorMessage::Paste(format!(
+            let task = self.editor.update(&EditorMessage::Paste(format!(
                 "{prefix}{selection}{suffix}"
             )));
+            self.sync_document_after_edit();
+            return task;
         }
 
         let (line, column) = self.editor.cursor_position();
@@ -831,6 +889,7 @@ impl EditorState {
         let inserted_prefix = prefix.chars().count();
         let paste = self.editor.update(&EditorMessage::Paste(insert));
         let cursor = self.editor.set_cursor(line, column + inserted_prefix);
+        self.sync_document_after_edit();
 
         Task::batch([paste, cursor])
     }
@@ -838,9 +897,11 @@ impl EditorState {
     /// Insère un bloc Typst complet, en plaçant le caret dans son corps.
     fn format_raw_typst(&mut self) -> Task<EditorMessage> {
         if let Some(selection) = self.editor.selected_text().filter(|text| !text.is_empty()) {
-            return self.editor.update(&EditorMessage::Paste(format!(
+            let task = self.editor.update(&EditorMessage::Paste(format!(
                 "\n```typst\n{selection}\n```\n"
             )));
+            self.sync_document_after_edit();
+            return task;
         }
 
         let (line, _) = self.editor.cursor_position();
@@ -848,6 +909,7 @@ impl EditorState {
             .editor
             .update(&EditorMessage::Paste("\n```typst\n\n```\n".to_string()));
         let cursor = self.editor.set_cursor(line + 2, 0);
+        self.sync_document_after_edit();
 
         Task::batch([paste, cursor])
     }
@@ -1382,6 +1444,47 @@ mod tests {
         assert!(
             editor.editor.wrap_enabled(),
             "le retour à la ligne est requis"
+        );
+    }
+
+    #[test]
+    fn survol_d_un_verset_en_retour_ligne_automatique() {
+        let mut editor = EditorState::default();
+        let texte = "Voici un long texte introductif qui remplit la première ligne avant {{Jean 3.16-18}} et continue après.";
+        let _ = editor.editor.reset(texte);
+        let cw = editor.editor.char_width();
+        let gw = 45.0; // GUTTER_WIDTH dans iced-code-editor
+        let lh = editor.editor.line_height();
+        let cible_cols = texte[..texte.find("3.16-18").unwrap()].chars().count();
+        let width = gw + 5.0 + (cible_cols as f32 - 0.5) * cw;
+        editor.editor.set_viewport_size(width, 400.0);
+
+        // Sur la première ligne visuelle (sur « Jean ») et sur la seconde (sur « 3.16-18 »).
+        let p_debut = iced::Point::new(gw + 5.0 + (cible_cols as f32 - 3.0) * cw, lh * 0.5);
+        let p_suite = iced::Point::new(gw + 5.0 + 2.0 * cw, lh * 1.5);
+        let off_debut = editor.offset_at_point(p_debut).expect("offset ligne 0");
+        let off_suite = editor.offset_at_point(p_suite).expect("offset ligne 1");
+        let attendu = Some(crate::plugins::bible::Reference::plage("John", 3, 16, 18));
+        assert_eq!(
+            crate::plugins::bible::reference_sous(texte, off_debut),
+            attendu,
+            "survol sur la première ligne visuelle (offset={off_debut}, {:?})",
+            texte[off_debut..].chars().take(12).collect::<String>()
+        );
+        assert_eq!(
+            crate::plugins::bible::reference_sous(texte, off_suite),
+            attendu,
+            "survol sur la seconde ligne visuelle (offset={off_suite}, {:?})",
+            texte[off_suite..].chars().take(12).collect::<String>()
+        );
+
+        // Vérifier aussi un retour à la ligne explicite à l'intérieur de la balise.
+        let multiligne = "Avant {{Jean\n3.16-18}} après.";
+        let pos_ml = multiligne.find("3.16").unwrap();
+        assert_eq!(
+            crate::plugins::bible::reference_sous(multiligne, pos_ml),
+            attendu,
+            "survol avec retour à la ligne dans la balise"
         );
     }
 
@@ -2093,6 +2196,58 @@ Trois
 
         assert_eq!(editor.content(), "Un  ici");
     }
+
+    /// `replace_span`, `supprimer_le_mot`, `deplacer_le_bloc`, `wrap_selection` et
+    /// toute mutation directe ou partagée du tampon doivent invalider ou
+    /// rafraîchir l'AST **sans** attendre un retour à la ligne.
+    #[test]
+    fn edition_sans_retour_a_la_ligne_synchronise_toujours_l_ast() {
+        let mut editor =
+            EditorState::new_file(PathBuf::from("document.tw"), "Bonjour {{p aug".to_string());
+
+        let debut = editor.content().find("{{p").unwrap();
+        let fin = editor.content().len();
+        let _ = editor.replace_span(debut, fin, "{{p augustin}}");
+        assert_eq!(editor.content(), "Bonjour {{p augustin}}");
+        assert_eq!(
+            editor.document_pour_lecture().unwrap().texte_nu(),
+            crate::langage::parse(&editor.content()).texte_nu(),
+            "replace_span doit mettre à jour l'AST sans Entrée"
+        );
+        assert_eq!(
+            editor.document.as_ref().unwrap().texte_nu(),
+            crate::langage::parse(&editor.content()).texte_nu(),
+            "l'AST mis en cache sur EditorState ne doit plus contenir l'ancien texte"
+        );
+
+        // `Ctrl+Retour arrière` sur le dernier mot : même exigence.
+        let _ = editor.editor.set_cursor(0, 7);
+        let _ = editor.supprimer_le_mot(true);
+        assert_eq!(
+            editor.document_pour_lecture().unwrap().texte_nu(),
+            crate::langage::parse(&editor.content()).texte_nu(),
+        );
+
+        // Mutation directe du widget ou projection `SourcePartagee` qui contourne
+        // `EditorState::update` : la révision du tampon suffit à invalider.
+        let mut transaction = iced_code_editor::SourcePartagee::nouvelle(&editor.editor);
+        let mut autre_vue = CodeEditor::new("", SYNTAX);
+        transaction.projeter_force(&mut autre_vue);
+        let _ = autre_vue.update(&EditorMessage::Paste("Ajout distant ".to_string()));
+        assert!(transaction.fermer_transaction(&mut autre_vue));
+        transaction.projeter(&mut editor.editor);
+
+        assert_eq!(
+            editor.document_pour_lecture().unwrap().texte_nu(),
+            crate::langage::parse(&editor.content()).texte_nu(),
+            "une projection externe du tampon ne doit jamais laisser lire l'ancien AST"
+        );
+        editor.actualiser_document();
+        assert_eq!(
+            editor.document.as_ref().unwrap().texte_nu(),
+            crate::langage::parse(&editor.content()).texte_nu(),
+        );
+    }
 }
 
 /// La complétion locale : contexte, filtre, insertion — ses fonctions
@@ -2100,3 +2255,5 @@ Trois
 pub mod completion;
 mod listes;
 pub(crate) mod mots;
+pub mod orthographe;
+pub mod wiktionnaire;

@@ -94,7 +94,9 @@ const EPAISSEUR_ROUE: f32 = 18.0;
 const TAILLE_ROUE: f32 = (RAYON_ROUE + EPAISSEUR_ROUE) * 2.0;
 
 /// La couronne des teintes : cliquer-déposer y règle la teinte.
-struct RoueTeinte;
+struct RoueTeinte {
+    teinte: f32,
+}
 
 impl canvas::Program<Message> for RoueTeinte {
     type State = bool; // la souris est-elle tenue ?
@@ -171,6 +173,25 @@ impl canvas::Program<Message> for RoueTeinte {
                     .with_color(iced::Color::from_rgb8(r, g, b)),
             );
         }
+        // Curseur sur la teinte sélectionnée (double anneau contrasté).
+        let angle = self.teinte.to_radians();
+        let point = Point::new(
+            centre.x + RAYON_ROUE * angle.cos(),
+            centre.y + RAYON_ROUE * angle.sin(),
+        );
+        let curseur = Path::circle(point, EPAISSEUR_ROUE * 0.48);
+        frame.stroke(
+            &curseur,
+            Stroke::default()
+                .with_width(3.0)
+                .with_color(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.65)),
+        );
+        frame.stroke(
+            &curseur,
+            Stroke::default()
+                .with_width(1.6)
+                .with_color(iced::Color::WHITE),
+        );
         geometries.push(frame.into_geometry());
         geometries
     }
@@ -193,6 +214,8 @@ const COTE_CARRE: f32 = 160.0;
 struct CarreSatVal {
     /// La teinte dont le carré montre le champ — pour le repeindre.
     teinte: f32,
+    saturation: f32,
+    valeur: f32,
 }
 
 impl canvas::Program<Message> for CarreSatVal {
@@ -287,6 +310,24 @@ impl canvas::Program<Message> for CarreSatVal {
             );
             y += pas;
         }
+        // Curseur sur le couple (saturation, valeur) sélectionné.
+        let point = Point::new(
+            self.saturation.clamp(0.0, 1.0) * bounds.width,
+            (1.0 - self.valeur.clamp(0.0, 1.0)) * bounds.height,
+        );
+        let curseur = Path::circle(point, 6.0);
+        frame.stroke(
+            &curseur,
+            Stroke::default()
+                .with_width(3.0)
+                .with_color(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.65)),
+        );
+        frame.stroke(
+            &curseur,
+            Stroke::default()
+                .with_width(1.6)
+                .with_color(iced::Color::WHITE),
+        );
         vec![frame.into_geometry()]
     }
 }
@@ -318,12 +359,16 @@ pub fn view(state: &crate::app::State, palette: crate::ui::theme::Palette) -> El
     let hex = hsv_vers_hex(picker.teinte, picker.saturation, picker.valeur);
     let (r, g, b) = hsv_vers_rgb(picker.teinte, picker.saturation, picker.valeur);
 
-    let roue = Canvas::new(RoueTeinte)
-        .width(Length::Fixed(TAILLE_ROUE))
-        .height(Length::Fixed(TAILLE_ROUE));
+    let roue = Canvas::new(RoueTeinte {
+        teinte: picker.teinte,
+    })
+    .width(Length::Fixed(TAILLE_ROUE))
+    .height(Length::Fixed(TAILLE_ROUE));
 
     let carre = Canvas::new(CarreSatVal {
         teinte: picker.teinte,
+        saturation: picker.saturation,
+        valeur: picker.valeur,
     })
     .width(Length::Fixed(COTE_CARRE))
     .height(Length::Fixed(COTE_CARRE));
@@ -408,22 +453,42 @@ pub fn view(state: &crate::app::State, palette: crate::ui::theme::Palette) -> El
         "Couleur du texte"
     };
 
-    let gestes = column![
-        theme::separateur_horizontal(palette),
-        row![
-            theme::action_secondaire(palette, "Mémoriser", Message::PickerCouleurEnregistrer),
-            Space::new().width(Length::Fill),
-            theme::action_secondaire(palette, "Annuler", Message::PickerCouleurFermer),
-            theme::action_principale(palette, "Appliquer", Some(Message::PickerCouleurAppliquer)),
-        ]
+    let pour_document =
+        picker.callout.is_none() && picker.champ.is_none() && picker.reglage.is_none();
+    let mut ligne_pied = row![]
         .spacing(theme::jetons::PAS)
-        .align_y(iced::Alignment::Center),
-        palette
-            .label("« Mémoriser » garde la couleur dans la barre d'outils ; « Appliquer » l'utilise ici.")
-            .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
-    ]
-    .spacing(8);
+        .align_y(iced::Alignment::Center);
+    if pour_document {
+        ligne_pied = ligne_pied.push(theme::action_secondaire(
+            palette,
+            "Mémoriser",
+            Message::PickerCouleurEnregistrer,
+        ));
+    }
+    ligne_pied = ligne_pied
+        .push(Space::new().width(Length::Fill))
+        .push(theme::action_secondaire(
+            palette,
+            "Annuler",
+            Message::PickerCouleurFermer,
+        ))
+        .push(theme::action_principale(
+            palette,
+            "Appliquer",
+            Some(Message::PickerCouleurAppliquer),
+        ));
+
+    let mut gestes = column![theme::separateur_horizontal(palette), ligne_pied].spacing(8);
+    if pour_document {
+        gestes = gestes.push(
+            palette
+                .label(
+                    "« Mémoriser » garde la couleur dans la barre d'outils ; « Appliquer » l'utilise ici.",
+                )
+                .size(theme::jetons::DETAIL)
+                .color(palette.text_muted),
+        );
+    }
 
     let carte = column![
         theme::entete_dialogue(palette, titre, None::<&str>),

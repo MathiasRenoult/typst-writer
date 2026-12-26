@@ -1,7 +1,6 @@
 //! Les modes de la fenêtre : édition, rendu, Typst.
 
-use crate::app::{Message, State};
-use crate::app::{compile_task, generer_le_pdf_du_rendu};
+use crate::app::{Message, State, assurer_rendu_a_jour};
 use iced::Task;
 
 /// Traite les messages de ce domaine. La porte d'activation et la garde
@@ -17,31 +16,20 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 crate::app::state::ModeVue::Typst => crate::app::state::ModeVue::Edition,
             };
             fermer_la_recherche_de_l_autre_mode(state);
-            let reprise = entrer_dans_la_vue(state);
 
-            // La bascule vers la vue rendu régénère systématiquement le PDF
-            // (bug-report-9) : l'aperçu affiche le fichier livré, il doit
-            // donc être neuf — jamais l'export d'une session précédente.
+            // La bascule vers la vue rendu garantit que la toute dernière version
+            // du document est compilée, exportée et rendue (sans jamais
+            // conserver un PDF ou une compilation antérieure). On installe
+            // d'abord l'état rendu disponible avant de reprendre la position.
             if state.mode == crate::app::state::ModeVue::Rendu
                 && ancien != crate::app::state::ModeVue::Rendu
             {
-                let pdf = generer_le_pdf_du_rendu(state);
-
-                // Le texte affiché suit l'édition : au basculement, on
-                // compile d'entrée si le rendu est périmé — jamais l'image
-                // d'une frappe d'avant (bug-report-10, 6.2).
-                let empreinte = state.compilation_fingerprint();
-                let frache = state.render.pending || state.render.content == empreinte;
-
-                return if frache {
-                    Task::batch([pdf, reprise])
-                } else {
-                    state.render.pending = true;
-                    Task::batch([pdf, compile_task(state), reprise])
-                };
+                let rendu = assurer_rendu_a_jour(state, true);
+                let reprise = entrer_dans_la_vue(state);
+                return Task::batch([rendu, reprise]);
             }
 
-            reprise
+            entrer_dans_la_vue(state)
         }
 
         Message::ModeTypst => {
@@ -114,15 +102,22 @@ fn entrer_dans_la_vue(state: &mut State) -> Task<Message> {
                 state.render.reprise_apercu = true;
                 crate::app::restaurer_l_apercu(state)
             } else if let Some(page) = crate::app::page_de_lecture(state) {
-                // Avant la première composition, la page est retenue et sera
-                // appliquée par `RenderDone` quand le sommaire existera.
-                state.render.reprise_page = Some(page);
+                // Si le document est déjà en mémoire, le défilement s'applique
+                // tout de suite ; sinon il reste en attente pour `RenderDone`.
+                state.render.reprise_page = if state.render.document.is_some() {
+                    None
+                } else {
+                    Some(page)
+                };
                 state.render.reprise_apres_compilation = false;
                 crate::app::scroll_preview_to_page(state, page)
             } else {
-                // Aucun sommaire encore : la correspondance sera calculée dès
-                // la compilation terminée, à partir de la ligne de lecture.
-                state.render.reprise_apres_compilation = true;
+                // Aucun sommaire encore : si une compilation est encore attendue,
+                // la correspondance sera calculée dès son retour. Si le document
+                // déjà prêt ne contient tout simplement aucun titre, ne pas
+                // laisser l'indicateur bloqué sur une reprise qui n'arrivera plus.
+                state.render.reprise_apres_compilation =
+                    state.render.document.is_none() || state.render.pending;
                 Task::none()
             }
         }

@@ -70,28 +70,107 @@ struct Chapitre {
 
 type Table = HashMap<(String, u32), Chapitre>;
 
+fn lire_entree_zip(archive: &'static [u8], entree: &str) -> Vec<u8> {
+    use std::io::Read;
+    let cursor = std::io::Cursor::new(archive);
+    let mut zip = zip::ZipArchive::new(cursor).expect("archive biblique valide");
+    let mut fichier = zip.by_name(entree).expect("entrée biblique présente");
+    let mut octets = Vec::new();
+    fichier
+        .read_to_end(&mut octets)
+        .expect("lecture de la traduction biblique");
+    octets
+}
+
+fn parser_table_jsonl(brut: &[u8]) -> Table {
+    let mut table = HashMap::new();
+    for ligne in brut.split(|b| *b == b'\n') {
+        if ligne.is_empty() {
+            continue;
+        }
+        let chapitre: Chapitre = serde_json::from_slice(ligne).expect("un chapitre lisible");
+        table.insert((chapitre.livre.clone(), chapitre.chapitre), chapitre);
+    }
+    table
+}
+
+fn archive_et_prefixe(t: Traduction) -> Option<(&'static [u8], &'static str)> {
+    match t {
+        Traduction::Crampon => Some((
+            include_bytes!("../../../vendor/bible-fr/CRAMPON.zip"),
+            "CRAMPON",
+        )),
+        Traduction::LxxGiguet => Some((
+            include_bytes!("../../../vendor/bible-fr/LXX_GIGUET.zip"),
+            "LXX_GIGUET",
+        )),
+        Traduction::Martin => Some((
+            include_bytes!("../../../vendor/bible-fr/MARTIN.zip"),
+            "MARTIN",
+        )),
+        Traduction::Web => Some((include_bytes!("../../../vendor/bible-en/WEB.zip"), "WEB")),
+        Traduction::Kjv => Some((include_bytes!("../../../vendor/bible-en/KJV.zip"), "KJV")),
+        Traduction::Asv => Some((include_bytes!("../../../vendor/bible-en/ASV.zip"), "ASV")),
+        Traduction::Kjva => Some((include_bytes!("../../../vendor/bible-en/KJVA.zip"), "KJVA")),
+        Traduction::Gnt => Some((include_bytes!("../../../vendor/bible-orig/GNT.zip"), "GNT")),
+        Traduction::Wlc => Some((include_bytes!("../../../vendor/bible-orig/WLC.zip"), "WLC")),
+        Traduction::Lxx => Some((include_bytes!("../../../vendor/bible-orig/LXX.zip"), "LXX")),
+        Traduction::Lsg | Traduction::Darby | Traduction::Externe(_) => None,
+    }
+}
+
 fn chapitres(t: Traduction) -> Option<&'static Table> {
     static LSG: OnceLock<Table> = OnceLock::new();
     static DARBY: OnceLock<Table> = OnceLock::new();
-    let (cache, brut): (&OnceLock<Table>, &'static [u8]) = match t {
-        Traduction::Lsg => (&LSG, include_bytes!("../../../vendor/bible-fr/LSG.jsonl")),
-        Traduction::Darby => (
-            &DARBY,
-            include_bytes!("../../../vendor/bible-fr/DARBY.jsonl"),
-        ),
-        Traduction::Externe(_) => return None,
-    };
-    Some(cache.get_or_init(|| {
-        let mut table = HashMap::new();
-        for ligne in brut.split(|b| *b == b'\n') {
-            if ligne.is_empty() {
-                continue;
-            }
-            let chapitre: Chapitre = serde_json::from_slice(ligne).expect("un chapitre lisible");
-            table.insert((chapitre.livre.clone(), chapitre.chapitre), chapitre);
+    static CRAMPON: OnceLock<Table> = OnceLock::new();
+    static LXX_GIGUET: OnceLock<Table> = OnceLock::new();
+    static MARTIN: OnceLock<Table> = OnceLock::new();
+    static WEB: OnceLock<Table> = OnceLock::new();
+    static KJV: OnceLock<Table> = OnceLock::new();
+    static ASV: OnceLock<Table> = OnceLock::new();
+    static KJVA: OnceLock<Table> = OnceLock::new();
+    static GNT: OnceLock<Table> = OnceLock::new();
+    static WLC: OnceLock<Table> = OnceLock::new();
+    static LXX: OnceLock<Table> = OnceLock::new();
+
+    match t {
+        Traduction::Lsg => Some(LSG.get_or_init(|| {
+            parser_table_jsonl(include_bytes!("../../../vendor/bible-fr/LSG.jsonl"))
+        })),
+        Traduction::Darby => Some(DARBY.get_or_init(|| {
+            parser_table_jsonl(include_bytes!("../../../vendor/bible-fr/DARBY.jsonl"))
+        })),
+        Traduction::Crampon
+        | Traduction::LxxGiguet
+        | Traduction::Martin
+        | Traduction::Web
+        | Traduction::Kjv
+        | Traduction::Asv
+        | Traduction::Kjva
+        | Traduction::Gnt
+        | Traduction::Wlc
+        | Traduction::Lxx => {
+            let cache = match t {
+                Traduction::Crampon => &CRAMPON,
+                Traduction::LxxGiguet => &LXX_GIGUET,
+                Traduction::Martin => &MARTIN,
+                Traduction::Web => &WEB,
+                Traduction::Kjv => &KJV,
+                Traduction::Asv => &ASV,
+                Traduction::Kjva => &KJVA,
+                Traduction::Gnt => &GNT,
+                Traduction::Wlc => &WLC,
+                Traduction::Lxx => &LXX,
+                _ => unreachable!(),
+            };
+            let (archive, prefixe) = archive_et_prefixe(t)?;
+            Some(cache.get_or_init(|| {
+                let brut = lire_entree_zip(archive, &format!("{prefixe}.jsonl"));
+                parser_table_jsonl(&brut)
+            }))
         }
-        table
-    }))
+        Traduction::Externe(_) => None,
+    }
 }
 
 /// Les versets d'un chapitre d'une version ajoutée, déjà filtrés.
@@ -164,6 +243,31 @@ pub fn versets(reference: &Reference, traduction: Traduction) -> Vec<(u32, Strin
     sortie
 }
 
+/// Numéros de chapitres disponibles pour un livre donné dans une traduction.
+pub fn chapitres_du_livre(livre_osis: &str, traduction: Traduction) -> Vec<u32> {
+    if let Some(table) = chapitres(traduction) {
+        let mut numeros: Vec<u32> = table
+            .keys()
+            .filter(|(osis, _)| osis == livre_osis)
+            .map(|(_, ch)| *ch)
+            .collect();
+        numeros.sort_unstable();
+        return numeros;
+    }
+    // Pour une version externe, explorer les chapitres disponibles séquentiellement.
+    if let Traduction::Externe(index) = traduction {
+        let mut numeros = Vec::new();
+        for ch in 1..=150 {
+            let r = Reference::chapitres(livre_osis, ch, ch);
+            if !versets_externes(&r, index).is_empty() {
+                numeros.push(ch);
+            }
+        }
+        return numeros;
+    }
+    Vec::new()
+}
+
 /// Les livres connus de la traduction (leurs noms et abréviations).
 ///
 /// Les traductions embarquées ne contiennent que les 66 livres canoniques ;
@@ -181,13 +285,32 @@ pub fn livres(traduction: Traduction) -> Vec<LivreConnu> {
             .collect();
     }
 
-    let brut: &'static [u8] = match traduction {
-        Traduction::Lsg => include_bytes!("../../../vendor/bible-fr/LSG-livres.json"),
-        Traduction::Darby => include_bytes!("../../../vendor/bible-fr/DARBY-livres.json"),
+    let mut livres: Vec<LivreConnu> = match traduction {
+        Traduction::Lsg => {
+            serde_json::from_slice(include_bytes!("../../../vendor/bible-fr/LSG-livres.json"))
+                .expect("les livres sont lisibles")
+        }
+        Traduction::Darby => {
+            serde_json::from_slice(include_bytes!("../../../vendor/bible-fr/DARBY-livres.json"))
+                .expect("les livres sont lisibles")
+        }
+        Traduction::Crampon
+        | Traduction::LxxGiguet
+        | Traduction::Martin
+        | Traduction::Web
+        | Traduction::Kjv
+        | Traduction::Asv
+        | Traduction::Kjva
+        | Traduction::Gnt
+        | Traduction::Wlc
+        | Traduction::Lxx => {
+            let (archive, prefixe) =
+                archive_et_prefixe(traduction).expect("archive embarquée présente");
+            let brut = lire_entree_zip(archive, &format!("{prefixe}-livres.json"));
+            serde_json::from_slice(&brut).expect("les livres sont lisibles")
+        }
         Traduction::Externe(_) => unreachable!("les versions ajoutées sont traitées plus haut"),
     };
-    let mut livres: Vec<LivreConnu> =
-        serde_json::from_slice(brut).expect("les livres sont lisibles");
 
     for (osis, nom, abreviation) in crate::langage::references::livres_hors_canon() {
         if !livres.iter().any(|livre| livre.osis == osis) {
@@ -426,7 +549,7 @@ const LIVRES_ANCIEN: &[&str] = &[
 /// (en octets, `debut` inclus, `fin` exclue) et ses références.
 ///
 /// Le texte est balayé de gauche à droite ; la première forme `{{…}}` qui
-/// contient `offset` (comparé à `debut..=fin`) et dont au moins un membre se
+/// contient `offset` (comparé à `debut..fin`) et dont au moins un membre se
 /// lit est rendue. Les membres sont séparés par `;`. `None` hors de toute
 /// forme, ou si aucun membre n'est une référence valide.
 pub fn reference_au(texte: &str, offset: usize) -> Option<(usize, usize, Vec<Reference>)> {
@@ -438,7 +561,7 @@ pub fn reference_au(texte: &str, offset: usize) -> Option<(usize, usize, Vec<Ref
             && let Some(fin) = texte[debut + 2..].find("}}")
         {
             let fin = debut + 2 + fin + 2;
-            if offset >= debut && offset <= fin {
+            if offset >= debut && offset < fin {
                 let contenu = &texte[debut + 2..fin - 2];
                 if let Some((references, _)) = lire_groupe_de_balise(contenu)
                     && !references.is_empty()
@@ -591,12 +714,23 @@ pub fn position_reference(
 }
 
 /// L'extrait que le survol montre : les versets d'un groupe de références,
-/// dans la traduction demandée, avec sa mention. C'est le contenu de la
-/// bulle — au-delà de quelques lignes, elle tronque proprement.
+/// dans la traduction demandée, avec sa mention.
 pub fn extrait(references: &[Reference], traduction: Traduction) -> String {
+    extrait_limite(references, traduction, None)
+}
+
+/// Comme [`extrait`], mais borné à `max_versets` versets lorsque précisé
+/// (utile pour garder une bulle de prévisualisation compacte).
+pub fn extrait_limite(
+    references: &[Reference],
+    traduction: Traduction,
+    max_versets: Option<usize>,
+) -> String {
     let mut sortie = String::new();
     let mut utilisees: Vec<Traduction> = Vec::new();
-    for reference in references {
+    let mut comptes = 0usize;
+    let mut tronque = false;
+    'boucle: for reference in references {
         // Une traduction écrite dans la citation gagne sur la consultation.
         let traduction = reference.traduction.unwrap_or(traduction);
         if !utilisees.contains(&traduction) {
@@ -608,20 +742,33 @@ pub fn extrait(references: &[Reference], traduction: Traduction) -> String {
                 portion.chapitre = chapitre;
                 portion.chapitre_fin = chapitre;
                 for (numero, texte) in versets(&portion, traduction) {
+                    if max_versets.is_some_and(|max| comptes >= max) {
+                        tronque = true;
+                        break 'boucle;
+                    }
                     if !sortie.is_empty() {
                         sortie.push(' ');
                     }
                     sortie.push_str(&format!("({chapitre}:{numero}) {texte}"));
+                    comptes += 1;
                 }
             }
         } else {
             for (numero, texte) in versets(reference, traduction) {
+                if max_versets.is_some_and(|max| comptes >= max) {
+                    tronque = true;
+                    break 'boucle;
+                }
                 if !sortie.is_empty() {
                     sortie.push(' ');
                 }
                 sortie.push_str(&format!("({numero}) {texte}"));
+                comptes += 1;
             }
         }
+    }
+    if tronque {
+        sortie.push_str(" …");
     }
     if sortie.is_empty() {
         sortie.push_str("(aucun verset)");
@@ -689,6 +836,19 @@ mod tests {
             Some(&1),
             "le relevé la retient aussi"
         );
+    }
+
+    /// Deux balises bibliques accolées (`{{Ap 11}}{{2Ch 3:8}}`) ne doivent
+    /// pas provoquer de boucle infinie lors du balayage des statistiques.
+    #[test]
+    fn references_adjacentes_ne_bouclent_pas() {
+        let source = "({{Ap 11}}{{2Ch 3:8}})";
+        let mut stats = Statistiques::default();
+        stats.ajouter(source);
+        assert_eq!(stats.total, 2);
+
+        let rel = releve(source);
+        assert_eq!(rel.len(), 2);
     }
 
     /// La syntaxe choisie fait la référence (la fonctionnalité
@@ -1226,5 +1386,65 @@ mod tests {
             filtrer_livres(&tous, "introuvable").is_empty(),
             "aucun livre ne correspond"
         );
+    }
+
+    #[test]
+    fn toutes_les_traductions_embarquees_et_apocryphes_se_lisent() {
+        let jn316 = Reference::verset("John", 3, 16);
+        for t in [
+            Traduction::Lsg,
+            Traduction::Darby,
+            Traduction::Crampon,
+            Traduction::Martin,
+            Traduction::Web,
+            Traduction::Kjv,
+            Traduction::Asv,
+            Traduction::Kjva,
+        ] {
+            let v = versets(&jn316, t);
+            assert!(!v.is_empty(), "Jean 3:16 manquant dans {}", t.nom());
+            assert!(
+                !livres(t).is_empty(),
+                "liste des livres vide dans {}",
+                t.nom()
+            );
+        }
+
+        // Crampon fournit les 7 deutérocanoniques en français.
+        for osis in ["Tob", "Jdt", "1Macc", "2Macc", "Wis", "Sir", "Bar"] {
+            assert!(
+                !versets(&Reference::verset(osis, 1, 1), Traduction::Crampon).is_empty(),
+                "{osis} 1:1 manquant dans Crampon"
+            );
+        }
+
+        // Septante Giguet 1872 fournit 16 livres apocryphes/deutérocanoniques en français (dont 1 Hénoch, 3-4 Maccabées, Prière de Manassé).
+        for osis in [
+            "1Esd", "Tob", "Jdt", "1Macc", "2Macc", "3Macc", "4Macc", "PrMan", "Wis", "Sir",
+            "PsSol", "Bar", "EpJer", "Sus", "Bel", "1En",
+        ] {
+            assert!(
+                !versets(&Reference::verset(osis, 1, 1), Traduction::LxxGiguet).is_empty(),
+                "{osis} 1:1 manquant dans Septante Giguet"
+            );
+        }
+
+        // KJVA fournit l'ensemble des 14 apocryphes en anglais.
+        for osis in [
+            "1Esd", "2Esd", "Tob", "Jdt", "AddEst", "Wis", "Sir", "Bar", "PrAzar", "Sus", "Bel",
+            "PrMan", "1Macc", "2Macc",
+        ] {
+            assert!(
+                !versets(&Reference::verset(osis, 1, 1), Traduction::Kjva).is_empty(),
+                "{osis} 1:1 manquant dans KJVA"
+            );
+        }
+
+        // Langues originales : GNT (NT grec), WLC (AT hébreu), LXX (AT + deutérocanoniques grecs).
+        assert!(!versets(&Reference::verset("John", 1, 1), Traduction::Gnt).is_empty());
+        assert!(!versets(&Reference::verset("Gen", 1, 1), Traduction::Wlc).is_empty());
+        assert!(!versets(&Reference::verset("Gen", 1, 1), Traduction::Lxx).is_empty());
+        assert!(!versets(&Reference::verset("Tob", 1, 1), Traduction::Lxx).is_empty());
+        assert!(!versets(&Reference::verset("1Macc", 1, 1), Traduction::Lxx).is_empty());
     }
 }

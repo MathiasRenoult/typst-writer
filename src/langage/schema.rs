@@ -61,7 +61,7 @@ pub enum Bloc {
     /// volontaire, qui doit survivre à l'aller-retour et se composer comme
     /// une ligne blanche. Une seule ligne vide sépare deux paragraphes.
     LigneVide,
-    /// Un saut de page : trois sauts de ligne entre deux paragraphes, trois
+    /// Un saut de page explicite (`===` seul sur une ligne).
     /// lignes vides (compatibilité), ou `===` seul sur une ligne.
     SautDePage,
 

@@ -19,11 +19,12 @@ const HAUTEUR_LISTE: f32 = 240.0;
 
 /// Les expressions proposées par la liste ; la valeur `None` est le nom
 /// simple par défaut.
-const EXPRESSIONS: [&str; 5] = [
+const EXPRESSIONS: [&str; 6] = [
     "Selon les normes (défaut)",
     "Nom simple",
     "Nom complet",
     "Alias",
+    "Image",
     "Champs personnalisés",
 ];
 
@@ -37,6 +38,8 @@ pub fn view(state: &State) -> Element<'_, Message> {
         panneau,
         &state.plugins.personnes.portee_entrees,
         state.plugins.personnes.portee,
+        &state.project.dir,
+        &state.plugins.personnes.telechargements_en_cours,
         state.resolved.palette,
         state.window_size,
     )
@@ -46,6 +49,8 @@ fn fenetre<'a>(
     panneau: &'a PersonnePanneau,
     entrees: &'a [crate::project::personnes::EntreePersonne],
     portee: crate::plugins::personnes::Portee,
+    projet: &std::path::Path,
+    telechargements_en_cours: &std::collections::HashSet<(std::path::PathBuf, String)>,
     palette: Palette,
     fenetre: iced::Size,
 ) -> Element<'a, Message> {
@@ -205,6 +210,28 @@ fn fenetre<'a>(
         "variantes",
         palette,
     ));
+    let en_telechargement = telechargements_en_cours
+        .contains(&(projet.to_path_buf(), panneau.edition.cle.trim().to_string()));
+    formulaire = formulaire.push(
+        row![
+            palette
+                .label("Image")
+                .size(theme::jetons::DETAIL)
+                .width(Length::Fixed(150.0)),
+            crate::ui::personnes::bloc_image(
+                &panneau.edition.image,
+                projet,
+                en_telechargement,
+                palette,
+                |valeur| Message::PersonnePanneauChamp("image".to_string(), valeur),
+                Message::PersonnePanneauEnregistrer,
+                Message::PersonnePanneauChoisirImage,
+                Message::PersonnePanneauChamp("image".to_string(), String::new()),
+            ),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Start),
+    );
 
     let expression = expression_libelle(&panneau.expression);
     let options_expression = EXPRESSIONS
@@ -238,6 +265,7 @@ fn fenetre<'a>(
         .texte()
         .unwrap_or_else(|erreur| format!("— {erreur}"));
 
+    let modification = panneau.remplacement.is_some();
     let pied = row![
         theme::action_secondaire(
             palette,
@@ -246,14 +274,26 @@ fn fenetre<'a>(
         ),
         Space::new().width(Length::Fill),
         theme::action_secondaire(palette, "Annuler", Message::PersonnePanneauFermer),
-        theme::action_principale(palette, "Insérer", Some(Message::PersonnePanneauInserer)),
+        theme::action_principale(
+            palette,
+            if modification {
+                "Enregistrer"
+            } else {
+                "Insérer"
+            },
+            Some(Message::PersonnePanneauInserer),
+        ),
     ]
     .spacing(theme::jetons::PAS)
     .align_y(Alignment::Center);
 
     let entete = theme::entete_dialogue(
         palette,
-        "Insérer une personne",
+        if modification {
+            "Modifier la personne citée"
+        } else {
+            "Insérer une personne"
+        },
         Some("Choisissez une fiche du registre ou créez-en une."),
     );
 
@@ -290,9 +330,9 @@ fn fenetre<'a>(
         expression_libre,
         palette
             .label(
-                "Formes : complet, simple, alias. Champs : nom, naissance, \
-                 mort, dates, qualite, séparés par +. auto applique les règles \
-                 de première mention.",
+                "Formes : complet, simple, alias, image (ou image largeur=5cm). \
+                 Champs : nom, naissance, mort, dates, qualite, séparés par +. \
+                 auto applique les règles de première mention.",
             )
             .size(theme::jetons::CHAPEAU)
             .color(palette.text_muted),
@@ -362,6 +402,7 @@ fn expression_libelle(expression: &str) -> &'static str {
         "simple" => "Nom simple",
         "complet" => "Nom complet",
         "alias" => "Alias",
+        "image" => "Image",
         _ => "Champs personnalisés",
     }
 }
@@ -371,6 +412,7 @@ fn expression_code(libelle: &str) -> &'static str {
         "Nom simple" => "simple",
         "Nom complet" => "complet",
         "Alias" => "alias",
+        "Image" => "image",
         "Champs personnalisés" => "",
         _ => "",
     }

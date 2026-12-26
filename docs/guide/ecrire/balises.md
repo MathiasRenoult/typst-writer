@@ -19,7 +19,8 @@ inconnue ou incomplète ne produit rien : elle ne casse pas la compilation.
 
 Les options de `{{g}}` et `{{p}}` se cumulent : `{{g sdo majuscule pluriel}}`,
 `{{p augustin|complet}}`, `{{p augustin|alias}}`, `{{p augustin|auto}}`,
-`{{p augustin|nom+dates}}`.
+`{{p augustin|nom+dates}}`, ou `{{p augustin|image}}` pour insérer le portrait
+de la fiche (téléchargé automatiquement si lié à une URL).
 
 ## Références bibliques
 
@@ -42,7 +43,7 @@ ou du suffixe `|long` / `|court`.
 | `{{t}}` | tableau sans titre, à compléter |
 | `{{t "Titre"}}` | tableau avec légende et ancre |
 | `{{e type=note titre="Note"\|contenu}}` | encadré compact |
-| `{{callout note "Titre"}}` | habille le bloc de citation qui suit |
+| `{{callout note "Titre"}}` | encadré habillant le bloc de citation qui suit |
 | `{{garde}}` … `{{/garde}}` | pages liminaires sans numéro |
 | `{{place haut}}` … `{{/place}}` | groupe de blocs placé sur la page |
 | `{{gr type=barre titre="Titre"}}` | graphique simple, données `label \| valeur` |

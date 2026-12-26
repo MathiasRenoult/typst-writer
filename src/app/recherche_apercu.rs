@@ -61,9 +61,11 @@ impl RechercheApercu {
         }
     }
 
-    /// Le libellé du compteur `3/17`.
+    /// Le libellé du compteur `3/17` (vide si aucune requête).
     pub fn compteur(&self) -> String {
-        if self.resultats.is_empty() {
+        if self.motif.trim().is_empty() {
+            String::new()
+        } else if self.resultats.is_empty() {
             "0/0".to_string()
         } else {
             format!("{}/{}", self.courante + 1, self.resultats.len())

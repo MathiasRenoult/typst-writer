@@ -201,6 +201,8 @@ impl State {
             outils_insertion: session.outils_insertion,
             comptage: session.comptage,
             compteur_ouvert: false,
+            orthographe: session.orthographe.clone(),
+            correcteur: crate::editor::orthographe::CorrecteurOrthographe::default(),
             mode: crate::app::state::ModeVue::default(),
             vignettes: Vec::new(),
             vignettes_empreintes: std::collections::HashMap::new(),
@@ -226,7 +228,6 @@ impl State {
             personnes_section_replie: false,
             projets_etage: "Mon étagère".to_string(),
             note_dialogue: None,
-            extension: None,
             chart: None,
             callout: None,
             geste_confirme: false,
@@ -269,6 +270,8 @@ impl State {
             palette: None,
             balise_dialogue: None,
             menu_contextuel: None,
+            wiktionnaire_infobulle: None,
+            wiktionnaire_requete: 0,
             rendus_partages: Default::default(),
             reglages: Default::default(),
             norme_document: String::new(),
@@ -339,6 +342,12 @@ impl State {
         if state.accueil.is_none() && state.mode == state::ModeVue::Edition {
             let _ = palette::redonner_le_clavier(&mut state);
         }
+        if state.verrou.is_some() {
+            let doc_principal = state.project.dir.join("document.tw");
+            if doc_principal.exists() {
+                crate::project::recuperer_temporaires_perdus(&state.project.dir, &doc_principal);
+            }
+        }
         state.save_session();
 
         state
@@ -393,6 +402,7 @@ impl State {
             crate::plugins::glossaire::Glossaire::charger(&self.project.dir).entrees;
         self.plugins.personnes.entrees =
             crate::project::personnes::Personnes::charger(&self.project.dir).entrees;
+        self.plugins.personnes.images_a_verifier = true;
 
         // Le fichier de normes porte aussi le paramétrage des plugins :
         // l'interface, l'éditeur et les plugins suivent le document ouvert.
@@ -435,7 +445,6 @@ impl State {
 
         if changement_de_projet {
             self.plugins.bible.reference_cliquee = None;
-            self.plugins.bible.edition = None;
             self.plugins.bible.survol = None;
             self.plugins.bible.survol_candidat = None;
             self.plugins.bibliographie.edition = None;
@@ -451,13 +460,15 @@ impl State {
         let activation = &self.reglages.fonctionnalites;
         if !activation.actif(crate::base::valeurs::CLE_REFERENCES_BIBLIQUES) {
             self.plugins.bible.panneau = None;
-            self.plugins.bible.edition = None;
+            self.plugins.bible.navigateur = None;
             self.plugins.bible.reference_cliquee = None;
             self.plugins.bible.survol = None;
             self.plugins.bible.survol_candidat = None;
         }
         if !activation.actif(crate::base::valeurs::CLE_BIBLIOGRAPHIE) {
             self.plugins.bibliographie.edition = None;
+            self.composeur = None;
+            self.liaison = None;
         }
         if !activation.actif(crate::base::valeurs::CLE_GLOSSAIRE) {
             self.plugins.glossaire.fenetre = false;
@@ -467,6 +478,13 @@ impl State {
             self.plugins.personnes.fenetre = false;
             self.plugins.personnes.edition = None;
             self.plugins.personnes.panneau = None;
+            self.plugins.personnes.completion = None;
+        }
+        if !activation.actif(crate::base::valeurs::CLE_GRAPHIQUES) {
+            self.chart = None;
+        }
+        if !activation.actif(crate::base::valeurs::CLE_CALLOUTS) {
+            self.callout = None;
         }
 
         self.plugins_pour = Some(crate::app::state::ConfigurationAppliquee {
@@ -608,6 +626,7 @@ impl State {
             outils_insertion: self.outils_insertion,
             accueil_vu: self.accueil.is_none(),
             comptage: self.comptage,
+            orthographe: self.orthographe.clone(),
         });
     }
 
@@ -746,6 +765,15 @@ impl State {
 
     /// Écrit le contenu courant et enregistre la session.
     fn persist(&mut self) -> bool {
+        self.persist_interne(true)
+    }
+
+    /// Comme [`persist`], mais déclenche l'instantané `.tw` (60 s) hors du fil d'UI.
+    fn persist_async_instantane(&mut self) -> bool {
+        self.persist_interne(false)
+    }
+
+    fn persist_interne(&mut self, instantane_synchrone: bool) -> bool {
         // Sans verrou, rien ne s'écrit : deux instances ne se dévorent
         // jamais leur texte. La raison a été dite au démarrage.
         if self.verrou.is_none() && !self.espace.verrous.contains_key(&self.project.dir) {
@@ -759,7 +787,11 @@ impl State {
         match self.sauvegarder_document(&chemin, false) {
             Ok(()) => {
                 self.save_session();
-                self.ecrire_l_instantane();
+                if instantane_synchrone {
+                    self.ecrire_l_instantane();
+                } else {
+                    self.planifier_instantane_async();
+                }
                 true
             }
             Err(SauvegardeRefusee::Conflit(empreinte)) => {
@@ -772,6 +804,28 @@ impl State {
                 )));
                 false
             }
+        }
+    }
+
+    /// Planifie l'instantané `.tw` (au plus une fois par minute) en arrière-plan.
+    fn planifier_instantane_async(&mut self) {
+        #[cfg(test)]
+        {
+            self.ecrire_l_instantane();
+        }
+        #[cfg(not(test))]
+        {
+            const INTERVALLE: std::time::Duration = std::time::Duration::from_secs(60);
+            if let Some(dernier) = self.dernier_instantane
+                && dernier.elapsed() < INTERVALLE
+            {
+                return;
+            }
+            self.dernier_instantane = Some(std::time::Instant::now());
+            let dir = self.project.dir.clone();
+            std::thread::spawn(move || {
+                let _ = crate::project::portable::instantane(&dir);
+            });
         }
     }
 
@@ -949,7 +1003,7 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 /// Les routeurs passent donc après les deux gardes : un message de plugin
 /// qui écrit ne contourne jamais la lecture seule.
 fn update_interne(state: &mut State, message: Message) -> Task<Message> {
-    if state.menu_contextuel.is_some()
+    if (state.menu_contextuel.is_some() || state.wiktionnaire_infobulle.is_some())
         && matches!(
             &message,
             Message::ProjetsVue
@@ -977,6 +1031,7 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         )
     {
         state.menu_contextuel = None;
+        state.wiktionnaire_infobulle = None;
     }
 
     // La palette est un petit domaine autonome : elle reçoit ses messages
@@ -987,8 +1042,31 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
 
     // Un add-on désactivé ne reçoit plus ses messages : la vue disparaît,
     // et ce qui resterait branché se tait.
+    if matches!(message, Message::PersonneImageTelechargee { .. }) {
+        return routeur::personnes::traiter(state, message);
+    }
+
+    // Un add-on désactivé ne reçoit plus ses messages d'action : la vue
+    // disparaît, et ce qui resterait branché se tait. En revanche, fermer ou
+    // annuler une modale déjà ouverte reste toujours permis (jamais piégé).
+    let est_fermeture_modale = matches!(
+        message,
+        Message::BiblePanneauFermer
+            | Message::BibleNavigateurFermer
+            | Message::GlossaireFenetreFermer
+            | Message::EditionGlossaireFermer
+            | Message::PersonnesFenetreFermer
+            | Message::PersonnePanneauFermer
+            | Message::PersonneCompletionFermer
+            | Message::EditionPersonneFermer
+            | Message::EditionReferenceFermer
+            | Message::ZoteroLiaisonFermer
+            | Message::CalloutFermer
+            | Message::ChartFermer
+    );
     if let Some(cle) = message.plugin()
         && !state.reglages.fonctionnalites.actif(cle)
+        && !est_fermeture_modale
     {
         return Task::none();
     }
@@ -1009,11 +1087,14 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::PersonnePanneauEnregistrer
         | Message::PersonnePanneauInserer
         | Message::PersonneCompletionAccepter(_)
+        | Message::EditionPersonneImageChoisie(Some(_))
+        | Message::PersonnePanneauImageChoisie(Some(_))
         | Message::EditionPersonneEnregistrer
         | Message::ImageChoisie(Some(_))
         | Message::StyleCslChoisi(_)
         | Message::StyleZoteroChoisi(_)
         | Message::StyleParentTelecharger
+        | Message::StyleParentTelecharge(..)
         | Message::BibImporte(Some(_))
         | Message::MiseEnPageAppliquer
         | Message::NormesAppliquerAuDocument(_)
@@ -1038,7 +1119,6 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::BibleIndexInserer
         | Message::BiblePanneauInserer
         | Message::BiblePassage(_)
-        | Message::BibleEditionEnregistrer
         | Message::BibliographieSectionInserer
         | Message::GlossaireSectionInserer
         | Message::GlossaireInserer(_)
@@ -1051,7 +1131,6 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::TableauSupprimerColonne
         | Message::TableauDeplacer(_)
         | Message::TableauAlignerEntete
-        | Message::MenuContextuelFermer
         | Message::BeautifierTableaux
         | Message::ChartInserer
         | Message::CalloutInserer
@@ -1070,12 +1149,12 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
             crate::app::message::MenuContextuelAction::Copier
                 | crate::app::message::MenuContextuelAction::ToutSelectionner
                 | crate::app::message::MenuContextuelAction::Rechercher
+                | crate::app::message::MenuContextuelAction::OrthographeAjouterDictionnaire(_)
+                | crate::app::message::MenuContextuelAction::OrthographeIgnorerSession(_)
+                | crate::app::message::MenuContextuelAction::OrthographeWiktionnaire(_)
+                | crate::app::message::MenuContextuelAction::WiktionnaireApercu(_)
         ),
-        Message::Editor(
-            iced_code_editor::Message::Tab
-            | iced_code_editor::Message::FocusNavigationShiftTab
-            | iced_code_editor::Message::Enter,
-        ) => true,
+        Message::Editor(iced_code_editor::Message::Tab | iced_code_editor::Message::Enter) => true,
         Message::Editor(message) => crate::editor::EditorState::message_may_change_content(message),
         Message::FileOpened(Some((chemin, _))) => {
             !crate::project::same_file(chemin, &state.project.main)
@@ -1122,20 +1201,34 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
 
     // Les routeurs de domaine passent après la garde : un message de plugin
     // qui écrit dans le projet ne contourne jamais la lecture seule.
-    match message.plugin() {
-        Some(crate::base::valeurs::CLE_GLOSSAIRE) => {
-            return routeur::glossaire::traiter(state, message);
+    if !matches!(
+        message,
+        Message::PersonnesSectionReplier
+            | Message::ZoteroLierOuvrir
+            | Message::ZoteroCollections(_)
+            | Message::ZoteroChoisir(_, _)
+            | Message::ZoteroExport(_, _, _, _)
+            | Message::ZoteroActiverApi
+            | Message::ZoteroSynchroniser
+            | Message::ZoteroDelier
+            | Message::ZoteroLiaisonFermer
+            | Message::ZoteroRecherche(_)
+    ) {
+        match message.plugin() {
+            Some(crate::base::valeurs::CLE_GLOSSAIRE) => {
+                return routeur::glossaire::traiter(state, message);
+            }
+            Some(crate::base::valeurs::CLE_PERSONNES) => {
+                return routeur::personnes::traiter(state, message);
+            }
+            Some(crate::base::valeurs::CLE_REFERENCES_BIBLIQUES) => {
+                return routeur::bible::traiter(state, message);
+            }
+            Some(crate::base::valeurs::CLE_BIBLIOGRAPHIE) => {
+                return routeur::bibliographie::traiter(state, message);
+            }
+            _ => {}
         }
-        Some(crate::base::valeurs::CLE_PERSONNES) => {
-            return routeur::personnes::traiter(state, message);
-        }
-        Some(crate::base::valeurs::CLE_REFERENCES_BIBLIQUES) => {
-            return routeur::bible::traiter(state, message);
-        }
-        Some(crate::base::valeurs::CLE_BIBLIOGRAPHIE) => {
-            return routeur::bibliographie::traiter(state, message);
-        }
-        _ => {}
     }
 
     if matches!(
@@ -1152,6 +1245,7 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
             | Message::CorbeilleChoisir(_)
             | Message::CorbeilleRestaurer
             | Message::CorbeilleDossier
+            | Message::CorbeilleVider
     ) {
         return routeur::aide::traiter(state, message);
     }
@@ -1229,6 +1323,7 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
             | Message::EtagereBrouillon(_)
             | Message::EtagereDefinir(_, _)
             | Message::ProjetSupprimer(_)
+            | Message::ProjetDupliquer(_)
     ) {
         return routeur::projets::traiter(state, message);
     }
@@ -1455,6 +1550,29 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
 
+        Message::ReessayerVerrou => {
+            if state.verrou.is_some() {
+                state.note = Some(crate::app::state::Note::info(
+                    "Ce document est déjà ouvert en écriture.".to_string(),
+                ));
+                return Task::none();
+            }
+            match crate::project::Verrou::prendre(&state.project.dir) {
+                Ok(verrou) => {
+                    state.verrou = Some(verrou);
+                    state.note = Some(crate::app::state::Note::info(
+                        "Verrou repris : le document est modifiable.".to_string(),
+                    ));
+                }
+                Err(probleme) => {
+                    state.note = Some(crate::app::state::Note::erreur(format!(
+                        "Impossible de reprendre le verrou : {probleme}"
+                    )));
+                }
+            }
+            Task::none()
+        }
+
         Message::SurvolProjet(dir) => {
             state.survol_projet = dir;
             Task::none()
@@ -1590,9 +1708,29 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::CompteurFermer
         | Message::CompteurMode(_)
         | Message::CompteurOption(_)
-        | Message::CompteurPrereglage(_) => {
-            crate::app::routeur::parametres::traiter(state, message)
-        }
+        | Message::CompteurPrereglage(_)
+        | Message::OrthographeBasculer
+        | Message::OrthographeLangue(_)
+        | Message::OrthographeBasculeRepetitions
+        | Message::OrthographeBasculeMajuscules
+        | Message::OrthographeBasculeTypographie
+        | Message::OrthographeSaisieDictionnaire(_)
+        | Message::OrthographeAjouterDictionnaire(_)
+        | Message::OrthographeRetirerDictionnaire(_)
+        | Message::OrthographeWiktionnaire(_)
+        | Message::WiktionnaireApercu { .. }
+        | Message::WiktionnaireCharge { .. }
+        | Message::WiktionnaireFermer => crate::app::routeur::parametres::traiter(state, message),
+        Message::OrthographeCorriger { .. }
+        | Message::OrthographeRemplacerTout { .. }
+        | Message::OrthographeIgnorerSession(_)
+        | Message::OrthographeSuivante
+        | Message::OrthographePrecedente
+        | Message::OrthographeCorrigerPremiere
+        | Message::OrthographeAjouterPremiere
+        | Message::OrthographePasserPremiere
+        | Message::WiktionnaireMotCurseur
+        | Message::WiktionnaireOuvrirCurseur => crate::app::saisie::update(state, message),
 
         // Les réglages de la mise en page et les métadonnées ont leur module.
         Message::MiseEnPageOuvrir
@@ -1660,11 +1798,6 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::ExportMarkdownStandardChoisi(_)
         | Message::ExportDocx
         | Message::ChapterOpened(..)
-        | Message::ExtensionAnnuler
-        | Message::ExtensionChoisir(..)
-        | Message::ExtensionInserer
-        | Message::ExtensionOuvrir
-        | Message::ExtensionParam(..)
         | Message::CalloutFermer
         | Message::CalloutInserer
         | Message::CalloutOuvrir
@@ -1689,6 +1822,7 @@ fn update_interne(state: &mut State, message: Message) -> Task<Message> {
         | Message::SommaireInserer
         | Message::StyleCslChoisi(..)
         | Message::StyleParentTelecharger
+        | Message::StyleParentTelecharge(..)
         | Message::StyleZoteroChoisi(..)
         | Message::OpenProject(..)
         | Message::NoteInserer
@@ -1854,7 +1988,7 @@ fn recherche(state: &mut State, message: Message) -> Task<Message> {
                 state.render.recherche_apercu.ouvrir();
                 return iced::widget::operation::focus(crate::ui::preview::id_recherche_apercu());
             }
-            let mut initial = crate::app::recherche::Recherche::default();
+            let mut initial = state.recherche.clone().unwrap_or_default();
             if let Some(selection) = state.editor.editor.selected_text() {
                 let s = selection.trim();
                 if !s.is_empty() && !s.contains('\n') && s.len() <= 120 {
@@ -2089,7 +2223,6 @@ pub(crate) fn rafraichir_la_recherche(state: &mut State) -> Task<Message> {
             etat.generation = etat.generation.wrapping_add(1);
             let generation = etat.generation;
             etat.jeton.store(generation, Ordering::Relaxed);
-            etat.resultats_projet.clear();
             etat.erreur = None;
             (generation, etat.jeton.clone())
         };
@@ -2410,7 +2543,7 @@ pub(crate) fn liaison_zotero(state: &mut State, message: Message) -> Task<Messag
             match crate::zotero::activer_l_api_locale() {
                 Ok(profils) => {
                     state.note = Some(crate::app::state::Note::info(format!(
-                        "Réglage posé dans {} profil(s) : redémarrez Zotero — ou cochez la                          case dans Zotero → Réglages → Avancé — puis « Réessayer ».",
+                        "Réglage posé dans {} profil(s) : redémarrez Zotero — ou cochez la case dans Zotero → Réglages → Avancé — puis « Réessayer ».",
                         profils.len()
                     )));
 
@@ -2616,6 +2749,7 @@ pub(crate) fn liaison_zotero(state: &mut State, message: Message) -> Task<Messag
 
         Message::ZoteroLiaisonFermer => {
             state.liaison = None;
+            state.editor.editor.request_focus();
             Task::none()
         }
 
@@ -2666,6 +2800,8 @@ struct Situation {
     glossaire_fiche: bool,
     /// La fenêtre des personnes citées est ouverte.
     personnes: bool,
+    /// La fenêtre des normes / plugins est ouverte.
+    mise_en_page: bool,
     /// La fiche d'une personne est ouverte.
     personnes_fiche: bool,
     /// Le panneau d'insertion d'une personne est ouvert.
@@ -2684,16 +2820,13 @@ struct Situation {
     liaison: bool,
     /// Le panneau de la note de bas de page — `Échap` annule.
     note: bool,
-    /// Le composeur d'extension — `Échap` annule.
-    extension: bool,
     /// Le panneau d'un graphique — `Échap` le ferme.
     chart: bool,
     /// Le panneau d'un callout — `Échap` le ferme.
     callout: bool,
     /// Le panneau d'insertion biblique — `Échap` le ferme.
     bible_panneau: bool,
-    /// La fiche flottante d'une référence biblique — `Échap` la ferme.
-    bible_edition: bool,
+    bible_navigateur: bool,
     /// La liste de complétion, le survol — et le mode focus.
     completion: bool,
     survol: bool,
@@ -2725,6 +2858,7 @@ impl Situation {
             glossaire: state.plugins.glossaire.fenetre,
             glossaire_fiche: state.plugins.glossaire.edition.is_some(),
             personnes: state.plugins.personnes.fenetre,
+            mise_en_page: state.mise_en_page.is_some(),
             personnes_fiche: state.plugins.personnes.edition.is_some(),
             personne_panneau: state.plugins.personnes.panneau.is_some(),
             aide: state.aide,
@@ -2735,13 +2869,14 @@ impl Situation {
             recherche_apercu: state.render.recherche_apercu.visible,
             liaison: state.liaison.is_some(),
             note: state.note_dialogue.is_some(),
-            extension: state.extension.is_some(),
             chart: state.chart.is_some(),
             callout: state.callout.is_some(),
             bible_panneau: state.plugins.bible.panneau.is_some(),
-            bible_edition: state.plugins.bible.edition.is_some(),
-            completion: false,
-            survol: false,
+            bible_navigateur: state.plugins.bible.navigateur.is_some(),
+            completion: state.completion.is_some(),
+            survol: state.plugins.bible.survol.is_some()
+                || state.plugins.bible.reference_cliquee.is_some()
+                || state.wiktionnaire_infobulle.is_some(),
             focus: state.layout.focus_mode,
             compteur: state.compteur_ouvert,
             menu_contextuel: state.menu_contextuel.is_some(),
@@ -2917,8 +3052,11 @@ fn plan_touche(
     }
 
     // Le formulaire d'une balise simple : Échap annule, Entrée insère,
-    // Tabulation circule entre les champs.
-    if etat.balise {
+    // Tabulation circule entre les champs. Toutefois, si une couche supérieure
+    // (confirmation ou sélecteur de couleur) est ouverte par-dessus la balise,
+    // elle reçoit prioritairement les touches.
+    if etat.balise && !etat.picker_couleur && !etat.confirmation && !etat.compteur && !etat.palette
+    {
         return match key {
             Key::Named(Named::Escape) => Action::Message(Message::BaliseAnnuler),
             Key::Named(Named::Enter) => Action::Message(Message::BaliseInserer),
@@ -2947,22 +3085,68 @@ fn plan_touche(
         return Action::Rien; // le relais lui donne, ici on ne touche pas.
     }
 
+    // Le navigateur biblique : `Tab` ajoute le passage sélectionné au panier
+    // de la citation en cours, `Échap` referme la fenêtre.
+    if etat.bible_navigateur {
+        return match key {
+            Key::Named(Named::Escape) => Action::Message(Message::BibleNavigateurFermer),
+            Key::Named(Named::Tab) if !modifiers.shift() => {
+                Action::Message(Message::BibleNavigateurAjouterPanier)
+            }
+            Key::Named(Named::Tab) => Action::FocusPrecedent,
+            _ => Action::Rien,
+        };
+    }
+
     // **Le contrat des fenêtres.** Toute fenêtre se conduit de même :
     // `Tabulation` circule, `Maj+Tabulation` revient, `Échap` ferme celle
     // du dessus. Un seul contrat pour toutes — c'est ce qui fait qu'on
     // n'a jamais à chercher comment sortir.
     if etat.fenetre {
+        let modale_au_dessus_de_aide = etat.projet
+            || etat.balise
+            || etat.note
+            || etat.callout
+            || etat.chart
+            || etat.tableau
+            || etat.theme
+            || etat.picker_couleur
+            || etat.confirmation
+            || etat.compteur
+            || etat.accueil;
         return match key {
             Key::Named(Named::Tab) if modifiers.shift() => Action::FocusPrecedent,
             Key::Named(Named::Tab) => Action::FocusSuivant,
             Key::Named(Named::Escape) => Action::Message(fermeture_du_dessus(etat)),
-            Key::Named(Named::F1) => Action::Message(Message::AideBasculer),
+            Key::Named(Named::F1) if !modale_au_dessus_de_aide => {
+                Action::Message(Message::AideBasculer)
+            }
+            Key::Named(Named::Enter) if etat.confirmation => {
+                Action::Message(Message::ConfirmationConfirmer)
+            }
 
             // La fiche de référence est un formulaire : `Entrée` y
             // enregistre. Ailleurs, la touche est aux champs, qui ont la
             // leur par `on_submit`.
-            Key::Named(Named::Enter) if etat.fiche => {
+            Key::Named(Named::Enter) if etat.fiche && !etat.picker_couleur => {
                 Action::Message(Message::EditionReferenceEnregistrer)
+            }
+
+            // Dans la Bibliothèque, Ctrl+N / Ctrl+O restent accessibles.
+            Key::Character(c)
+                if etat.projets
+                    && !etat.projet
+                    && !etat.confirmation
+                    && !etat.normes_lot
+                    && (modifiers.control() || modifiers.logo())
+                    && !modifiers.alt()
+                    && matches!(c.to_lowercase().as_str(), "n" | "o") =>
+            {
+                Action::Message(if c.eq_ignore_ascii_case("n") {
+                    Message::ProjetCreer
+                } else {
+                    Message::OpenFile
+                })
             }
 
             // En recherche, F3 / Ctrl+F / Ctrl+H gardent leur navigation.
@@ -3009,8 +3193,26 @@ fn plan_touche(
                 Message::RecherchePrecedent
             });
         }
+        Key::Named(Named::F2) if modifiers.control() => {
+            return Action::Message(Message::OrthographeBasculer);
+        }
+        Key::Named(Named::F2) if modifiers.shift() => {
+            return Action::Message(Message::OrthographePrecedente);
+        }
+        Key::Named(Named::F2) => return Action::Message(Message::OrthographeSuivante),
+        Key::Named(Named::F10) if modifiers.shift() => {
+            return Action::Message(Message::WiktionnaireOuvrirCurseur);
+        }
+        Key::Named(Named::F10) => return Action::Message(Message::WiktionnaireMotCurseur),
+        Key::Character(c) if modifiers.alt() && !modifiers.control() && !modifiers.shift() => {
+            match c.to_ascii_lowercase().as_str() {
+                "c" => return Action::Message(Message::OrthographeCorrigerPremiere),
+                "d" => return Action::Message(Message::OrthographeAjouterPremiere),
+                "p" => return Action::Message(Message::OrthographePasserPremiere),
+                _ => {}
+            }
+        }
         Key::Named(Named::F11) => return Action::Message(Message::ToggleFocusMode),
-        Key::Named(Named::F12) => return Action::Message(Message::GoToDefinition),
         Key::Named(Named::Escape) => {
             // Ce qui s'est ouvert en dernier se ferme en premier : menu
             // contextuel, puis liste, survol, recherche, mode focus — il y a
@@ -3020,6 +3222,9 @@ fn plan_touche(
             }
             if etat.completion || etat.survol {
                 return Action::Message(Message::CompletionDismiss);
+            }
+            if etat.recherche {
+                return Action::Message(Message::RechercheFermer);
             }
             if etat.recherche_apercu {
                 return Action::Message(Message::RechercheApercuFermer);
@@ -3119,18 +3324,27 @@ fn plan_touche(
         // Les normes du document : `Ctrl+P`, la page. Il n'y a pas
         // d'impression ici — l'export a la sienne.
         "p" => Action::Message(Message::MiseEnPageOuvrir),
-        // Scinder la vue : `\` divise, Maj inverse la direction.
+        // Fermer l'onglet actif : `Ctrl+W`.
+        "w" if !modifiers.shift() => Action::Message(Message::VueFermer(0)),
+        // Scinder la vue : `Ctrl+Maj+D` (droite) / `Ctrl+Maj+H` (bas),
+        // compatibles AZERTY — et alias QWERTY `\` / `Maj+\`.
+        "d" if modifiers.shift() => {
+            Action::Message(Message::Scinder(iced::widget::pane_grid::Edge::Right))
+        }
+        "h" if modifiers.shift() => {
+            Action::Message(Message::Scinder(iced::widget::pane_grid::Edge::Bottom))
+        }
         "\\" if modifiers.shift() => {
             Action::Message(Message::Scinder(iced::widget::pane_grid::Edge::Bottom))
         }
         "\\" => Action::Message(Message::Scinder(iced::widget::pane_grid::Edge::Right)),
-        // Titres : Ctrl+1 à Ctrl+6 insèrent le niveau demandé.
-        "1" => Action::Message(Message::TitreInserer(1)),
-        "2" => Action::Message(Message::TitreInserer(2)),
-        "3" => Action::Message(Message::TitreInserer(3)),
-        "4" => Action::Message(Message::TitreInserer(4)),
-        "5" => Action::Message(Message::TitreInserer(5)),
-        "6" => Action::Message(Message::TitreInserer(6)),
+        // Titres : Ctrl+1 à Ctrl+6 transforment le bloc en titre de niveau N.
+        "1" => Action::Message(Message::Format(crate::app::message::FormatAction::Titre(1))),
+        "2" => Action::Message(Message::Format(crate::app::message::FormatAction::Titre(2))),
+        "3" => Action::Message(Message::Format(crate::app::message::FormatAction::Titre(3))),
+        "4" => Action::Message(Message::Format(crate::app::message::FormatAction::Titre(4))),
+        "5" => Action::Message(Message::Format(crate::app::message::FormatAction::Titre(5))),
+        "6" => Action::Message(Message::Format(crate::app::message::FormatAction::Titre(6))),
         "+" | "=" => Action::Message(Message::PreviewZoomStep(1)),
         "-" => Action::Message(Message::PreviewZoomStep(-1)),
         "0" => Action::Message(Message::PreviewZoom(
@@ -3140,26 +3354,35 @@ fn plan_touche(
     }
 }
 
-/// Le message de fermeture de la fenêtre du dessus de la pile.
+/// Le message de fermeture de la fenêtre du dessus de la pile — ordre
+/// **strictement inverse** de `stack!` dans `src/ui/mod.rs`.
 fn fermeture_du_dessus(etat: Situation) -> Message {
+    if etat.accueil {
+        return Message::AccueilPasser;
+    }
+
+    if etat.palette {
+        return Message::PaletteFermer;
+    }
+
     if etat.compteur {
         return Message::CompteurFermer;
     }
 
-    if etat.accueil {
-        return Message::AccueilPasser;
+    if etat.confirmation {
+        return Message::ConfirmationAnnuler;
     }
 
     if etat.picker_couleur {
         return Message::PickerCouleurFermer;
     }
 
-    if etat.tableau {
-        return Message::TableauAnnuler;
+    if etat.theme {
+        return Message::ThemeEditeurFermer;
     }
 
-    if etat.note {
-        return Message::NoteAnnuler;
+    if etat.tableau {
+        return Message::TableauAnnuler;
     }
 
     if etat.chart {
@@ -3170,16 +3393,12 @@ fn fermeture_du_dessus(etat: Situation) -> Message {
         return Message::CalloutFermer;
     }
 
-    if etat.extension {
-        return Message::ExtensionAnnuler;
+    if etat.note {
+        return Message::NoteAnnuler;
     }
 
-    if etat.confirmation {
-        return Message::ConfirmationAnnuler;
-    }
-
-    if etat.theme {
-        return Message::ThemeEditeurFermer;
+    if etat.balise {
+        return Message::BaliseAnnuler;
     }
 
     if etat.projet {
@@ -3202,16 +3421,16 @@ fn fermeture_du_dessus(etat: Situation) -> Message {
         return Message::PersonnesFenetreFermer;
     }
 
+    if etat.mise_en_page {
+        return Message::MiseEnPageFermer;
+    }
+
     if etat.corbeille {
         return Message::CorbeilleFermer;
     }
 
     if etat.restauration {
         return Message::RestaurationFermer;
-    }
-
-    if etat.recherche {
-        return Message::RechercheFermer;
     }
 
     if etat.liaison {
@@ -3226,8 +3445,8 @@ fn fermeture_du_dessus(etat: Situation) -> Message {
         return Message::GlossaireFenetreFermer;
     }
 
-    if etat.bible_edition {
-        return Message::BibleEditionAnnuler;
+    if etat.bible_navigateur {
+        return Message::BibleNavigateurFermer;
     }
 
     if etat.bible_panneau {
@@ -3250,7 +3469,28 @@ fn fermeture_du_dessus(etat: Situation) -> Message {
         return Message::ProjetsVue;
     }
 
+    if etat.completion {
+        return Message::CompletionDismiss;
+    }
+
+    if etat.recherche {
+        return Message::RechercheFermer;
+    }
+
     Message::MiseEnPageFermer
+}
+
+/// Referme les grands écrans/modales principaux avant d'en ouvrir un autre
+/// (exclusivité mutuelle §1.3).
+pub(crate) fn fermer_ecrans_principaux(state: &mut State) {
+    state.projets_vue = false;
+    state.parametres_vue = false;
+    state.mise_en_page = None;
+    state.aide = false;
+    state.projet_dialogue = None;
+    state.corbeille = None;
+    state.restauration = None;
+    state.compteur_ouvert = false;
 }
 
 /// Quelque fenêtre est-elle ouverte ?
@@ -3262,7 +3502,6 @@ pub(crate) fn fenetre_ouverte(state: &State) -> bool {
         || state.note_dialogue.is_some()
         || state.chart.is_some()
         || state.callout.is_some()
-        || state.extension.is_some()
         || state.projets_vue
         || state.parametres_vue
         || state.normes_lot.is_some()
@@ -3270,10 +3509,10 @@ pub(crate) fn fenetre_ouverte(state: &State) -> bool {
         || state.projet_dialogue.is_some()
         || state.confirmation.is_some()
         || state.aide
-        || state.recherche.is_some()
         || state.restauration.is_some()
         || state.corbeille.is_some()
         || state.liaison.is_some()
+        || state.completion.is_some()
         || state.plugins.bibliographie.edition.is_some()
         || state.plugins.glossaire.fenetre
         || state.plugins.glossaire.edition.is_some()
@@ -3281,7 +3520,7 @@ pub(crate) fn fenetre_ouverte(state: &State) -> bool {
         || state.plugins.personnes.edition.is_some()
         || state.plugins.personnes.panneau.is_some()
         || state.plugins.bible.panneau.is_some()
-        || state.plugins.bible.edition.is_some()
+        || state.plugins.bible.navigateur.is_some()
         || state.mise_en_page.is_some()
 }
 
@@ -3299,7 +3538,6 @@ fn seule_recherche_ouverte(state: &State) -> bool {
         && state.note_dialogue.is_none()
         && state.chart.is_none()
         && state.callout.is_none()
-        && state.extension.is_none()
         && !state.projets_vue
         && !state.parametres_vue
         && state.normes_lot.is_none()
@@ -3317,7 +3555,6 @@ fn seule_recherche_ouverte(state: &State) -> bool {
         && state.plugins.personnes.edition.is_none()
         && state.plugins.personnes.panneau.is_none()
         && state.plugins.bible.panneau.is_none()
-        && state.plugins.bible.edition.is_none()
         && state.mise_en_page.is_none()
 }
 
@@ -3404,11 +3641,7 @@ fn handle_shortcut(
     }
 
     match plan_touche(Situation::de(state), &key, modifiers) {
-        Action::Enregistrer => {
-            state.persist();
-            state.refresh_context();
-            Task::none()
-        }
+        Action::Enregistrer => update(state, Message::SaveFile),
         Action::Message(message) => update(state, message),
         Action::FocusSuivant => iced::widget::operation::focus_next(),
         Action::FocusPrecedent => iced::widget::operation::focus_previous(),
@@ -3562,34 +3795,68 @@ fn rendre_les_fenetres_de_rendu(state: &mut State) -> Option<Task<Message>> {
 
     for id in ids {
         let active = id == state.espace.active;
-        let (mode, compile, pdf, texte) = if active {
+        let (mode, compile, pdf, texte, raster) = if active {
+            let pdf_manquant = state.render.lecteur.is_none()
+                || (!state.render.content.is_empty()
+                    && state.render.lecteur_empreinte.as_deref()
+                        != Some(state.render.content.as_str()));
             (
                 state.mode,
                 state.render.document.is_none() && !state.render.done && !state.render.pending,
                 state.render.document.is_some()
-                    && state.render.lecteur.is_none()
+                    && pdf_manquant
+                    && !state.render.source_modifiee
+                    && !state.render.recompiler
+                    && state.render.errors.is_empty()
                     && !state.render.export_en_cours
                     && !state.render.export_tente,
                 state.render.document.is_some()
                     && !state.render.texte_est_pret(state.render.content.as_str()),
+                state.render.document.is_some()
+                    && !pdf_manquant
+                    && !state.render.source_modifiee
+                    && !state.render.recompiler
+                    && !state.render.pending
+                    && !state.render.compilation_immediate
+                    && !state.render.export_en_cours
+                    && state.render.errors.is_empty()
+                    && state.render.rendering.is_empty()
+                    && state.render.a_des_pages_visibles_en_attente(),
             )
         } else {
             let Some(vue) = state.espace.vues.get(&id) else {
                 continue;
             };
+            let pdf_manquant = vue.render.lecteur.is_none()
+                || (!vue.render.content.is_empty()
+                    && vue.render.lecteur_empreinte.as_deref()
+                        != Some(vue.render.content.as_str()));
             (
                 vue.mode,
                 vue.render.document.is_none() && !vue.render.done && !vue.render.pending,
                 vue.render.document.is_some()
-                    && vue.render.lecteur.is_none()
+                    && pdf_manquant
+                    && !vue.render.source_modifiee
+                    && !vue.render.recompiler
+                    && vue.render.errors.is_empty()
                     && !vue.render.export_en_cours
                     && !vue.render.export_tente,
                 vue.render.document.is_some()
                     && !vue.render.texte_est_pret(vue.render.content.as_str()),
+                vue.render.document.is_some()
+                    && !pdf_manquant
+                    && !vue.render.source_modifiee
+                    && !vue.render.recompiler
+                    && !vue.render.pending
+                    && !vue.render.compilation_immediate
+                    && !vue.render.export_en_cours
+                    && vue.render.errors.is_empty()
+                    && vue.render.rendering.is_empty()
+                    && vue.render.a_des_pages_visibles_en_attente(),
             )
         };
 
-        if mode != crate::app::state::ModeVue::Rendu || (!compile && !pdf && !texte) {
+        if mode != crate::app::state::ModeVue::Rendu || (!compile && !pdf && !texte && !raster) {
             continue;
         }
 
@@ -3604,18 +3871,18 @@ fn rendre_les_fenetres_de_rendu(state: &mut State) -> Option<Task<Message>> {
 
 fn generer_le_pdf_du_rendu(state: &mut State) -> Task<Message> {
     // Le document compilé est déjà là : l'aperçu n'a aucune raison de faire
-    // une seconde compilation Typst pour produire son PDF. La même sortie
-    // s'obtient par `pdf_du_document`, et cette étape est la plus chère du
-    // chemin d'affichage.
-    let document = state.render.document.clone();
-    let empreinte = if document.is_some() {
-        state.render.content.clone()
-    } else {
-        state.compilation_fingerprint()
-    };
+    // une seconde compilation Typst pour produire son PDF, à condition qu'il
+    // décrive bien la version courante du texte (jamais une version périmée).
+    let empreinte = state.compilation_fingerprint();
+    let document = state
+        .render
+        .document
+        .as_ref()
+        .filter(|_| state.render.content == empreinte && !state.render.recompiler)
+        .cloned();
 
     state.render.export_en_cours = true;
-    state.render.export_empreinte = Some(empreinte.clone());
+    state.render.export_empreinte = Some(empreinte);
 
     if let Some(document) = document {
         return Task::perform(
@@ -3628,12 +3895,13 @@ fn generer_le_pdf_du_rendu(state: &mut State) -> Task<Message> {
         );
     }
 
-    // Filet de sécurité pour une vue sans document en mémoire : le chemin
-    // complet compile, exporte et signale ses erreurs comme avant.
+    // Filet de sécurité pour une vue sans document à jour : le chemin complet
+    // compile la version courante, exporte et signale ses erreurs.
     let dir = state.document_dir();
     let (entry, overrides) = state.compilation_unit();
+    let entrees = crate::project::metadonnees::Metadonnees::charger(&state.project.dir).entrees();
     Task::perform(
-        async move { crate::typst::render::render_pdf(&dir, &entry, &overrides) },
+        async move { crate::typst::render::render_pdf_avec_entrees(&dir, &entry, &overrides, &entrees) },
         |octets| {
             Message::PdfApercu(octets.ok_or_else(|| {
                 "La compilation a échoué : corrigez les erreurs signalées dans le panneau."
@@ -3666,6 +3934,39 @@ fn follow_editor_scroll(state: &mut State) -> Task<Message> {
         println!("[vue] suivi : page {}", page + 1);
     }
 
+    // En vue scindée, si une autre vue du même document est ouverte en Rendu,
+    // scroller son panneau Aperçu plutôt que celui de l'éditeur actif.
+    let cle = (state.project.dir.clone(), state.editor.path.clone());
+    let apercu_scinde = if state.mode != crate::app::state::ModeVue::Rendu {
+        state
+            .espace
+            .vues
+            .iter()
+            .find(|(_, vue)| {
+                vue.mode == crate::app::state::ModeVue::Rendu
+                    && (vue.project.dir.clone(), vue.editor.path.clone()) == cle
+            })
+            .map(|(id, _)| *id)
+    } else {
+        None
+    };
+
+    if let Some(id_apercu) = apercu_scinde {
+        let sizes = crate::ui::preview::sizes_de_la_vue(&state.render);
+        if let Some(position) = crate::ui::preview::position_dans_la_vue(&state.render, page) {
+            let offset = crate::ui::preview::scroll_offset_for_page(&sizes, position);
+            return iced::advanced::widget::operate(
+                iced::advanced::widget::operation::scrollable::scroll_to::<Message>(
+                    iced::widget::Id::from(format!("apercu-{id_apercu}")),
+                    iced::advanced::widget::operation::scrollable::AbsoluteOffset {
+                        x: None,
+                        y: Some(offset.max(0.0)),
+                    },
+                ),
+            );
+        }
+    }
+
     scroll_preview_to_page(state, page)
 }
 
@@ -3684,12 +3985,9 @@ pub(crate) fn page_de_lecture(state: &State) -> Option<usize> {
     Some(state.render.outline[index].page)
 }
 
-/// Fait défiler l'aperçu jusqu'à une page.
-///
-/// L'opération est paramétrée par le type de message qu'elle produirait : elle
-/// n'en produit aucun, mais c'est ainsi qu'elle se raccorde à la boucle de
-/// messages.
-pub(crate) fn scroll_preview_to_page(state: &State, page: usize) -> Task<Message> {
+/// Fait défiler l'aperçu jusqu'à une page et synchronise la plage visible
+/// ainsi que la rasterisation sans attendre un `on_scroll` manuel.
+pub(crate) fn scroll_preview_to_page(state: &mut State, page: usize) -> Task<Message> {
     if state.render.document.is_none() {
         return Task::none();
     }
@@ -3704,8 +4002,17 @@ pub(crate) fn scroll_preview_to_page(state: &State, page: usize) -> Task<Message
     let sizes = crate::ui::preview::sizes_de_la_vue(&state.render);
 
     let offset = crate::ui::preview::scroll_offset_for_page(&sizes, position);
+    let maximal = crate::ui::preview::defilement_maximal(&state.render);
+    state.render.scroll.1 = offset.clamp(0.0, maximal);
+    synchroniser_plage_visible(state);
 
-    scroll_preview_to_position(state, offset)
+    let defilement = scroll_preview_to_position(state, offset);
+    let raster = if state.mode == crate::app::state::ModeVue::Rendu {
+        rasterisation::visible(state)
+    } else {
+        Task::none()
+    };
+    Task::batch([defilement, raster])
 }
 
 /// Fait défiler l'aperçu à un décalage absolu donné.
@@ -3723,6 +4030,48 @@ pub(crate) fn scroll_preview_to_position(state: &State, y: f32) -> Task<Message>
             y: Some(y.max(0.0)),
         },
     ))
+}
+
+/// Recalcule `visible` et `visible_exact` depuis la géométrie réelle du
+/// document, la fenêtre mesurée et le défilement courant.
+pub(crate) fn synchroniser_plage_visible(state: &mut State) {
+    let Some(document) = state.render.document.as_deref() else {
+        state.render.visible = None;
+        state.render.visible_exact = None;
+        return;
+    };
+    let total = crate::typst::render::page_count(document);
+    if total == 0 {
+        state.render.visible = None;
+        state.render.visible_exact = None;
+        return;
+    }
+    let maximal = crate::ui::preview::defilement_maximal(&state.render);
+    state.render.scroll.1 = state.render.scroll.1.clamp(0.0, maximal);
+    let box_size = state
+        .render
+        .viewport
+        .unwrap_or_else(crate::ui::preview::default_viewport);
+    let sizes = crate::ui::preview::sizes_de_la_vue(&state.render);
+    let pages = crate::ui::preview::pages_de_la_vue(&state.render);
+    let (d_exact, f_exact) = crate::ui::preview::visible_pages_exact(
+        &sizes,
+        state.render.scroll.1,
+        state.render.scroll.1 + box_size.height,
+    );
+    let (d_vis, f_vis) = crate::ui::preview::visible_pages(
+        &sizes,
+        state.render.scroll.1,
+        state.render.scroll.1 + box_size.height,
+    );
+    state.render.visible_exact = Some((
+        pages.get(d_exact).copied().unwrap_or(0),
+        pages.get(f_exact).copied().unwrap_or(0),
+    ));
+    state.render.visible = Some((
+        pages.get(d_vis).copied().unwrap_or(0),
+        pages.get(f_vis).copied().unwrap_or(0),
+    ));
 }
 
 /// Le message qu'un défilement **demandé par l'application** produirait.
@@ -3751,15 +4100,22 @@ pub(crate) fn apercu_defile(state: &State, y: f32) -> Message {
 }
 
 /// Rend la position verticale de l'aperçu, quand il a déjà été déplacé.
-pub(crate) fn restaurer_l_apercu(state: &State) -> Task<Message> {
+pub(crate) fn restaurer_l_apercu(state: &mut State) -> Task<Message> {
     if state.render.document.is_none() || state.render.fenetre.is_none() {
         return Task::none();
     }
 
-    scroll_preview_to_position(
+    synchroniser_plage_visible(state);
+    let defilement = scroll_preview_to_position(
         state,
         crate::ui::preview::offset_absolu(state.render.scroll.1),
-    )
+    );
+    let raster = if state.mode == crate::app::state::ModeVue::Rendu {
+        rasterisation::visible(state)
+    } else {
+        Task::none()
+    };
+    Task::batch([defilement, raster])
 }
 
 /// Applique un mode de zoom et invalide les images rasterisées à l'ancienne
@@ -4077,14 +4433,275 @@ fn aller_au_lien_interne(state: &mut State, reference: &str) -> Task<Message> {
         .map(Message::Editor)
 }
 
-/// Relance l'aperçu après une écriture des normes.
+/// Met à jour les soulignements discrets du correcteur orthographique si le
+/// tampon ou les réglages ont évolué.
+pub(crate) fn rafraichir_orthographe(state: &mut State) {
+    let est_tw = state.editor.is_intermediate();
+    let revision = state.editor.editor.buffer_revision();
+    let contenu = if est_tw && state.orthographe.actif {
+        state.editor.content()
+    } else {
+        String::new()
+    };
+    if est_tw && state.orthographe.actif {
+        let mut contexte = std::collections::HashSet::new();
+        for p in &state.plugins.personnes.entrees {
+            let champs = [
+                Some(p.nom.as_str()),
+                p.nom_simple.as_deref(),
+                p.alias.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            .chain(p.variantes.iter().map(String::as_str));
+            for champ in champs {
+                for mot in champ.split(|c: char| !c.is_alphabetic() && c != '-' && c != '\'') {
+                    if mot.chars().count() >= 2 {
+                        contexte.insert(mot.to_lowercase());
+                    }
+                }
+            }
+        }
+        let glossaire = crate::project::glossaire::Glossaire::charger(&state.project.dir);
+        for e in glossaire.entrees {
+            for champ in [e.short, e.long, e.plural, e.longplural]
+                .into_iter()
+                .flatten()
+            {
+                for mot in champ.split(|c: char| !c.is_alphabetic() && c != '-' && c != '\'') {
+                    if mot.chars().count() >= 2 {
+                        contexte.insert(mot.to_lowercase());
+                    }
+                }
+            }
+        }
+        state.correcteur.definir_mots_contexte(contexte);
+    }
+    let change =
+        state
+            .correcteur
+            .analyser_si_besoin(&contenu, revision, est_tw, &state.orthographe);
+    if change || state.correcteur.anomalies.is_empty() {
+        let soulignements = state.correcteur.soulignements(&state.resolved.palette);
+        state.editor.set_soulignements_orthographe(soulignements);
+    }
+}
+
+/// Signale à toutes les vues du projet courant que ses sources ou fiches ont
+/// évolué, pour que les indicateurs « en live » et la bascule le sachent sans
+/// attendre le prochain tic.
+pub(crate) fn marquer_source_projet_modifiee(state: &mut State) {
+    let projet = state.project.dir.clone();
+    state.render.source_modifiee = true;
+    for vue in state.espace.vues.values_mut() {
+        if vue.project.dir == projet {
+            vue.render.source_modifiee = true;
+        }
+    }
+}
+
+/// Signale à toutes les vues du projet courant qu'une ressource externe ou un
+/// réglage (normes, métadonnées, plugin…) impose de recompiler.
+pub(crate) fn invalider_rendu_projet(state: &mut State) {
+    let projet = state.project.dir.clone();
+    if !state.render.content.is_empty() {
+        state.rendus_partages.remove(&state.render.content);
+    }
+    state.render.marquer_recompilation();
+    for vue in state.espace.vues.values_mut() {
+        if vue.project.dir == projet {
+            if !vue.render.content.is_empty() {
+                state.rendus_partages.remove(&vue.render.content);
+            }
+            vue.render.marquer_recompilation();
+        }
+    }
+}
+
+/// Lance une compilation unique pour l'empreinte donnée si aucune n'est déjà
+/// en cours ; si une compilation antérieure tourne encore, demande une reprise
+/// immédiate dès son retour.
+pub(crate) fn lancer_compilation(state: &mut State, empreinte: String) -> Task<Message> {
+    let sync = routeur::personnes::synchroniser_images_appelees(state);
+    if state.render.pending {
+        if state.render.derniere_demande.as_deref() != Some(empreinte.as_str())
+            || state.render.recompiler
+        {
+            state.render.compilation_immediate = true;
+            state.render.source_modifiee = true;
+        }
+        return sync;
+    }
+    state.render.pending = true;
+    state.render.derniere_demande = Some(empreinte);
+    state.render.compilation_immediate = false;
+    Task::batch([sync, compile_task(state)])
+}
+
+/// Relance l'aperçu après une écriture des normes, métadonnées ou ressources.
 ///
 /// `pending` seul ne suffit pas : le tick le voit levé et s'arrête, sans
 /// qu'aucune tâche ne travaille — le document restait « en compilation »
-/// jusqu'au redémarrage. Ce raccourci pose le drapeau **avec** la tâche.
+/// jusqu'au redémarrage. On invalide d'abord les caches du projet puis on
+/// démarre ou enchaîne une compilation unique.
 pub(crate) fn relancer_compilation(state: &mut State) -> Task<Message> {
-    state.render.pending = true;
-    compile_task(state)
+    invalider_rendu_projet(state);
+    let empreinte = state.compilation_fingerprint();
+    lancer_compilation(state, empreinte)
+}
+
+/// Régénère le PDF de l'aperçu depuis le dernier document compilé lorsque le
+/// lecteur affiché n'est plus de la même compilation (par exemple parce qu'un
+/// export antérieur a occupé `export_en_cours` pendant la dernière frappe).
+pub(crate) fn regenerer_pdf_si_necessaire(state: &mut State) -> Task<Message> {
+    if state.mode != crate::app::state::ModeVue::Rendu
+        || state.render.export_en_cours
+        || state.render.export_tente
+        || state.render.source_modifiee
+        || state.render.recompiler
+        || !state.render.errors.is_empty()
+    {
+        return Task::none();
+    }
+    let Some(document) = state.render.document.clone() else {
+        return Task::none();
+    };
+    let empreinte = state.render.content.clone();
+    if state.render.lecteur.is_some()
+        && state.render.lecteur_empreinte.as_deref() == Some(empreinte.as_str())
+    {
+        return Task::none();
+    }
+    if let Some(partage) = state.rendus_partages.get(&empreinte)
+        && let Some(lecteur) = &partage.lecteur
+    {
+        state.render.lecteur = Some(lecteur.clone());
+        state.render.lecteur_empreinte = Some(empreinte);
+        state.render.accorder_texte_au_pdf();
+        let total = crate::typst::render::page_count(&document);
+        state.render.invalidate_rasterization(total);
+        return rasterisation::visible(state);
+    }
+
+    state.render.export_en_cours = true;
+    Task::perform(
+        async move { crate::typst::render::pdf_du_document(&document) },
+        move |octets| {
+            Message::PdfDocumentPret(
+                empreinte.clone(),
+                octets.ok_or_else(|| "Le PDF du document n'a pas pu être généré.".to_string()),
+            )
+        },
+    )
+}
+
+/// Garantit qu'une vue de rendu (lors d'un basculement, d'un changement d'onglet,
+/// d'une scission ou de son initialisation) compile et affiche toujours la
+/// toute dernière version du document.
+pub(crate) fn assurer_rendu_a_jour(state: &mut State, depuis_bascule: bool) -> Task<Message> {
+    if state.mode != crate::app::state::ModeVue::Rendu {
+        return Task::none();
+    }
+    if depuis_bascule {
+        state.render.export_tente = false;
+    }
+
+    let empreinte = state.compilation_fingerprint();
+
+    if !state.render.recompiler
+        && !state.render.pending
+        && let Some(partage) = state.rendus_partages.get(&empreinte).cloned()
+        && let Some(doc) = partage.document
+    {
+        let meme_compilation = state.render.content == empreinte && state.render.document.is_some();
+        if !meme_compilation {
+            let total = crate::typst::render::page_count(&doc);
+            state.render.content = empreinte.clone();
+            state.render.done = true;
+            state.render.errors.clear();
+            state.render.warnings.clear();
+            state.render.source_modifiee = false;
+            state.render.seen.clear();
+            state.render.changed_at = None;
+            state.render.derniere_demande = None;
+            state.render.document = Some(doc);
+            synchroniser_plage_visible(state);
+            state.render.rendering.clear();
+            state.render.page_cache.retain(|index, _| *index < total);
+            state.render.invalidate_rasterization(total);
+            if state.render.outline.is_empty() {
+                state.render.outline = sommaire_de_la_source(
+                    state.editor.path.clone().unwrap_or_default(),
+                    &state.editor.content(),
+                );
+            }
+        } else {
+            state.render.source_modifiee = false;
+            synchroniser_plage_visible(state);
+        }
+        if let Some(lecteur) = partage.lecteur
+            && state.render.lecteur_empreinte.as_deref() != Some(empreinte.as_str())
+        {
+            state.render.lecteur = Some(lecteur);
+            state.render.lecteur_empreinte = Some(empreinte.clone());
+            state.render.accorder_texte_au_pdf();
+            let total = state
+                .render
+                .document
+                .as_deref()
+                .map_or(0, crate::typst::render::page_count);
+            synchroniser_plage_visible(state);
+            state.render.invalidate_rasterization(total);
+        }
+    }
+
+    let compile_a_jour = !state.render.recompiler
+        && state.render.content == empreinte
+        && (state.render.document.is_some()
+            || (state.render.done && !state.render.errors.is_empty() && !depuis_bascule));
+
+    let mut taches = Vec::new();
+
+    if !compile_a_jour {
+        state.render.source_modifiee = state.render.content != empreinte || state.render.recompiler;
+        taches.push(lancer_compilation(state, empreinte));
+
+        // Tant qu'aucun document compilé n'existe encore (`document.is_none()`),
+        // la bascule génère le PDF en parallèle sur la version courante. En
+        // revanche, si `document` contient une version **antérieure**, on
+        // n'exporte jamais ce vieux document : `RenderDone` exportera la
+        // nouvelle version dès la fin de sa compilation.
+        if depuis_bascule && state.render.document.is_none() && !state.render.export_en_cours {
+            taches.push(generer_le_pdf_du_rendu(state));
+        }
+
+        return Task::batch(taches);
+    }
+
+    state.render.source_modifiee = false;
+    state.render.changed_at = None;
+    state.render.seen.clear();
+
+    if let Some(document) = state.render.document.clone() {
+        if !state.render.texte_est_pret(&empreinte) {
+            state.render.texte_en_cours = Some(empreinte.clone());
+            taches.push(rendu::extraire_texte(document, empreinte.clone()));
+        }
+
+        let pdf_manquant = state.render.lecteur.is_none()
+            || state.render.lecteur_empreinte.as_deref() != Some(empreinte.as_str());
+        if pdf_manquant && !state.render.export_en_cours && !state.render.export_tente {
+            taches.push(if depuis_bascule {
+                generer_le_pdf_du_rendu(state)
+            } else {
+                regenerer_pdf_si_necessaire(state)
+            });
+        } else if !pdf_manquant {
+            taches.push(rasterisation::visible(state));
+        }
+    }
+
+    Task::batch(taches)
 }
 
 /// Lance la compilation du document (moteur Typst en bibliothèque).
@@ -4130,13 +4747,41 @@ fn subscription_timer(state: &State) -> Subscription<Message> {
         && state.render.words_depuis.is_none_or(|depuis| {
             depuis.elapsed() >= std::time::Duration::from_millis(crate::app::state::IDLE_DELAY_MS)
         });
+    let rendu_actif_ou_attente = |render: &crate::app::state::RenderState| {
+        render.pending
+            || render.export_en_cours
+            || render.changed_at.is_some()
+            || render.source_modifiee
+            || render.recompiler
+            || render.compilation_immediate
+            || !render.done
+            || render.lecteur_empreinte.as_deref() != Some(render.content.as_str())
+            || (render.document.is_some() && render.lecteur.is_none())
+            || render.reprise_apercu
+            || render.reprise_apres_compilation
+            || render.reprise_page.is_some()
+            || render.a_des_pages_visibles_en_attente()
+    };
+    let rendu_occupe = (state.mode == crate::app::state::ModeVue::Rendu
+        && rendu_actif_ou_attente(&state.render))
+        || state.espace.grille.iter().any(|(_, panneau)| {
+            panneau
+                .onglets
+                .get(panneau.actif)
+                .and_then(|id| state.espace.vues.get(id))
+                .is_some_and(|vue| {
+                    vue.mode == crate::app::state::ModeVue::Rendu
+                        && rendu_actif_ou_attente(&vue.render)
+                })
+        });
     let attend = state.render.pending
         || mots_dus
         || state.render.zoom_depuis.is_some()
+        || rendu_occupe
         || (rendu
             && (state.render.changed_at.is_some()
-                || !state.render.done
-                || (state.render.document.is_some() && state.render.lecteur.is_none())))
+                || state.render.source_modifiee
+                || state.render.recompiler))
         || state.plugins.bible.survol_candidat.is_some();
 
     let intervalle = if attend {
@@ -4243,6 +4888,7 @@ fn message_evenement(event: Event, status: Status) -> Option<Message> {
         Event::Keyboard(keyboard::Event::KeyPressed {
             key,
             modified_key,
+            physical_key,
             modifiers,
             ..
         }) => {
@@ -4252,6 +4898,13 @@ fn message_evenement(event: Event, status: Status) -> Option<Message> {
                     && matches!(m.as_str(), "1" | "2" | "3" | "4" | "5" | "6" | "0")
                 {
                     touche = keyboard::Key::Character(m.clone());
+                } else if matches!(
+                    physical_key,
+                    keyboard::key::Physical::Code(keyboard::key::Code::Digit6)
+                ) {
+                    // Sur Linux/Windows AZERTY, la touche physique 6 produit `-`
+                    // sans Maj : ne pas la confondre avec le dézoom `Ctrl+-`.
+                    touche = keyboard::Key::Character("6".into());
                 } else if let keyboard::Key::Character(ref c) = touche {
                     let normalise = match c.as_str() {
                         "&" => Some("1"),
@@ -4614,6 +5267,63 @@ mod tests {
         iced::keyboard::Key::Named(n)
     }
 
+    #[test]
+    fn z_order_fermeture_du_dessus_respecte_la_pile() {
+        use iced::keyboard::{Key, Modifiers, key::Named};
+
+        // `picker_couleur` ouvert au-dessus de `balise` reçoit Échap en premier.
+        let etat_balise_picker = Situation {
+            balise: true,
+            picker_couleur: true,
+            fenetre: true,
+            ..Default::default()
+        };
+        assert!(matches!(
+            plan_touche(
+                etat_balise_picker,
+                &Key::Named(Named::Escape),
+                Modifiers::empty()
+            ),
+            Action::Message(Message::PickerCouleurFermer)
+        ));
+
+        // `confirmation` au-dessus de `tableau` reçoit Échap et Entrée.
+        let etat_confirm_tableau = Situation {
+            confirmation: true,
+            tableau: true,
+            fenetre: true,
+            ..Default::default()
+        };
+        assert!(matches!(
+            plan_touche(
+                etat_confirm_tableau,
+                &Key::Named(Named::Escape),
+                Modifiers::empty()
+            ),
+            Action::Message(Message::ConfirmationAnnuler)
+        ));
+        assert!(matches!(
+            plan_touche(
+                etat_confirm_tableau,
+                &Key::Named(Named::Enter),
+                Modifiers::empty()
+            ),
+            Action::Message(Message::ConfirmationConfirmer)
+        ));
+
+        // `mise_en_page` modale se ferme avant `recherche` non modale.
+        let etat_reglages_recherche = Situation {
+            mise_en_page: true,
+            recherche: true,
+            fenetre: true,
+            ..Default::default()
+        };
+        assert!(matches!(
+            fermeture_du_dessus(etat_reglages_recherche),
+            Message::MiseEnPageFermer
+        ));
+    }
+
     /// F1 ouvre la carte des raccourcis — et rien ne l'en empêche.
     #[test]
     fn f1_ouvre_la_carte_partout() {
@@ -4725,7 +5435,7 @@ mod tests {
 
         let edition_biblique = Situation {
             fenetre: true,
-            bible_edition: true,
+            bible_panneau: true,
             ..Situation::default()
         };
         assert!(matches!(
@@ -4734,7 +5444,7 @@ mod tests {
                 &nomme(iced::keyboard::key::Named::Escape),
                 iced::keyboard::Modifiers::empty()
             ),
-            Action::Message(Message::BibleEditionAnnuler)
+            Action::Message(Message::BiblePanneauFermer)
         ));
     }
 
@@ -5145,7 +5855,7 @@ mod tests_plan_touche {
         ));
         assert!(matches!(
             plan_touche(etat, &touche("1"), Modifiers::CTRL),
-            Action::Message(Message::TitreInserer(1))
+            Action::Message(Message::Format(crate::app::message::FormatAction::Titre(1)))
         ));
         assert!(matches!(
             plan_touche(etat, &Key::Named(Named::F1), Modifiers::empty()),

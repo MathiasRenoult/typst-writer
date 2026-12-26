@@ -942,14 +942,23 @@ mod tests_interruption {
 /// Le projet entier dans un seul `.tw` : le document, et ses pièces
 /// embarquées — c'est le transfert en un fichier (bug-report-7, point 3).
 pub fn exporter_tw(dir: &Path) -> Result<String, String> {
+    let document = std::fs::read_to_string(dir.join("document.tw"))
+        .or_else(|_| std::fs::read_to_string(dir.join("main.typ")))
+        .unwrap_or_default();
+    exporter_tw_avec_source(dir, &document)
+}
+
+/// Comme [`exporter_tw`], mais embarque la source fournie en mémoire
+/// (utile pour exporter le contenu courant de l'éditeur sans sauvegarde préalable).
+pub fn exporter_tw_avec_source(dir: &Path, source_en_memoire: &str) -> Result<String, String> {
     let mut fichier = crate::langage::portable::FichierPortable {
-        document: std::fs::read_to_string(dir.join("document.tw"))
-            .or_else(|_| std::fs::read_to_string(dir.join("main.typ")))
-            .unwrap_or_default(),
+        document: source_en_memoire.to_string(),
         meta: crate::project::metadonnees::Metadonnees::charger(dir).paires,
         normes: std::fs::read_to_string(dir.join(crate::mise_en_page::REGLAGES))
             .unwrap_or_default(),
         bibliographie: std::fs::read_to_string(dir.join("references.bib")).unwrap_or_default(),
+        bibliographie_zotero: std::fs::read_to_string(dir.join("references-zotero.bib"))
+            .unwrap_or_default(),
         glossaire: std::fs::read_to_string(crate::project::glossaire::Glossaire::chemin(dir))
             .unwrap_or_default(),
         ..Default::default()
@@ -989,8 +998,14 @@ pub fn exporter_tw(dir: &Path) -> Result<String, String> {
     // Ce qui appartient à l'exécution n'y entre pas : le verrou d'une
     // instance, les métadonnées (déjà dans `@meta`), et les fichiers que
     // l'application régénère à l'ouverture.
-    const HORS_INSTANTANE: &[&str] =
-        &["verrou", "metadonnees.toml", "mise-en-page.typ", "main.typ"];
+    const HORS_INSTANTANE: &[&str] = &[
+        "verrou",
+        ".verrou-natif",
+        "metadonnees.toml",
+        "glossaire.toml",
+        "mise-en-page.typ",
+        "main.typ",
+    ];
 
     for (relatif, chemin) in fichiers_du_projet(dir)? {
         if HORS_INSTANTANE.contains(&relatif.as_str()) {
@@ -1054,6 +1069,13 @@ pub fn importer_tw(texte: &str, dir: &Path) -> Result<(), String> {
     if !fichier.bibliographie.trim().is_empty() {
         std::fs::write(dir.join("references.bib"), &fichier.bibliographie)
             .map_err(|e| e.to_string())?;
+    }
+    if !fichier.bibliographie_zotero.trim().is_empty() {
+        std::fs::write(
+            dir.join("references-zotero.bib"),
+            &fichier.bibliographie_zotero,
+        )
+        .map_err(|e| e.to_string())?;
     }
     if !fichier.glossaire.trim().is_empty() {
         std::fs::write(
@@ -1198,6 +1220,18 @@ pub fn extraire_projet(texte: &str, source: &Path, projets: &Path) -> Result<Pat
             let connue = connue.canonicalize().unwrap_or(connue);
 
             if connue == source {
+                // Si le fichier .tw sur disque est plus récent que document.tw
+                // extrait, on ré-extrait pour ne jamais rouvrir une copie périmée.
+                let mtime_tw = std::fs::metadata(&source).and_then(|m| m.modified()).ok();
+                let mtime_doc = std::fs::metadata(dir.join("document.tw"))
+                    .and_then(|m| m.modified())
+                    .ok();
+                let plus_recent =
+                    matches!((mtime_tw, mtime_doc), (Some(tw), Some(doc)) if tw > doc);
+                if !plus_recent {
+                    return Ok(dir);
+                }
+                let _ = importer_tw(texte, &dir);
                 return Ok(dir);
             }
         }

@@ -119,6 +119,9 @@ pub enum CommandeId {
     ExporterProjetPortable,
     OuvrirDossierDonnees,
     SauverSous,
+    NavigateurBiblique,
+    OrthographeSuivante,
+    OrthographePrecedente,
     // Mise en forme du texte.
     Gras,
     Italique,
@@ -174,6 +177,21 @@ pub enum CommandeId {
     ImporterGraphique,
     BasculerApercu,
     SuiviApercu,
+    ScinderDroite,
+    ScinderBas,
+    FermerOnglet,
+    DupliquerVue,
+    OngletSuivant,
+    PanneauSuivant,
+    RechercherRemplacer,
+    RestaurerVersion,
+    Corbeille,
+    Sauvegardes,
+    CompteurMots,
+    ZoomPlus,
+    ZoomMoins,
+    ZoomAjuster,
+    DefinirModele,
     // Plugins.
     PluginBibliographie,
     PluginGlossaire,
@@ -244,6 +262,7 @@ pub enum SnippetId {
     PersonneComplete,
     PersonneAlias,
     PersonneAuto,
+    PersonneImage,
     GlossairePluriel,
     GlossaireMajuscule,
     GlossaireMajusculePluriel,
@@ -307,8 +326,8 @@ pub const COMMANDES: &[Commande] = &[
     },
     Commande {
         id: CommandeId::Ouvrir,
-        titre: "Importer un document .typ",
-        description: "Ouvrir un fichier Typst dans le projet",
+        titre: "Ouvrir / Importer un document",
+        description: "Ouvrir un document .tw ou .typ dans le projet",
         alias: &["open", "ouvrir", "importer typ", "typ"],
         categorie: Categorie::Fichier,
         icone: Icone::Dossier,
@@ -323,7 +342,7 @@ pub const COMMANDES: &[Commande] = &[
         categorie: Categorie::Projet,
         icone: Icone::Bibliotheque,
         raccourci: None,
-        action: Action::Message(|| Message::NewProject),
+        action: Action::Message(|| Message::ProjetCreer),
     },
     Commande {
         id: CommandeId::ExporterPdf,
@@ -404,6 +423,36 @@ pub const COMMANDES: &[Commande] = &[
         icone: Icone::Parametres,
         raccourci: Some("Ctrl+,"),
         action: Action::Message(|| Message::ParametresOuvrir),
+    },
+    Commande {
+        id: CommandeId::NavigateurBiblique,
+        titre: "Navigateur biblique",
+        description: "Lire, comparer des versions, insérer une citation et voir les statistiques",
+        alias: &["bible", "navigateur", "verset", "comparer", "statistiques"],
+        categorie: Categorie::Insertion,
+        icone: Icone::Bible,
+        raccourci: None,
+        action: Action::Message(|| Message::BibleNavigateurOuvrir),
+    },
+    Commande {
+        id: CommandeId::OrthographeSuivante,
+        titre: "Faute d'orthographe suivante",
+        description: "Aller à la prochaine anomalie détectée",
+        alias: &["orthographe", "faute", "suivante", "spell"],
+        categorie: Categorie::Recherche,
+        icone: Icone::Recherche,
+        raccourci: Some("F2"),
+        action: Action::Message(|| Message::OrthographeSuivante),
+    },
+    Commande {
+        id: CommandeId::OrthographePrecedente,
+        titre: "Faute d'orthographe précédente",
+        description: "Revenir à l'anomalie précédente",
+        alias: &["orthographe", "faute", "precedente", "spell"],
+        categorie: Categorie::Recherche,
+        icone: Icone::Recherche,
+        raccourci: Some("Maj+F2"),
+        action: Action::Message(|| Message::OrthographePrecedente),
     },
     Commande {
         id: CommandeId::Recherche,
@@ -1097,6 +1146,158 @@ pub const COMMANDES: &[Commande] = &[
         action: Action::Message(|| Message::TogglePreviewSync),
     },
     Commande {
+        id: CommandeId::ScinderDroite,
+        titre: "Scinder la vue à droite",
+        description: "Ouvrir un second panneau côte à côte",
+        alias: &["scinder", "split", "droite", "panneau"],
+        categorie: Categorie::Affichage,
+        icone: Icone::Panneau,
+        raccourci: Some("Ctrl+Maj+D"),
+        action: Action::Message(|| Message::Scinder(iced::widget::pane_grid::Edge::Right)),
+    },
+    Commande {
+        id: CommandeId::ScinderBas,
+        titre: "Scinder la vue en bas",
+        description: "Ouvrir un second panneau l'un sous l'autre",
+        alias: &["scinder", "split", "bas", "horizontal"],
+        categorie: Categorie::Affichage,
+        icone: Icone::Panneau,
+        raccourci: Some("Ctrl+Maj+H"),
+        action: Action::Message(|| Message::Scinder(iced::widget::pane_grid::Edge::Bottom)),
+    },
+    Commande {
+        id: CommandeId::FermerOnglet,
+        titre: "Fermer l'onglet actif",
+        description: "Enregistrer puis fermer l'onglet courant",
+        alias: &["fermer", "onglet", "close"],
+        categorie: Categorie::Affichage,
+        icone: Icone::Fichier,
+        raccourci: Some("Ctrl+W"),
+        action: Action::Message(|| Message::VueFermer(0)),
+    },
+    Commande {
+        id: CommandeId::DupliquerVue,
+        titre: "Dupliquer la vue",
+        description: "Ouvrir une seconde vue du document actif",
+        alias: &["dupliquer", "vue", "onglet"],
+        categorie: Categorie::Affichage,
+        icone: Icone::Panneau,
+        raccourci: None,
+        action: Action::Message(|| Message::VueDupliquer),
+    },
+    Commande {
+        id: CommandeId::OngletSuivant,
+        titre: "Onglet suivant",
+        description: "Basculer vers l'onglet suivant du panneau actif",
+        alias: &["onglet", "suivant", "tab"],
+        categorie: Categorie::Affichage,
+        icone: Icone::Panneau,
+        raccourci: Some("Ctrl+Tab"),
+        action: Action::Message(|| Message::OngletSuivant),
+    },
+    Commande {
+        id: CommandeId::PanneauSuivant,
+        titre: "Panneau suivant",
+        description: "Déplacer le focus vers le panneau suivant",
+        alias: &["panneau", "focus", "split"],
+        categorie: Categorie::Affichage,
+        icone: Icone::Panneau,
+        raccourci: Some("Ctrl+Maj+Tab"),
+        action: Action::Message(|| Message::PanneauSuivant),
+    },
+    Commande {
+        id: CommandeId::RechercherRemplacer,
+        titre: "Rechercher et remplacer",
+        description: "Ouvrir la recherche avec le champ de remplacement",
+        alias: &["remplacer", "replace", "chercher"],
+        categorie: Categorie::Recherche,
+        icone: Icone::Recherche,
+        raccourci: Some("Ctrl+H"),
+        action: Action::Message(|| Message::RechercheOuvrirRemplacer),
+    },
+    Commande {
+        id: CommandeId::RestaurerVersion,
+        titre: "Restaurer une version antérieure",
+        description: "Parcourir les sauvegardes automatiques du document",
+        alias: &["restaurer", "version", "historique", "sauvegarde"],
+        categorie: Categorie::Projet,
+        icone: Icone::Fichier,
+        raccourci: None,
+        action: Action::Message(|| Message::RestaurationOuvrir),
+    },
+    Commande {
+        id: CommandeId::Corbeille,
+        titre: "Ouvrir la corbeille",
+        description: "Retrouver et restaurer un projet ou fichier supprimé",
+        alias: &["corbeille", "suppressions", "trash"],
+        categorie: Categorie::Projet,
+        icone: Icone::Dossier,
+        raccourci: None,
+        action: Action::Message(|| Message::CorbeilleOuvrir),
+    },
+    Commande {
+        id: CommandeId::Sauvegardes,
+        titre: "Ouvrir les sauvegardes du projet",
+        description: "Afficher le dossier des copies locales",
+        alias: &["sauvegardes", "backup"],
+        categorie: Categorie::Projet,
+        icone: Icone::Dossier,
+        raccourci: None,
+        action: Action::Message(|| Message::OuvrirSauvegardes),
+    },
+    Commande {
+        id: CommandeId::CompteurMots,
+        titre: "Compteur de mots",
+        description: "Afficher le détail et personnaliser le comptage",
+        alias: &["mots", "compteur", "volume", "stats"],
+        categorie: Categorie::Aide,
+        icone: Icone::Texte,
+        raccourci: None,
+        action: Action::Message(|| Message::CompteurBasculer),
+    },
+    Commande {
+        id: CommandeId::ZoomPlus,
+        titre: "Zoom avant (aperçu)",
+        description: "Agrandir les pages du rendu PDF",
+        alias: &["zoom", "agrandir", "plus"],
+        categorie: Categorie::Affichage,
+        icone: Icone::Mode,
+        raccourci: Some("Ctrl+="),
+        action: Action::Message(|| Message::PreviewZoomStep(1)),
+    },
+    Commande {
+        id: CommandeId::ZoomMoins,
+        titre: "Zoom arrière (aperçu)",
+        description: "Réduire les pages du rendu PDF",
+        alias: &["zoom", "reduire", "moins"],
+        categorie: Categorie::Affichage,
+        icone: Icone::Mode,
+        raccourci: Some("Ctrl+-"),
+        action: Action::Message(|| Message::PreviewZoomStep(-1)),
+    },
+    Commande {
+        id: CommandeId::ZoomAjuster,
+        titre: "Ajuster le zoom à la largeur",
+        description: "Rétablir le zoom adapté à la largeur du panneau",
+        alias: &["zoom", "ajuster", "largeur", "reset"],
+        categorie: Categorie::Affichage,
+        icone: Icone::Mode,
+        raccourci: Some("Ctrl+0"),
+        action: Action::Message(|| {
+            Message::PreviewZoom(crate::app::state::PreviewZoomMode::FitWidth)
+        }),
+    },
+    Commande {
+        id: CommandeId::DefinirModele,
+        titre: "Définir comme modèle de projet",
+        description: "Marquer ou retirer ce projet de la liste des modèles",
+        alias: &["modele", "template", "projet"],
+        categorie: Categorie::Projet,
+        icone: Icone::Bibliotheque,
+        raccourci: None,
+        action: Action::Message(|| Message::ProjetModeleBascule),
+    },
+    Commande {
         id: CommandeId::PluginBibliographie,
         titre: "Activer ou désactiver la bibliographie",
         description: "Brancher ou débrancher le plugin bibliographie",
@@ -1539,6 +1740,13 @@ pub const SNIPPETS: &[Snippet] = &[
         description: "Laisser les normes choisir la forme",
         alias: &["personne auto", "p auto"],
         icone: Icone::Etiquette,
+    },
+    Snippet {
+        id: SnippetId::PersonneImage,
+        titre: "Personne citée · image",
+        description: "Insérer le portrait associé à la fiche",
+        alias: &["personne image", "portrait", "p image", "image personne"],
+        icone: Icone::Image,
     },
     Snippet {
         id: SnippetId::BibleLongue,
@@ -2154,6 +2362,8 @@ fn poser(state: &mut State, mut palette: Palette) -> Task<Message> {
         palette.normes = crate::project::noms_de_normes();
     }
     state.palette = Some(palette);
+    state.plugins.personnes.completion = None;
+    state.composeur = None;
     state.editor.editor.lose_focus();
     iced::widget::operation::focus(Palette::id_champ())
 }
@@ -2166,12 +2376,17 @@ fn poser(state: &mut State, mut palette: Palette) -> Task<Message> {
 /// remplace le texte de commande restant (ou s'insère au curseur pour une
 /// balise ou un lien). Une annulation ne rend pas le déclencheur.
 pub fn ouvrir_si_declencheur(state: &mut State) -> Task<Message> {
-    if state.palette.is_some() {
+    if state.palette.is_some() || !state.editor.is_intermediate() {
         return Task::none();
     }
 
     let contenu = state.editor.content();
     let curseur = state.editor.cursor_offset();
+
+    // Ne jamais ouvrir la palette au milieu d'un bloc de code.
+    if crate::langage::balise::dans_un_bloc_de_code(&contenu, curseur) {
+        return Task::none();
+    }
 
     let mode = if declencheur(&contenu, curseur, ModePalette::Liens).is_some() {
         ModePalette::Liens
@@ -2304,7 +2519,9 @@ fn commande_active(
         }
         CommandeId::GlossaireFenetre => fonctionnalites.actif(CLE_GLOSSAIRE),
         CommandeId::PersonnesFenetre => fonctionnalites.actif(CLE_PERSONNES),
-        CommandeId::ImporterVersionBiblique => fonctionnalites.actif(CLE_REFERENCES_BIBLIQUES),
+        CommandeId::ImporterVersionBiblique | CommandeId::NavigateurBiblique => {
+            fonctionnalites.actif(CLE_REFERENCES_BIBLIQUES)
+        }
         CommandeId::ImporterGraphique => fonctionnalites.actif(CLE_GRAPHIQUES),
         _ => true,
     }
@@ -2430,7 +2647,9 @@ impl SnippetId {
         use SnippetId::*;
         Some(match self {
             BibleSimple | BibleLongue | BibleCourte => TagId::Bible,
-            PersonneSimple | PersonneComplete | PersonneAuto | PersonneAlias => TagId::Personne,
+            PersonneSimple | PersonneComplete | PersonneAuto | PersonneAlias | PersonneImage => {
+                TagId::Personne
+            }
             GlossairePluriel | GlossaireMajuscule | GlossaireMajusculePluriel => TagId::Glossaire,
             ChartBar | ChartPie | ChartLine | ChartScatter | ChartBox => TagId::Graphique,
             CalloutNote | CalloutImportant | CalloutAttention | CalloutAstuce | CalloutCitation => {
@@ -2611,8 +2830,11 @@ fn choisir_rang(state: &mut State, rang: Option<usize>, configurer: bool) -> Tas
         return Task::none();
     };
 
-    // Tab sert à parcourir ou configurer, jamais à confirmer un réglage.
-    if configurer && matches!(item.action, ItemAction::Affecter(..)) {
+    // Tab sert à ouvrir l'utilitaire d'une balise configurable, jamais à
+    // exécuter silencieusement une commande système ou un réglage.
+    if configurer
+        && (matches!(item.action, ItemAction::Affecter(..)) || !item_a_utilitaire(&item.action))
+    {
         return iced::widget::operation::focus(Palette::id_champ());
     }
     if palette.lecture.is_some() && !extrait_inserable(state) {
@@ -2820,7 +3042,7 @@ fn configurer_tag(state: &mut State, tag: TagId) -> Task<Message> {
         TagId::Tableau => return super::update(state, Geste::Tableau.message()),
         TagId::Graphique => return super::update(state, Message::ChartOuvrir),
         TagId::Encadre => return super::update(state, Message::CalloutOuvrir),
-        TagId::Extension => return super::update(state, Message::ExtensionOuvrir),
+        TagId::Extension => return super::update(state, Message::ChartOuvrir),
         TagId::Figure => return super::update(state, Message::FigureInserer),
         TagId::Image => return super::update(state, Message::ImageInserer),
         _ => {}
@@ -2869,6 +3091,7 @@ fn inserer_snippet(state: &mut State, snippet: SnippetId) -> Task<Message> {
         SnippetId::GlossaireMajusculePluriel => ("{{g cle majuscule pluriel}}", 2),
         SnippetId::PersonneAlias => ("{{p cle|alias}}", 2),
         SnippetId::PersonneAuto => ("{{p cle|auto}}", 2),
+        SnippetId::PersonneImage => ("{{p |image}}", "|image}}".len()),
         SnippetId::BibleLongue => ("{{b Jean 3:16|long}}", 2),
         SnippetId::BibleCourte => ("{{b Jean 3:16|court}}", 2),
         SnippetId::PlaceHautGauche => place_snippet("haut-gauche"),
@@ -3108,6 +3331,7 @@ mod tests_de_la_palette {
             SnippetId::BibleCourte,
             SnippetId::PersonneSimple,
             SnippetId::PersonneAlias,
+            SnippetId::PersonneImage,
             SnippetId::GlossairePluriel,
             SnippetId::GlossaireMajusculePluriel,
             SnippetId::DateAujourdhui,

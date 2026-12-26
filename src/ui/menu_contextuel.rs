@@ -21,7 +21,7 @@ const LIGNE: f32 = 32.0;
 /// Elle est placée par le recouvrement de l'éditeur, qui connaît le point
 /// exact du clic dans la vue de rédaction.
 pub fn carte<'a>(state: &'a State) -> Option<Element<'a, Message>> {
-    let menu = state.menu_contextuel?;
+    let menu = state.menu_contextuel.as_ref()?;
     let palette = state.resolved.palette;
     let hauteur_max = (state.window_size.height - 96.0).max(200.0);
 
@@ -32,38 +32,166 @@ pub fn carte<'a>(state: &'a State) -> Option<Element<'a, Message>> {
         }
     }
 
+    let anomalie = menu
+        .cible_orthographe
+        .and_then(|offset| state.correcteur.anomalie_a(offset));
+
+    let mot_inspecte = menu
+        .mot_sous_curseur
+        .as_deref()
+        .or_else(|| anomalie.map(|a| a.mot.as_str()));
+
     Some(carte_texte(
         palette,
         state.editor.is_intermediate(),
+        anomalie,
+        mot_inspecte,
+        state.raccourcis.touche(crate::app::atelier::Geste::Note),
         hauteur_max,
     ))
 }
 
-fn carte_texte<'a>(palette: Palette, est_tw: bool, hauteur_max: f32) -> Element<'a, Message> {
-    let mut actions = column![
-        ligne_texte(
+fn carte_texte<'a>(
+    palette: Palette,
+    est_tw: bool,
+    anomalie: Option<&'a crate::editor::orthographe::AnomalieOrthographe>,
+    mot_inspecte: Option<&'a str>,
+    raccourci_note: &'static str,
+    hauteur_max: f32,
+) -> Element<'a, Message> {
+    let mut actions = column![].spacing(2);
+
+    if let Some(a) = anomalie {
+        let couleur = a.type_erreur.couleur(&palette);
+        actions = actions.push(
+            container(
+                row![
+                    container(Space::new().width(8).height(8)).style(move |_| container::Style {
+                        background: Some(couleur.into()),
+                        border: iced::Border {
+                            radius: 4.0.into(),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    }),
+                    palette
+                        .label_gras(format!("{} · « {} »", a.type_erreur.libelle(), a.mot))
+                        .size(theme::jetons::DETAIL)
+                        .color(palette.text_muted),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            )
+            .padding([4, 8]),
+        );
+
+        if a.suggestions.is_empty() {
+            actions = actions.push(
+                container(
+                    palette
+                        .label("Aucune suggestion")
+                        .size(theme::jetons::DETAIL)
+                        .color(palette.text_muted),
+                )
+                .padding([4, 10]),
+            );
+        } else {
+            for s in &a.suggestions {
+                let libelle = if s.is_empty() {
+                    "Supprimer la répétition".to_string()
+                } else {
+                    s.clone()
+                };
+                actions = actions.push(ligne_texte(
+                    lucide_icons::iced::icon_check::<Theme>(),
+                    libelle,
+                    "",
+                    MenuContextuelAction::OrthographeCorriger {
+                        debut: a.debut_octet,
+                        fin: a.fin_octet,
+                        remplacement: s.clone(),
+                    },
+                    palette,
+                ));
+            }
+        }
+
+        if let Some(premiere) = a.suggestions.first().filter(|s| {
+            !s.is_empty()
+                && a.type_erreur == crate::editor::orthographe::TypeErreurOrthographe::Orthographe
+        }) {
+            actions = actions.push(ligne_texte(
+                lucide_icons::iced::icon_replace_all::<Theme>(),
+                format!("Remplacer partout par « {premiere} »"),
+                "",
+                MenuContextuelAction::OrthographeRemplacerTout {
+                    mot: a.mot.clone(),
+                    remplacement: premiere.clone(),
+                },
+                palette,
+            ));
+        }
+
+        actions = actions
+            .push(theme::separateur_horizontal(palette))
+            .push(ligne_texte(
+                lucide_icons::iced::icon_eye_off::<Theme>(),
+                "Ignorer dans ce document",
+                "",
+                MenuContextuelAction::OrthographeIgnorerSession(a.mot.clone()),
+                palette,
+            ))
+            .push(ligne_texte(
+                lucide_icons::iced::icon_book_plus::<Theme>(),
+                "Ajouter au dictionnaire",
+                "",
+                MenuContextuelAction::OrthographeAjouterDictionnaire(a.mot.clone()),
+                palette,
+            ))
+            .push(theme::separateur_horizontal(palette));
+    }
+
+    if let Some(mot) = mot_inspecte.filter(|m| !m.trim().is_empty()) {
+        actions = actions
+            .push(ligne_texte(
+                lucide_icons::iced::icon_book_open::<Theme>(),
+                format!("Définition de « {mot} »"),
+                "",
+                MenuContextuelAction::WiktionnaireApercu(mot.to_string()),
+                palette,
+            ))
+            .push(ligne_texte(
+                lucide_icons::iced::icon_external_link::<Theme>(),
+                "Ouvrir sur le Wiktionnaire",
+                "",
+                MenuContextuelAction::OrthographeWiktionnaire(mot.to_string()),
+                palette,
+            ))
+            .push(theme::separateur_horizontal(palette));
+    }
+
+    actions = actions
+        .push(ligne_texte(
             lucide_icons::iced::icon_scissors::<Theme>(),
             "Couper",
             "Ctrl+X",
             MenuContextuelAction::Couper,
             palette,
-        ),
-        ligne_texte(
+        ))
+        .push(ligne_texte(
             lucide_icons::iced::icon_copy::<Theme>(),
             "Copier",
             "Ctrl+C",
             MenuContextuelAction::Copier,
             palette,
-        ),
-        ligne_texte(
+        ))
+        .push(ligne_texte(
             lucide_icons::iced::icon_clipboard_paste::<Theme>(),
             "Coller",
             "Ctrl+V",
             MenuContextuelAction::Coller,
             palette,
-        ),
-    ]
-    .spacing(2);
+        ));
 
     if est_tw {
         actions = actions
@@ -92,7 +220,7 @@ fn carte_texte<'a>(palette: Palette, est_tw: bool, hauteur_max: f32) -> Element<
             .push(ligne_texte(
                 lucide_icons::iced::icon_message_square_plus::<Theme>(),
                 "Note de bas de page",
-                "Ctrl+Maj+N",
+                raccourci_note,
                 MenuContextuelAction::NoteInserer,
                 palette,
             ));
@@ -253,7 +381,7 @@ fn carte_tableau<'a>(
             palette,
             lucide_icons::iced::icon_trash_2::<Theme>(),
             "Supprimer la ligne",
-            "Ctrl+Suppr",
+            "",
             info.peut_supprimer_ligne
                 .then(|| msg(ActionTableau::SupprimerLigne)),
             true,
@@ -306,7 +434,7 @@ fn carte_tableau<'a>(
             palette,
             lucide_icons::iced::icon_trash_2::<Theme>(),
             "Supprimer la colonne",
-            "Maj+Suppr",
+            "",
             info.peut_supprimer_colonne
                 .then(|| msg(ActionTableau::SupprimerColonne)),
             true,
@@ -523,7 +651,7 @@ fn bouton_presse_papiers<'a>(
 /// Une ligne d'action du menu texte : icône, libellé, raccourci.
 fn ligne_texte<'a>(
     glyphe: iced::widget::Text<'a, Theme>,
-    libelle: &'static str,
+    libelle: impl iced::widget::text::IntoFragment<'a>,
     raccourci: &'static str,
     action: MenuContextuelAction,
     palette: Palette,

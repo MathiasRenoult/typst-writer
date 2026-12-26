@@ -41,8 +41,22 @@ pub fn data_dir() -> Option<PathBuf> {
     convention.is_dir().then_some(convention)
 }
 
-/// Ce que les profils de Zotero disent de son dossier de données.
+/// Ce que les profils de Zotero disent de son dossier de données (multi-OS).
 fn data_dir_from_profiles(home: &std::path::Path) -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    let profiles = home
+        .join("Library")
+        .join("Application Support")
+        .join("Zotero")
+        .join("Profiles");
+    #[cfg(windows)]
+    let profiles = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join("AppData").join("Roaming"))
+        .join("Zotero")
+        .join("Zotero")
+        .join("Profiles");
+    #[cfg(all(not(target_os = "macos"), not(windows)))]
     let profiles = home.join(".zotero").join("zotero");
 
     for entry in std::fs::read_dir(profiles).ok()? {

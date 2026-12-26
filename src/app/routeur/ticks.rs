@@ -22,7 +22,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             // c'est même là qu'il en a le plus besoin — une coupure ne
             // doit jamais emporter ce qui a été tapé.
             if state.editor.is_modified() {
-                let _ecrit = state.persist();
+                let _ecrit = state.persist_async_instantane();
                 state.refresh_context();
             }
 

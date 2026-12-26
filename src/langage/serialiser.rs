@@ -17,7 +17,9 @@ use super::schema::{Bloc, Document, Inline, Reference, ouvre_un_bloc};
 /// L'ordre n'importe pas : chacun est échappé individuellement. Les fermetures
 /// `]` et `}` y sont autant que les ouvertures — un crochet nu dans une note
 /// la refermerait avant l'heure —, et `_` ouvre l'italique bas.
-const MARQUEURS: [char; 12] = ['\\', '*', '`', '@', '[', '{', '}', ']', '^', '_', '|', '$'];
+const MARQUEURS: [char; 13] = [
+    '\\', '*', '`', '@', '[', '{', '}', ']', '^', '_', '|', '$', '~',
+];
 
 /// Sérialise un document dans notre syntaxe.
 ///
@@ -429,7 +431,17 @@ fn ecrire_proprietes(proprietes: &crate::langage::schema::Proprietes, out: &mut 
     // ouvre la balise `{{place haut}}`. Les autres propriétés sont des
     // paires `clé=valeur`.
     let mut ecrit = false;
+    for nom in &proprietes.noms {
+        if ecrit {
+            out.push(' ');
+        }
+        out.push_str(nom);
+        ecrit = true;
+    }
     if let Some(position) = proprietes.obtenir("position") {
+        if ecrit {
+            out.push(' ');
+        }
         out.push_str(position);
         ecrit = true;
     }

@@ -14,6 +14,16 @@ pub enum Traduction {
     #[default]
     Lsg,
     Darby,
+    Crampon,
+    LxxGiguet,
+    Martin,
+    Web,
+    Kjv,
+    Asv,
+    Kjva,
+    Gnt,
+    Wlc,
+    Lxx,
     /// Une version ajoutée par l'auteur, désignée par son indice stable dans
     /// le registre local. Le registre garde les emplacements des versions
     /// déjà lues et ajoute les nouvelles à la fin ; le code écrit dans une
@@ -27,8 +37,45 @@ impl Traduction {
         match self {
             Traduction::Lsg => "Louis Segond 1910".to_string(),
             Traduction::Darby => "J.N. Darby".to_string(),
+            Traduction::Crampon => "Augustin Crampon 1923 (FR + Deutéro.)".to_string(),
+            Traduction::LxxGiguet => "Septante Giguet 1872 (FR + Apocryphes)".to_string(),
+            Traduction::Martin => "David Martin 1744".to_string(),
+            Traduction::Web => "World English Bible".to_string(),
+            Traduction::Kjv => "King James Version".to_string(),
+            Traduction::Asv => "American Standard Version 1901".to_string(),
+            Traduction::Kjva => "KJV + Apocrypha (EN)".to_string(),
+            Traduction::Gnt => "Greek New Testament (Strong's)".to_string(),
+            Traduction::Wlc => "Hébreu WLC (Massorétique + Strong's)".to_string(),
+            Traduction::Lxx => "Septante grecque (LXX)".to_string(),
             Traduction::Externe(index) => crate::langage::versions::nom(*index)
                 .unwrap_or_else(|| format!("Version biblique {index}")),
+        }
+    }
+
+    /// Code de langue principal (`fr`, `en`, `grc`, `heb`, `autre`).
+    pub fn code_langue(&self) -> &'static str {
+        match self {
+            Traduction::Lsg
+            | Traduction::Darby
+            | Traduction::Crampon
+            | Traduction::LxxGiguet
+            | Traduction::Martin => "fr",
+            Traduction::Web | Traduction::Kjv | Traduction::Asv | Traduction::Kjva => "en",
+            Traduction::Gnt | Traduction::Lxx => "grc",
+            Traduction::Wlc => "heb",
+            Traduction::Externe(_) => "autre",
+        }
+    }
+
+    /// Groupe thématique / linguistique pour organiser le sélecteur de versions.
+    pub fn groupe(&self) -> &'static str {
+        match self {
+            Traduction::Lsg | Traduction::Darby | Traduction::Martin => "Français",
+            Traduction::Crampon | Traduction::LxxGiguet => "FR · Deutéro. / Apoc.",
+            Traduction::Web | Traduction::Kjv | Traduction::Asv => "Anglais",
+            Traduction::Kjva => "EN · Apocryphes",
+            Traduction::Gnt | Traduction::Wlc | Traduction::Lxx => "Langues sources",
+            Traduction::Externe(_) => "Installées",
         }
     }
 
@@ -39,20 +86,31 @@ impl Traduction {
         match self {
             Traduction::Externe(index) => {
                 format!(
-                    "{} ({})",
+                    "[{}] {} ({})",
+                    self.groupe(),
                     self.nom(),
                     crate::langage::versions::code(*index).unwrap_or_else(|| index.to_string())
                 )
             }
-            _ => self.nom(),
+            _ => format!("[{}] {}", self.groupe(), self.nom()),
         }
     }
 
-    /// La forme courte affichée dans une citation : `LSG`, `DARBY`.
+    /// La forme courte affichée dans une citation : `LSG`, `DARBY`, `CRAMPON`, etc.
     pub fn abreviation(&self) -> String {
         match self {
             Traduction::Lsg => "LSG".to_string(),
             Traduction::Darby => "DARBY".to_string(),
+            Traduction::Crampon => "CRAMPON".to_string(),
+            Traduction::LxxGiguet => "LXX".to_string(),
+            Traduction::Martin => "MARTIN".to_string(),
+            Traduction::Web => "WEB".to_string(),
+            Traduction::Kjv => "KJV".to_string(),
+            Traduction::Asv => "ASV".to_string(),
+            Traduction::Kjva => "KJVA".to_string(),
+            Traduction::Gnt => "GNT".to_string(),
+            Traduction::Wlc => "WLC".to_string(),
+            Traduction::Lxx => "LXXGR".to_string(),
             Traduction::Externe(index) => crate::langage::versions::code(*index)
                 .map(|code| code.to_uppercase())
                 .unwrap_or_else(|| format!("VERSION {index}")),
@@ -64,6 +122,16 @@ impl Traduction {
         match self {
             Traduction::Lsg => "lsg".to_string(),
             Traduction::Darby => "darby".to_string(),
+            Traduction::Crampon => "crampon".to_string(),
+            Traduction::LxxGiguet => "lxx".to_string(),
+            Traduction::Martin => "martin".to_string(),
+            Traduction::Web => "web".to_string(),
+            Traduction::Kjv => "kjv".to_string(),
+            Traduction::Asv => "asv".to_string(),
+            Traduction::Kjva => "kjva".to_string(),
+            Traduction::Gnt => "gnt".to_string(),
+            Traduction::Wlc => "wlc".to_string(),
+            Traduction::Lxx => "lxxgr".to_string(),
             Traduction::Externe(index) => {
                 crate::langage::versions::code(*index).unwrap_or_else(|| index.to_string())
             }
@@ -75,14 +143,37 @@ impl Traduction {
         match mot.trim().to_lowercase().as_str() {
             "lsg" | "segond" | "louis_segond_1910" => Some(Traduction::Lsg),
             "darby" | "jnd" | "j.n. darby" => Some(Traduction::Darby),
+            "crampon" | "frecrampon" | "augustin crampon" => Some(Traduction::Crampon),
+            "lxx" | "giguet" | "lxx_giguet" | "septante" => Some(Traduction::LxxGiguet),
+            "martin" | "frebdm1744" | "david martin" => Some(Traduction::Martin),
+            "web" | "world english bible" => Some(Traduction::Web),
+            "kjv" | "king james" | "king james version" => Some(Traduction::Kjv),
+            "asv" | "american standard version" => Some(Traduction::Asv),
+            "kjva" | "kjv+apocrypha" | "kjv apocrypha" => Some(Traduction::Kjva),
+            "gnt" | "greek nt" | "nt grec" => Some(Traduction::Gnt),
+            "wlc" | "bhs" | "hebreu" | "hebrew" => Some(Traduction::Wlc),
+            "lxxgr" | "septante grecque" => Some(Traduction::Lxx),
             code => crate::langage::versions::index_de_code(code).map(Traduction::Externe),
         }
     }
 
-    /// Toutes les traductions disponibles : les deux embarquées, puis les
+    /// Toutes les traductions disponibles : les douze embarquées, puis les
     /// versions ajoutées par l'auteur, dans l'ordre stable de leur registre.
     pub fn toutes() -> Vec<Self> {
-        let mut toutes = vec![Traduction::Lsg, Traduction::Darby];
+        let mut toutes = vec![
+            Traduction::Lsg,
+            Traduction::Darby,
+            Traduction::Crampon,
+            Traduction::LxxGiguet,
+            Traduction::Martin,
+            Traduction::Web,
+            Traduction::Kjv,
+            Traduction::Asv,
+            Traduction::Kjva,
+            Traduction::Gnt,
+            Traduction::Wlc,
+            Traduction::Lxx,
+        ];
         toutes.extend(
             crate::langage::versions::indices()
                 .into_iter()
@@ -1697,19 +1788,20 @@ pub fn references_situees(texte: &str) -> Vec<(usize, usize, Reference)> {
         // Même règle que `lire_groupe` : une virgule sépare des versets si le
         // membre porte un deux-points ; sinon elle sépare chapitre et verset.
         let complet = depuis_texte(membre);
-        let morceaux: Vec<(usize, usize)> = if membre.contains(':') || complet.is_none() {
-            let mut morceaux = Vec::new();
-            let mut curseur = 0;
-            for morceau in membre.split(',') {
-                let debut = curseur + (morceau.len() - morceau.trim_start().len());
-                let fin = debut + morceau.trim().len();
-                morceaux.push((debut, fin));
-                curseur += morceau.len() + 1;
-            }
-            morceaux
-        } else {
-            vec![(0, membre.len())]
-        };
+        let morceaux: Vec<(usize, usize)> =
+            if membre.contains(':') || membre.contains('.') || complet.is_none() {
+                let mut morceaux = Vec::new();
+                let mut curseur = 0;
+                for morceau in membre.split(',') {
+                    let debut = curseur + (morceau.len() - morceau.trim_start().len());
+                    let fin = debut + morceau.trim().len();
+                    morceaux.push((debut, fin));
+                    curseur += morceau.len() + 1;
+                }
+                morceaux
+            } else {
+                vec![(0, membre.len())]
+            };
 
         for (debut, fin) in morceaux {
             let morceau = &membre[debut..fin];

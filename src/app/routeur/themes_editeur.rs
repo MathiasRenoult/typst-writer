@@ -8,38 +8,55 @@ use iced::Task;
 pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
     match message {
         Message::ThemeEditeurOuvrir => {
-            // Le thème actif d'abord — éditer un autre que celui qu'on
-            // porte serait un contresens.
-            let actif = state.current_theme().map(|t| t.name.clone());
-            let premier = actif
-                .and_then(|nom| {
-                    state
-                        .themes
-                        .iter()
-                        .find(|t| t.name == nom && t.file.is_some())
-                        .and_then(|t| t.file.clone())
-                })
-                .or_else(|| {
-                    state
-                        .themes
-                        .iter()
-                        .find(|theme| theme.file.is_some())
-                        .and_then(|theme| theme.file.clone())
-                });
+            // Le thème actif d'abord : s'il est natif, créer une copie éditable
+            // à partir de la palette active plutôt que basculer en silence vers
+            // un autre thème fichier.
+            let actif_nom = state.current_theme().map(|t| t.name.clone());
+            let existant = actif_nom.as_deref().and_then(|nom| {
+                state
+                    .themes
+                    .iter()
+                    .find(|t| t.name == nom && t.file.is_some())
+                    .and_then(|t| t.file.clone())
+            });
 
-            match premier {
-                Some(fichier) => {
-                    state.editeur_theme = Some(fichier);
-                    // L'aperçu montre le thème qu'on édite, dès l'ouverture.
-                    crate::app::themes::retheme(state);
+            let fichier = existant.unwrap_or_else(|| {
+                let p = state.resolved.palette;
+                let hex = |c: iced::Color| crate::theming::HexColor(c);
+                let nom_base = actif_nom.unwrap_or_else(|| "Thème".to_string());
+                let appearance = state
+                    .current_theme()
+                    .map(|t| t.appearance)
+                    .unwrap_or(crate::theming::Appearance::Dark);
+                crate::theming::ThemeFile {
+                    meta: crate::theming::Meta {
+                        name: format!("{nom_base} (copie)"),
+                        appearance,
+                        author: None,
+                    },
+                    colors: crate::theming::Colors {
+                        background: hex(p.background),
+                        surface: hex(p.surface),
+                        surface_hover: Some(hex(p.surface_hover)),
+                        surface_active: Some(hex(p.surface_active)),
+                        text: hex(p.text),
+                        text_muted: Some(hex(p.text_muted)),
+                        border: Some(hex(p.border)),
+                        accent: hex(p.accent),
+                        danger: Some(hex(p.danger)),
+                        warning: Some(hex(p.warning)),
+                        success: Some(hex(p.success)),
+                    },
+                    fonts: Default::default(),
+                    editor: Default::default(),
+                    syntax: Default::default(),
+                    source: None,
                 }
-                None => {
-                    state.note = Some(crate::app::state::Note::erreur(
-                        "Aucun thème à éditer : les thèmes natifs n'ont pas de fichier."
-                            .to_string(),
-                    ));
-                }
-            }
+            });
+
+            state.editeur_theme = Some(fichier);
+            state.editeur_theme_textes.clear();
+            crate::app::themes::retheme(state);
 
             Task::none()
         }
@@ -118,6 +135,16 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         }
 
         Message::ThemeEditeurReset => {
+            if !state.geste_confirme {
+                state.confirmation = Some(crate::app::state::Confirmation {
+                    question: "Réinitialiser les modifications non enregistrées de ce thème ?"
+                        .to_string(),
+                    action: Message::ThemeEditeurReset,
+                });
+                return Task::none();
+            }
+            state.geste_confirme = false;
+            state.confirmation = None;
             // Recharge le fichier depuis le disque : les changements
             // non enregistrés sont abandonnés.
             let nom = state.editeur_theme.as_ref().map(|f| f.meta.name.clone());

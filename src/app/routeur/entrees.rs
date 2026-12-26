@@ -11,6 +11,10 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         Message::ModificateursTenus { controle, maj } => {
             state.controle_tenu = controle;
             state.maj_tenu = maj;
+            if !controle {
+                state.plugins.bible.survol = None;
+                state.plugins.bible.survol_candidat = None;
+            }
             Task::none()
         }
 

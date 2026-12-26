@@ -43,8 +43,7 @@ Une ouverture explicite par `Ctrl+K` ne remplace pas le mot sous le curseur.
 | Étiquette | étiquette de figure | [Liens](ecrire/liens.md) |
 | Tableau | panneau de création | [Tableaux](ecrire/tableaux.md) |
 | Graphique | panneau de graphique | [Graphiques](plugins/graphiques.md) |
-| Encadré | panneau de callout | [Callouts](plugins/callouts.md) |
-| Extension | composeur de graphique primaviz | [Graphiques](plugins/graphiques.md#le-composeur-dextension) |
+| Encadré | panneau d'encadré | [Encadrés](plugins/callouts.md) |
 | Sommaire | `{{s}}` | [Titres](ecrire/titres-listes.md) |
 | Bibliographie | `{{bib}}` | [Bibliographie](plugins/bibliographie.md) |
 | Section glossaire | `{{gs}}` | [Glossaire](plugins/glossaire.md) |
@@ -94,10 +93,13 @@ Le catalogue couvre les familles suivantes :
   listes, citation de bloc, note, bloc Typst, couleurs ;
 - **Déplacement** : monter/descendre un bloc, titre suivant/précédent,
   indenter/désindenter, déplacer une ligne de liste, aligner les tableaux ;
-- **Affichage** : rendu, Typst, aperçu, suivi du curseur, mode focus, numéros
-  de ligne, thème ;
+- **Affichage et espace de travail** : rendu, Typst, aperçu, suivi du curseur,
+  scinder à droite ou en bas, fermer l'onglet actif, dupliquer la vue, onglet
+  ou panneau suivant, zoom (`+`, `-`, ajuster), compteur de mots, mode focus,
+  numéros de ligne, thème ;
+- **Récupération** : corbeille, sauvegardes, restaurer une version ;
 - **Plugins** : ouvrir le glossaire, les personnes, les paramètres des
-  plugins, activer ou désactiver chaque add-on ;
+  plugins, activer ou désactiver chaque plugin ;
 - **Recherche et aide** : rechercher, aide et raccourcis.
 
 Toutes les commandes sont cherchables par leur nom ou leurs alias. `F1` ouvre

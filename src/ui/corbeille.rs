@@ -98,9 +98,14 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
     }
 
     if corbeille.illisibles > 0 {
+        let msg = if corbeille.illisibles == 1 {
+            "1 entrée illisible.".to_string()
+        } else {
+            format!("{} entrées illisibles.", corbeille.illisibles)
+        };
         liste = liste.push(
             palette
-                .label(format!("{} entrée(s) illisible(s).", corbeille.illisibles))
+                .label(msg)
                 .size(theme::jetons::DETAIL)
                 .color(palette.warning),
         );
@@ -116,6 +121,29 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
         peut_restaurer.then_some(Message::CorbeilleRestaurer),
     );
 
+    let mut pied = row![theme::action_secondaire(
+        palette,
+        "Ouvrir le dossier",
+        Message::CorbeilleDossier
+    ),]
+    .spacing(theme::jetons::PAS)
+    .align_y(Alignment::Center);
+    if !corbeille.entrees.is_empty() {
+        pied = pied.push(theme::action_danger(
+            palette,
+            "Vider la corbeille",
+            Message::CorbeilleVider,
+        ));
+    }
+    let pied = pied
+        .push(Space::new().width(Length::Fill))
+        .push(theme::action_secondaire(
+            palette,
+            "Fermer",
+            Message::CorbeilleFermer,
+        ))
+        .push(restaurer);
+
     let corps = column![
         theme::entete_dialogue_icone(
             palette,
@@ -129,14 +157,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
             .width(Length::Fill)
             .style(theme::surface_douce(palette)),
         theme::separateur_horizontal(palette),
-        row![
-            theme::action_secondaire(palette, "Ouvrir le dossier", Message::CorbeilleDossier),
-            Space::new().width(Length::Fill),
-            theme::action_secondaire(palette, "Fermer", Message::CorbeilleFermer),
-            restaurer,
-        ]
-        .spacing(theme::jetons::PAS)
-        .align_y(Alignment::Center),
+        pied,
     ]
     .spacing(theme::jetons::GRAND_PAS);
 

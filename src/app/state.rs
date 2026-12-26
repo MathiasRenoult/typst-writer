@@ -75,6 +75,25 @@ pub enum ModeVue {
     Typst,
 }
 
+/// État de fraîcheur d'une fenêtre de rendu vis-à-vis des dernières modifications.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatutRenduLive {
+    /// L'aperçu affiché correspond à la dernière compilation réussie du document.
+    AJour,
+    /// Le document ou ses réglages ont changé et attendent la prochaine compilation.
+    EnAttenteCompilation,
+    /// Une compilation Typst est en cours.
+    CompilationEnCours,
+    /// La compilation est prête ; le PDF ou la rasterisation des pages visibles se termine.
+    RenduPagesEnCours,
+    /// La compilation a échoué : l'aperçu affiché provient d'une version antérieure.
+    ErreurVersionPrecedente,
+    /// La compilation a échoué sans aperçu antérieur disponible.
+    ErreurSansApercu,
+    /// Aucune compilation n'a encore abouti.
+    Initialisation,
+}
+
 /// Les panneaux de la page Paramètres.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ParametresPanneau {
@@ -188,15 +207,6 @@ pub struct NormesLot {
 ///
 /// C'est la roue entière, en trois nombres — les conversions vivent dans
 /// `crate::ui::picker_couleur`, pures et testées.
-/// Le composeur d'extension : quelle extension, et quels paramètres.
-#[derive(Debug, Clone, Default)]
-pub struct ExtensionDialogue {
-    /// Le rang de l'extension au registre.
-    pub choix: usize,
-    /// Les valeurs saisies, par nom de paramètre.
-    pub valeurs: std::collections::BTreeMap<String, String>,
-}
-
 /// Le panneau d'un graphique primaviz : ses paramètres et son CSV.
 ///
 /// Le CSV vit dans un `text_editor` : l'auteur y colle plusieurs lignes et
@@ -444,12 +454,16 @@ pub struct Importation {
 pub const ID_NOTE_CHAMP: &str = "note-champ";
 
 /// Le menu du clic droit dans l'éditeur (texte courant ou tableau Markdown).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MenuContextuel {
     /// Le point du clic, dans la vue de rédaction.
     pub position: iced::Point,
     /// Offset dans la source lorsque le clic droit vise une cellule de tableau.
     pub cible_tableau: Option<usize>,
+    /// Offset dans la source lorsque le clic droit vise une anomalie orthographique.
+    pub cible_orthographe: Option<usize>,
+    /// Mot sous le point du clic droit (souligné ou non), pour inspection Wiktionnaire.
+    pub mot_sous_curseur: Option<String>,
 }
 
 /// L'état de l'application.
@@ -465,6 +479,10 @@ pub struct State {
     pub balise_dialogue: Option<crate::app::palette::BaliseDialogue>,
     /// Le menu du clic droit ordinaire, quand il est ouvert.
     pub menu_contextuel: Option<MenuContextuel>,
+    /// Infobulle dynamique de définition Wiktionnaire affichée dans l'éditeur.
+    pub wiktionnaire_infobulle: Option<crate::editor::wiktionnaire::InfobulleWiktionnaire>,
+    /// Identifiant croissant pour ignorer les réponses Wiktionnaire obsolètes.
+    pub wiktionnaire_requete: u64,
     /// Les normes appliquées du projet : l'interface y lit les
     /// fonctionnalités branchées pour montrer ou cacher leurs gestes
     /// (demande de l'auteur).
@@ -624,10 +642,6 @@ pub struct State {
     /// seule marque vient dans la ligne (bug-report-7, point 15).
     pub note_dialogue: Option<String>,
 
-    /// Le composeur d'extension (bug-report-7, point 4) : l'extension
-    /// choisie et ses paramètres — ses champs naissent de `parametres()`.
-    pub extension: Option<ExtensionDialogue>,
-
     /// Le panneau d'un graphique primaviz — ouvert par le bouton de la
     /// barre d'outils ou par le menu Projet.
     pub chart: Option<ChartDialogue>,
@@ -714,6 +728,12 @@ pub struct State {
 
     /// Le panneau rapide de personnalisation du compteur de mots est-il ouvert ?
     pub compteur_ouvert: bool,
+
+    /// Réglages persistants du correcteur orthographique.
+    pub orthographe: crate::editor::orthographe::ReglagesOrthographe,
+
+    /// Moteur et cache du correcteur orthographique.
+    pub correcteur: crate::editor::orthographe::CorrecteurOrthographe,
 
     /// L'outil de tableau : ses rangs et ses colonnes, en attente.
     pub tableau: Option<TableauDialogue>,
@@ -1316,6 +1336,19 @@ pub struct RenderState {
     /// Une compilation est en cours (une seule à la fois).
     pub pending: bool,
 
+    /// Le texte ou les ressources du projet ont été modifiés depuis la dernière
+    /// compilation réussie.
+    pub source_modifiee: bool,
+
+    /// Une ressource externe à l'empreinte de texte (normes, métadonnées,
+    /// image téléchargée…) impose une nouvelle compilation même si
+    /// `compilation_fingerprint()` n'a pas changé.
+    pub recompiler: bool,
+
+    /// Une vue de rendu attend une compilation immédiate sitôt que la tâche en
+    /// vol rendra la main (par exemple lors d'un basculement pendant une frappe).
+    pub compilation_immediate: bool,
+
     /// Au moins une compilation a été effectuée.
     pub done: bool,
 
@@ -1641,6 +1674,7 @@ impl State {
     /// qu'une fois la main levée.
     pub fn mots_a_recalculer(&mut self) {
         self.render.mots_a_recalculer();
+        self.plugins.personnes.images_a_verifier = true;
     }
 
     /// Le volume du contenu ouvert, selon son format et le mode de comptage actif.
@@ -1774,10 +1808,91 @@ impl State {
 }
 
 impl RenderState {
-    /// Invalide le compte de mots et repousse son recalcul au repos.
+    /// Invalide le compte de mots et repousse son recalcul au repos, tout en
+    /// signalant aux vues en direct que la source a bougé depuis le dernier rendu.
     pub fn mots_a_recalculer(&mut self) {
         self.words_pending = true;
         self.words_depuis = Some(Instant::now());
+        self.source_modifiee = true;
+    }
+
+    /// Force une nouvelle compilation lors d'un changement de normes, de
+    /// métadonnées ou de ressources, en gardant l'ancien PDF visible jusqu'à
+    /// l'arrivée du nouveau.
+    pub fn marquer_recompilation(&mut self) {
+        self.source_modifiee = true;
+        self.recompiler = true;
+        self.lecteur_empreinte = None;
+        self.derniere_demande = None;
+        self.export_tente = false;
+    }
+
+    /// Indique si au moins une page visible n'affiche pas encore l'image
+    /// définitive de la compilation courante (en cours de rasterisation,
+    /// périmée, ou absente du cache).
+    pub fn a_des_pages_visibles_en_attente(&self) -> bool {
+        let Some(document) = self.document.as_deref() else {
+            return false;
+        };
+        let total = crate::typst::render::page_count(document);
+        if total == 0 {
+            return false;
+        }
+        let (first, last) = self
+            .visible_exact
+            .or(self.visible)
+            .unwrap_or((0, total.saturating_sub(1).min(2)));
+        let last = last.min(total - 1);
+        let cible = if self.content.is_empty() {
+            return true;
+        } else {
+            self.content.as_str()
+        };
+
+        (first..=last).any(|index| {
+            self.rendering.contains(&(self.revision, index))
+                || self.stale.contains(&index)
+                || !self
+                    .page_cache
+                    .get(&index)
+                    .is_some_and(|tranche| tranche.empreinte.as_deref() == Some(cible))
+        })
+    }
+
+    /// État lisible de fraîcheur de cette vue de rendu (« en live » ou plein écran).
+    pub fn statut_live(&self) -> StatutRenduLive {
+        if self.pending {
+            return StatutRenduLive::CompilationEnCours;
+        }
+        if self.source_modifiee
+            || self.recompiler
+            || self.compilation_immediate
+            || self.changed_at.is_some()
+        {
+            return StatutRenduLive::EnAttenteCompilation;
+        }
+        if !self.errors.is_empty() {
+            return if self.document.is_some() {
+                StatutRenduLive::ErreurVersionPrecedente
+            } else {
+                StatutRenduLive::ErreurSansApercu
+            };
+        }
+        if !self.done || self.document.is_none() {
+            return StatutRenduLive::Initialisation;
+        }
+        if self.export_en_cours
+            || self.lecteur.is_none()
+            || self.content.is_empty()
+            || self.lecteur_empreinte.as_deref() != Some(self.content.as_str())
+            || self.reprise_apercu
+            || self.reprise_apres_compilation
+            || self.reprise_page.is_some()
+            || self.a_des_pages_visibles_en_attente()
+        {
+            return StatutRenduLive::RenduPagesEnCours;
+        }
+        StatutRenduLive::AJour
     }
 
     /// Le dernier aperçu valide est affiché alors que la compilation
@@ -1911,8 +2026,9 @@ impl RenderState {
     /// avec une texture neuve par page. À dix frappes par seconde, cela faisait
     /// plusieurs cycles par seconde, et l'œil n'y voyait qu'un clignotement.
     pub fn compile_due(&mut self, fingerprint: &str, newlines: usize, now: Instant) -> bool {
-        // Déjà compilé : rien à faire, et surtout pas recompiler.
-        if fingerprint == self.content {
+        // Déjà compilé et aucune invalidation externe : rien à faire, et surtout pas recompiler.
+        if !self.recompiler && fingerprint == self.content {
+            self.source_modifiee = false;
             self.seen.clear();
             self.changed_at = None;
             self.derniere_demande = None;
@@ -1929,17 +2045,18 @@ impl RenderState {
             return false;
         }
 
-        // Nouveau changement : l'horloge du repos repart.
+        self.source_modifiee = true;
+
+        // Nouveau changement ou invalidation externe : l'horloge du repos repart.
         if fingerprint != self.seen {
             self.seen = fingerprint.to_string();
             self.changed_at = Some(now);
         }
 
-        let Some(changed_at) = self.changed_at else {
-            return false;
-        };
-
-        let idle = now.duration_since(changed_at) >= Duration::from_millis(IDLE_DELAY_MS);
+        let idle = self.recompiler
+            || self.changed_at.is_some_and(|depuis| {
+                now.duration_since(depuis) >= Duration::from_millis(IDLE_DELAY_MS)
+            });
 
         // Un retour à la ligne de plus qu'à la dernière compilation.
         let line_break = newlines > self.compiled_newlines;
@@ -2027,6 +2144,9 @@ impl RenderState {
         self.zoom_depuis = None;
         self.content.clear();
         self.pending = false;
+        self.source_modifiee = false;
+        self.recompiler = false;
+        self.compilation_immediate = false;
         self.done = false;
         self.errors.clear();
         self.warnings.clear();
@@ -2956,6 +3076,48 @@ mod tests {
 
         // Le repos complet depuis la dernière frappe : on compile.
         assert!(render.compile_due("ab", 0, almost + Duration::from_millis(IDLE_DELAY_MS)));
+    }
+
+    #[test]
+    fn statut_live_suit_le_cycle_edition_compilation_et_erreur() {
+        let mut render = RenderState::default();
+        assert_eq!(render.statut_live(), StatutRenduLive::Initialisation);
+
+        render.pending = true;
+        assert_eq!(render.statut_live(), StatutRenduLive::CompilationEnCours);
+
+        // Sans document encore, en attente si la source vient d'être touchée.
+        render.pending = false;
+        render.done = true;
+        render.content = "v1".into();
+        let now = Instant::now();
+        assert!(!render.compile_due("v1", 0, now));
+        assert_eq!(render.statut_live(), StatutRenduLive::Initialisation);
+
+        // Erreur sans document valide précédent.
+        render.errors.push(Diagnostic {
+            origine: crate::typst::render::Origine::CompilationTypst,
+            message: "erreur".into(),
+            line: Some(1),
+            column: None,
+            file: None,
+        });
+        assert_eq!(render.statut_live(), StatutRenduLive::ErreurSansApercu);
+
+        // Une édition repasse en attente même sans nouveau `RenderTick`, et un
+        // retour exact à l'empreinte compilée rend l'état initial s'il n'y a
+        // pas d'invalidation externe.
+        render.errors.clear();
+        render.mots_a_recalculer();
+        assert_eq!(render.statut_live(), StatutRenduLive::EnAttenteCompilation);
+        assert!(!render.compile_due("v1", 0, now));
+        assert!(!render.source_modifiee);
+
+        // L'invalidation externe (normes, métadonnées, ressources) impose de
+        // recompiler même si l'empreinte texte est inchangée.
+        render.marquer_recompilation();
+        assert_eq!(render.statut_live(), StatutRenduLive::EnAttenteCompilation);
+        assert!(render.compile_due("v1", 0, now + Duration::from_millis(IDLE_DELAY_MS + 10)));
     }
 }
 

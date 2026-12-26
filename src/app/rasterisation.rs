@@ -11,6 +11,18 @@ use super::State;
 use iced::Task;
 use std::sync::atomic::Ordering;
 pub(super) fn visible(state: &mut State) -> Task<Message> {
+    if state.render.pending
+        || state.render.source_modifiee
+        || state.render.recompiler
+        || state.render.compilation_immediate
+        || state.render.export_en_cours
+        || !state.render.errors.is_empty()
+        || state.render.content.is_empty()
+        || state.render.lecteur_empreinte.as_deref() != Some(state.render.content.as_str())
+    {
+        return Task::none();
+    }
+
     let Some(document) = state.render.document.clone() else {
         return Task::none();
     };
@@ -20,6 +32,13 @@ pub(super) fn visible(state: &mut State) -> Task<Message> {
     let Some(pdf) = state.render.lecteur.clone() else {
         return Task::none();
     };
+
+    super::synchroniser_plage_visible(state);
+
+    let total = crate::typst::render::page_count(&document);
+    if total == 0 {
+        return Task::none();
+    }
 
     // Tant qu'aucun viewport n'a été signalé, les pages du haut sont celles
     // qu'on voit. `iced` n'en signale d'ailleurs aucun tant que le contenu
@@ -48,7 +67,6 @@ pub(super) fn visible(state: &mut State) -> Task<Message> {
         .visible
         .or(state.render.visible_exact)
         .unwrap_or(defaut);
-    let total = crate::typst::render::page_count(&document);
     let revision = state.render.revision;
     let generation = state.render.generation.clone();
     let vue = state.render.vue_generation.clone();
@@ -66,6 +84,18 @@ pub(super) fn visible(state: &mut State) -> Task<Message> {
     let pages_vue = crate::ui::preview::pages_de_la_vue(&state.render);
     let scroll = state.render.scroll;
     let fenetre = (box_size.width, box_size.height);
+    let empreinte_attendue = state.render.content.as_str();
+
+    for index in exact.0..=exact.1.min(total.saturating_sub(1)) {
+        let manquante_ou_perimee = !state
+            .render
+            .page_cache
+            .get(&index)
+            .is_some_and(|tranche| tranche.empreinte.as_deref() == Some(empreinte_attendue));
+        if manquante_ou_perimee {
+            state.render.stale.insert(index);
+        }
+    }
 
     let mut candidates: Vec<(usize, bool)> = (first..=last.min(total.saturating_sub(1)))
         .filter(|index| state.render.stale.contains(index))

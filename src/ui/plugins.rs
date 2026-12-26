@@ -15,11 +15,20 @@ use crate::ui::theme::{self, Palette};
 /// Les onglets des plugins.
 const ONGLETS: [&str; 6] = [
     "Bibliographie",
-    "Biblique",
+    "Bible",
     "Glossaire",
     "Graphiques",
-    "Callouts",
+    "Encadrés",
     "Personnes",
+];
+
+const CLES_ONGLETS: [&str; 6] = [
+    crate::base::valeurs::CLE_BIBLIOGRAPHIE,
+    crate::base::valeurs::CLE_REFERENCES_BIBLIQUES,
+    crate::base::valeurs::CLE_GLOSSAIRE,
+    crate::base::valeurs::CLE_GRAPHIQUES,
+    crate::base::valeurs::CLE_CALLOUTS,
+    crate::base::valeurs::CLE_PERSONNES,
 ];
 
 /// La fenêtre des paramètres d'un plugin.
@@ -49,10 +58,18 @@ pub fn view(state: &State) -> Element<'_, Message> {
                     _ => lucide_icons::iced::icon_book::<iced::Theme>(),
                 },
                 15.0,
-                palette.text,
+                if !en_recherche && indice == onglet {
+                    palette.accent
+                } else {
+                    palette.text_muted
+                },
             );
             (pictogramme.into(), *nom)
         })
+        .collect();
+    let etats_actifs: Vec<bool> = CLES_ONGLETS
+        .iter()
+        .map(|cle| dialogue.reglages.fonctionnalites.actif(cle))
         .collect();
     let compteurs: Vec<usize> = if en_recherche {
         (0..onglets.len())
@@ -68,26 +85,65 @@ pub fn view(state: &State) -> Element<'_, Message> {
         true,
         en_recherche,
         &compteurs,
+        Some(&etats_actifs),
     );
 
     let corps: Element<'_, Message> = if en_recherche {
         crate::ui::reglages::corps_resultats_recherche(palette, requete)
     } else {
-        match onglet {
+        let cle_active = CLES_ONGLETS[onglet];
+        let desc = crate::base::valeurs::PLUGINS
+            .iter()
+            .find(|d| d.cle == cle_active);
+        let actif = dialogue.reglages.fonctionnalites.actif(cle_active);
+        let bandeau = container(
+            row![
+                column![
+                    palette
+                        .label_gras(ONGLETS[onglet])
+                        .size(theme::jetons::SAILLANT),
+                    palette
+                        .label(desc.map(|d| d.aide).unwrap_or(""))
+                        .size(theme::jetons::DETAIL)
+                        .color(palette.text_muted),
+                ]
+                .spacing(2)
+                .width(Length::Fill),
+                theme::pastille(
+                    palette,
+                    if actif { "Actif" } else { "Inactif" },
+                    if actif {
+                        palette.success
+                    } else {
+                        palette.text_muted
+                    },
+                ),
+                theme::case(palette, actif)
+                    .label("Activer")
+                    .on_toggle(move |v| {
+                        Message::ReglagesFonctionnalite(cle_active.to_string(), v)
+                    }),
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center),
+        )
+        .padding([10, 12])
+        .width(Length::Fill)
+        .style(theme::surface_douce(palette));
+
+        let contenu: Element<'_, Message> = match onglet {
             0 => crate::ui::reglages::corps_bibliographie(palette, dialogue).into(),
             1 => corps_biblique(palette, dialogue).into(),
-            2 => explication(
-                palette,
-                "Le glossaire se gère dans son panneau : ses termes, leurs formes et leurs citations.",
-            )
-            .into(),
+            2 => corps_glossaire(palette).into(),
             3 => corps_graphiques(palette).into(),
             4 => corps_callouts(palette, dialogue).into(),
             _ => corps_personnes(palette, dialogue).into(),
-        }
+        };
+        column![bandeau, contenu].spacing(14).into()
     };
 
-    let entete = crate::ui::reglages::barre_entete_reglages(palette, true, None);
+    let actions_entete = crate::ui::reglages::actions_entete_reglages(palette, dialogue);
+    let entete = crate::ui::reglages::barre_entete_reglages(palette, true, Some(actions_entete));
     let nb_resultats = if en_recherche {
         crate::ui::reglages::compter_resultats_total(requete)
     } else {
@@ -96,29 +152,13 @@ pub fn view(state: &State) -> Element<'_, Message> {
     let barre_recherche =
         crate::ui::reglages::barre_recherche_reglages(palette, &dialogue.recherche, nb_resultats);
 
-    let mut pied = row![
+    let pied = row![
         theme::action_secondaire(palette, "Annuler", Message::MiseEnPageFermer),
         Space::new().width(Length::Fill),
+        theme::action_principale(palette, "Appliquer", Some(Message::MiseEnPageAppliquer)),
     ]
     .spacing(8)
     .align_y(iced::Alignment::Center);
-
-    // Les réglages de plugin voyagent avec la norme : une fois modifiés,
-    // l'auteur peut remplacer la norme chargée sans revenir au panneau des
-    // normes. « Appliquer » reste le geste qui écrit le document.
-    if dialogue.modifie && !dialogue.norme_originale.trim().is_empty() {
-        pied = pied.push(theme::action_secondaire(
-            palette,
-            format!("Écraser « {} »", dialogue.norme_originale),
-            Message::NormesEcraser,
-        ));
-    }
-
-    pied = pied.push(theme::action_principale(
-        palette,
-        "Appliquer",
-        Some(Message::MiseEnPageAppliquer),
-    ));
 
     let largeur = 940.0_f32.min(state.window_size.width - 32.0).max(340.0);
     let hauteur = 700.0_f32.min(state.window_size.height - 32.0).max(340.0);
@@ -151,8 +191,8 @@ pub fn view(state: &State) -> Element<'_, Message> {
         ]
         .spacing(10),
     )
-    .padding(18)
-    .style(crate::ui::editor::bubble_style(palette))
+    .padding(theme::jetons::PAD_DIALOGUE)
+    .style(theme::panneau(palette))
     .width(Length::Fixed(largeur))
     .height(Length::Fixed(hauteur));
 
@@ -437,7 +477,7 @@ fn corps_biblique<'a>(
     );
     let forme_index = match reglages.index.forme {
         None => "Héritée des références",
-        Some(crate::mise_en_page::modele::SystemeAbreviation::FrancaiseCourte) => "Abrégée",
+        Some(crate::mise_en_page::modele::SystemeAbreviation::FrancaiseCourte) => "Abréviation",
         Some(crate::mise_en_page::modele::SystemeAbreviation::FrancaiseLongue) => "Longue",
         Some(crate::mise_en_page::modele::SystemeAbreviation::Osis) => "OSIS",
         Some(crate::mise_en_page::modele::SystemeAbreviation::SansPoint) => "Sans point",
@@ -453,7 +493,7 @@ fn corps_biblique<'a>(
                 palette,
                 vec![
                     "Héritée des références",
-                    "Abrégée",
+                    "Abréviation",
                     "Longue",
                     "OSIS",
                     "Sans point",
@@ -464,7 +504,7 @@ fn corps_biblique<'a>(
                     Message::MiseEnPageChamp(
                         crate::mise_en_page::modele::Champ::IndexForme,
                         match choisi {
-                            "Abrégée" => "courte",
+                            "Abréviation" => "courte",
                             "Longue" => "longue",
                             "OSIS" => "osis",
                             "Sans point" => "sans_point",
@@ -563,11 +603,25 @@ fn jeton_aide<'a>(palette: Palette, jeton: &'a str, aide: &'a str) -> Element<'a
     .into()
 }
 
+/// L'onglet du glossaire : rappel de ses commandes et balises.
+fn corps_glossaire(palette: Palette) -> iced::widget::Column<'static, Message> {
+    column![
+        palette
+            .label("Le glossaire se gère dans le panneau latéral ou la fenêtre dédiée (termes, formes, définitions et citations).")
+            .size(theme::jetons::CORPS),
+        palette
+            .label("Balises : {{g cle}} insère le terme (avec variantes : majuscule, pluriel, forme courte ou longue), {{gs}} insère la section de glossaire.")
+            .size(theme::jetons::DETAIL)
+            .color(palette.text_muted),
+    ]
+    .spacing(10)
+}
+
 /// L'onglet des graphiques : ce que le panneau d'insertion expose.
 fn corps_graphiques(palette: Palette) -> iced::widget::Column<'static, Message> {
     column![
         palette
-            .label("Le panneau d'insertion choisit le type et écrit la balise `{{ch …}`.")
+            .label("Le panneau d'insertion choisit le type et écrit la balise {{ch …}}.")
             .size(theme::jetons::CORPS),
         palette
             .label(
@@ -818,7 +872,7 @@ fn champ_preset<'a>(
     .into()
 }
 
-/// Une couleur d'un préréglage, avec la roue.
+/// Une couleur d'un préréglage, avec le contrôle couleur unifié.
 fn couleur_preset<'a>(
     palette: Palette,
     libelle: &'a str,
@@ -826,21 +880,24 @@ fn couleur_preset<'a>(
     champ: crate::langage::callout::CalloutChamp,
     valeur: &'a str,
 ) -> Element<'a, Message> {
+    let teinte = crate::ui::reglages::couleur_depuis(valeur);
+    let invalide = !valeur.trim().is_empty() && teinte.is_none();
     row![
         palette
             .label(libelle)
             .size(theme::jetons::DETAIL)
             .width(Length::Fixed(110.0)),
-        theme::champ(palette, "#000000", valeur)
-            .on_input(move |valeur| Message::CalloutPresetChamp(index, champ, valeur))
-            .padding([5, 8])
-            .width(Length::Fixed(110.0)),
-        button(palette.label("Roue…").size(theme::jetons::DETAIL))
-            .on_press(Message::PickerCouleurPourCallout(
-                crate::app::state::CibleCouleur::Preset(index, champ)
-            ))
-            .padding(theme::jetons::PAD_BOUTON_COMPACT)
-            .style(move |_, s| theme::bouton_secondaire(s, palette)),
+        theme::champ_couleur(
+            palette,
+            teinte.unwrap_or(iced::Color::TRANSPARENT),
+            valeur,
+            Message::PickerCouleurPourCallout(crate::app::state::CibleCouleur::Preset(
+                index, champ
+            )),
+            move |valeur| Message::CalloutPresetChamp(index, champ, valeur),
+            None,
+            invalide,
+        ),
     ]
     .spacing(6)
     .align_y(Alignment::Center)
@@ -1055,9 +1112,14 @@ fn corps_personnes<'a>(
             }),
     );
 
-    let colonnes: Vec<String> = (1..=4)
-        .map(|nombre| format!("{nombre} colonne(s)"))
-        .collect();
+    let libelle_colonnes = |nombre: usize| {
+        if nombre <= 1 {
+            format!("{nombre} colonne")
+        } else {
+            format!("{nombre} colonnes")
+        }
+    };
+    let colonnes: Vec<String> = (1..=4).map(libelle_colonnes).collect();
     corps = corps.push(
         row![
             palette
@@ -1067,7 +1129,7 @@ fn corps_personnes<'a>(
             theme::selecteur(
                 palette,
                 colonnes.clone(),
-                Some(format!("{} colonne(s)", index.colonnes)),
+                Some(libelle_colonnes(index.colonnes)),
                 |choisi: String| {
                     let nombre = choisi.chars().next().unwrap_or('1').to_string();
                     Message::MiseEnPageChamp(
@@ -1093,7 +1155,7 @@ fn corps_personnes<'a>(
     );
     corps = corps.push(
         palette
-            .label("Le registre vit dans personnes.toml, à la racine du projet.")
+            .label("Le registre est enregistré avec le projet.")
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
     );
@@ -1187,14 +1249,4 @@ fn code_dates(libelle: &str) -> &'static str {
         "Texte libre du registre" => "libelle",
         _ => "naissance_mort",
     }
-}
-
-fn explication<'a>(palette: Palette, texte: &'a str) -> iced::widget::Column<'a, Message> {
-    column![
-        palette
-            .label(texte)
-            .size(theme::jetons::CORPS)
-            .color(palette.text_muted)
-    ]
-    .spacing(8)
 }

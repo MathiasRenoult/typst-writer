@@ -25,6 +25,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         Message::GlossaireFenetreFermer => {
             state.plugins.glossaire.fenetre = false;
             state.plugins.glossaire.filtre.clear();
+            state.editor.editor.request_focus();
 
             Task::none()
         }
@@ -79,6 +80,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 match glossaire.sauver(&state.project.dir) {
                     Ok(()) => {
                         state.plugins.glossaire.entrees = glossaire.entrees;
+                        crate::app::marquer_source_projet_modifiee(state);
                         state.note = Some(crate::app::state::Note::info("Entrée supprimée."));
                     }
                     Err(erreur) => {
@@ -125,6 +127,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         }
         Message::EditionGlossaireFermer => {
             state.plugins.glossaire.edition = None;
+            state.editor.editor.request_focus();
 
             Task::none()
         }
@@ -178,6 +181,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 Ok(()) => {
                     state.plugins.glossaire.entrees = glossaire.entrees;
                     state.plugins.glossaire.edition = None;
+                    crate::app::marquer_source_projet_modifiee(state);
                     state.note = Some(crate::app::state::Note::info("Entrée enregistrée."));
                 }
                 Err(erreur) => {

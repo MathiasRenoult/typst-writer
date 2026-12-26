@@ -47,12 +47,16 @@ pub struct BiblePanneau {
     /// La balise existante à remplacer, quand le panneau vient d'un clic
     /// droit sur une référence déjà écrite.
     pub remplacement: Option<std::ops::Range<usize>>,
+    /// L'entrée unique d'un groupe existant à modifier (depuis la
+    /// consultation d'une référence cliquée).
+    pub edition_entree: Option<EditionEntree>,
 }
 
 impl BiblePanneau {
     /// La saisie directe ne doit jamais écarter une citation en construction.
     pub fn accepte_directe(&self) -> bool {
         self.remplacement.is_none()
+            && self.edition_entree.is_none()
             && self.references.is_empty()
             && self.livre.is_none()
             && self.recherche.is_empty()
@@ -112,17 +116,18 @@ pub struct ReferenceCliquee {
     pub extrait: String,
 }
 
-/// L'édition d'une référence depuis le panneau de gauche.
-#[derive(Debug, Clone, Default)]
-pub struct ReferenceEdition {
-    /// L'index dans `ReferenceCliquee::elements`.
+/// L'édition d'une entrée unique d'une référence cliquée, portée par le
+/// panneau biblique unifié (`BiblePanneau`).
+#[derive(Debug, Clone)]
+pub struct EditionEntree {
+    /// L'intervalle de la balise `{{…}}` d'origine dans le document, en octets.
+    pub intervalle: (usize, usize),
+    /// L'index dans `elements`.
     pub index: usize,
-    /// Le livre choisi, par son rang dans la liste.
-    pub livre: Option<usize>,
-    /// Le champ chapitre : `3` ou `1-11`.
-    pub chapitre: String,
-    /// Le champ versets : `16`, `16-18`, vide pour le chapitre entier.
-    pub versets: String,
+    /// Les éléments de la balise d'origine (texte libre compris).
+    pub elements: Vec<ElementCitation>,
+    /// La forme explicite de la balise d'origine, à conserver.
+    pub forme: Option<FormeLivre>,
     /// La traduction explicite de la référence d'origine, à conserver.
     pub traduction: Option<Traduction>,
 }
@@ -134,8 +139,6 @@ pub struct BibleEtat {
     pub repliees: bool,
     /// La référence cliquée dans l'éditeur, et sa bulle.
     pub reference_cliquee: Option<ReferenceCliquee>,
-    /// L'édition en cours d'une référence cliquée.
-    pub edition: Option<ReferenceEdition>,
     /// Ce que le survol vise : la position du point et **la** référence
     /// biblique sous lui, choisie par la position du curseur dans la balise.
     pub survol: Option<(iced::Point, Reference)>,
@@ -153,6 +156,8 @@ pub struct BibleEtat {
     pub traduction: Traduction,
     /// Le panneau d'insertion, quand il est ouvert.
     pub panneau: Option<BiblePanneau>,
+    /// Le navigateur biblique (lecture, comparaison, statistiques), quand il est ouvert.
+    pub navigateur: Option<super::navigateur::NavigateurBiblique>,
     /// L'analyse intelligente de ces statistiques.
     pub analyse: Analyse,
 }

@@ -133,8 +133,8 @@ pub const PLUGINS: &[PluginDesc] = &[
     ),
     PluginDesc::new(
         CLE_REFERENCES_BIBLIQUES,
-        "Références bibliques",
-        "L'insertion, le survol et la trace des citations.",
+        "Bible",
+        "Navigateur biblique, insertion, comparaison et suivi des citations.",
     ),
     PluginDesc::new(
         CLE_PERSONNES,

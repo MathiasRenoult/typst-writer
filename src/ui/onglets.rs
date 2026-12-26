@@ -17,10 +17,20 @@ pub fn panneau<'a>(state: &'a State, panneau: &'a Panneau, focus: bool) -> Eleme
     let mut barre = row![].spacing(4).align_y(Alignment::Center);
 
     for (index, &id) in panneau.onglets.iter().enumerate() {
-        let (projet, chemin, mode) = if id == state.espace.active {
-            (&state.project, state.editor.path.as_deref(), state.mode)
+        let (projet, chemin, mode, render) = if id == state.espace.active {
+            (
+                &state.project,
+                state.editor.path.as_deref(),
+                state.mode,
+                &state.render,
+            )
         } else if let Some(vue) = state.espace.vues.get(&id) {
-            (&vue.project, vue.editor.path.as_deref(), vue.mode)
+            (
+                &vue.project,
+                vue.editor.path.as_deref(),
+                vue.mode,
+                &vue.render,
+            )
         } else {
             continue;
         };
@@ -42,7 +52,15 @@ pub fn panneau<'a>(state: &'a State, panneau: &'a Panneau, focus: bool) -> Eleme
 
         let point_couleur = match mode {
             ModeVue::Edition => palette.accent,
-            ModeVue::Rendu => palette.success,
+            ModeVue::Rendu => match render.statut_live() {
+                crate::app::state::StatutRenduLive::AJour => palette.success,
+                crate::app::state::StatutRenduLive::EnAttenteCompilation
+                | crate::app::state::StatutRenduLive::CompilationEnCours
+                | crate::app::state::StatutRenduLive::RenduPagesEnCours => palette.warning,
+                crate::app::state::StatutRenduLive::ErreurVersionPrecedente
+                | crate::app::state::StatutRenduLive::ErreurSansApercu => palette.danger,
+                crate::app::state::StatutRenduLive::Initialisation => palette.text_muted,
+            },
             ModeVue::Typst => palette.warning,
         };
         let point = container(

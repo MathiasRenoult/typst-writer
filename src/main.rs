@@ -106,6 +106,9 @@ fn main() -> iced::Result {
         exit_on_close_request: false,
         ..Default::default()
     })
+    // Police sans-serif unique pour tout ce qui n'en précise pas explicitement
+    // (infobulles, menus déroulants, fragments de texte riche).
+    .default_font(design::theme::police_interface_defaut())
     // Police Lucide embarquée : les icônes s'affichent sans dépendre des
     // polices installées sur le système.
     .font(lucide_icons::LUCIDE_FONT_BYTES)

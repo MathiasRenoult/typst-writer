@@ -19,15 +19,16 @@ boutons visibles. En **Classique**, la barre se lit en trois domaines :
   et la fermeture de l'onglet actif ;
 - **Écriture** : le menu `Mise en forme` (toujours accessible en édition `.tw`
   avec ses raccourcis) et le menu `Insérer` ;
-- **Document et application** : les commandes, les normes, les paramètres des
-  plugins, le panneau de travail, le mode focus et cette page.
+- **Document et application** : les commandes, **Normes & Plugins** (`Ctrl+P`),
+  le panneau de travail, le mode focus, l'aide (`F1`) et **Paramètres**
+  (`Ctrl+,`).
 
 Deux réglages retirent les gestes d'écriture de la barre :
 
 - **Mise en forme** : gras, italique, titres, listes, citation de
   bloc et couleurs. Le masquer convient à qui écrit déjà tout au clavier ;
 - **Menu Insérer** : sommaire, notes, citations, images, tableaux, graphiques,
-  sections et extensions.
+  encadrés, personnes et sections.
 
 Les raccourcis et la palette de commandes restent actifs quand ces boutons
 sont masqués. La note de bas de page, la citation bibliographique et le bloc
@@ -55,7 +56,7 @@ confirmer avec `Entrée`. `Échap` ferme sans appliquer. Par exemple, attribuer
 réglages étaient ceux d’origine.
 
 `F1`, le menu Insérer et la palette reprennent les choix enregistrés.
-**Rétablir les raccourcis d’origine** annule ces échanges sans modifier les
+**Rétablir les raccourcis d'origine** annule ces échanges sans modifier les
 autres préférences.
 
 ## L'apparence
@@ -112,11 +113,29 @@ retoucher. Pour reprendre la version de l'application — nouveaux rôles
 compris —, la palette offre **Restaurer les thèmes livrés** : elle demande
 confirmation, puis réinstalle les onze fichiers.
 
+## Correcteur orthographique
+
+Le panneau **Paramètres** règle également le **correcteur orthographique**
+(dictionnaires français et anglais complets embarqués) :
+
+- activation ou désactivation globale ;
+- choix de la langue (**français** ou **anglais**) ;
+- détection optionnelle des répétitions, des majuscules et de la typographie ;
+- gestion du **dictionnaire utilisateur commun** à tous les projets (ajout et
+  retrait de mots).
+
+En rédaction, les erreurs sont soulignées discrètement par couleur selon leur
+type ; un clic droit propose corrections, ajout au dictionnaire, recherche
+Wiktionnaire et ignoré pour la session. L'atelier **Relecture** (`F6`) réunit
+un panneau dédié pilotable au clavier (`F2`/`Maj+F2`, `Alt+C`, `Alt+D`,
+`Alt+P`).
+
 ## Les données
 
 Le panneau **Données** nomme le dossier local où vivent les projets, les
-sauvegardes, les thèmes et la session de travail. Le bouton l'ouvre dans le
-gestionnaire de fichiers ; rien n'est envoyé ailleurs.
+sauvegardes, les thèmes et la session de travail. Il propose également l'accès
+direct au dossier, à la **Corbeille**, aux **Sauvegardes**, à **Restaurer une
+version** et au **Diagnostic** ; rien n'est envoyé ailleurs.
 
 ## Ce qui est retenu
 

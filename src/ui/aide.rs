@@ -52,51 +52,79 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
             ],
         ),
         (
-            "Les fenêtres",
+            "Les fenêtres et déclencheurs",
             &[
                 ("Tab / Maj+Tab", "Circuler dans les champs"),
-                ("Entrée", "Valider — ou le champ suivant"),
-                ("Échap", "Fermer la fenêtre du dessus"),
-                ("F1", "Cette carte"),
+                ("Entrée / Échap", "Valider / Fermer"),
+                ("Ctrl+Maj+D / H", "Scinder droite / bas"),
+                ("Ctrl+W / F1", "Fermer onglet / Cette carte"),
+                (",, / [[ / /", "Balises / Liens / Commandes"),
+                ("@ / {{p ", "Citations / Personnes"),
             ],
         ),
     ];
 
-    let mut colonnes = row![].spacing(theme::jetons::ESPACE_SECTION);
+    let cartes: Vec<Element<'_, Message>> = groupes
+        .into_iter()
+        .map(|(titre, raccourcis)| {
+            let mut groupe =
+                column![palette.label_gras(titre).size(theme::jetons::CORPS)].spacing(6);
 
-    for (titre, raccourcis) in groupes {
-        let mut groupe = column![palette.label_gras(titre).size(theme::jetons::CORPS)].spacing(6);
+            for &(touches, geste) in raccourcis.iter() {
+                groupe = groupe.push(
+                    row![
+                        theme::touche_clavier(palette, touches),
+                        palette
+                            .label(geste)
+                            .size(theme::jetons::DETAIL)
+                            .color(palette.text_muted),
+                    ]
+                    .spacing(8)
+                    .align_y(iced::Alignment::Center),
+                );
+            }
 
-        for &(touches, geste) in raccourcis.iter() {
-            groupe = groupe.push(
-                row![
-                    theme::touche_clavier(palette, touches),
-                    palette
-                        .label(geste)
-                        .size(theme::jetons::DETAIL)
-                        .color(palette.text_muted),
-                ]
-                .spacing(8)
-                .align_y(iced::Alignment::Center),
-            );
-        }
-
-        colonnes = colonnes.push(
             container(groupe)
                 .padding(12)
                 .width(Length::FillPortion(1))
-                .style(theme::surface_douce(palette)),
-        );
-    }
+                .style(theme::surface_douce(palette))
+                .into()
+        })
+        .collect();
 
-    // Le parcours de première utilisation : quatre gestes, du projet à
-    // l'export — c'est toute la promesse du premier quart d'heure.
+    let par_ligne = if state.window_size.width >= 960.0 {
+        4
+    } else if state.window_size.width >= 600.0 {
+        2
+    } else {
+        1
+    };
+    let mut colonnes_grille = column![].spacing(theme::jetons::PAS);
+    let mut it = cartes.into_iter();
+    loop {
+        let mut ligne = row![].spacing(theme::jetons::PAS);
+        let mut vide = true;
+        for _ in 0..par_ligne {
+            if let Some(carte) = it.next() {
+                ligne = ligne.push(carte);
+                vide = false;
+            }
+        }
+        if vide {
+            break;
+        }
+        colonnes_grille = colonnes_grille.push(ligne);
+    }
+    let colonnes = colonnes_grille;
+
+    // Le parcours de première utilisation : cinq gestes, du projet à la
+    // récupération.
     let premiers_pas = column![
         palette
             .label_gras("Premiers pas")
             .size(theme::jetons::TITRE),
         palette
-            .label("1. Créer un projet — les boutons du panneau Projets.")
+            .label("1. Créer un projet — depuis la Bibliothèque (bouton « Nouveau projet »).")
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
         palette
@@ -266,20 +294,14 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
             theme::separateur_horizontal(palette),
             iced::widget::scrollable(corps).height(Length::Shrink),
         ]
-        .spacing(theme::jetons::GRAND_PAS),
+        .spacing(theme::jetons::ESPACE_SECTION),
     )
     .max_height((state.window_size.height - 40.0).max(1.0))
     .max_width(960)
     .padding(theme::jetons::PAD_DIALOGUE)
     .style(theme::panneau(palette));
 
-    crate::ui::voile(
-        container(fenetre)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill),
-    )
+    crate::ui::voile_fermable(fenetre, Message::AideBasculer)
 }
 
 /// L'état du poste en une ligne — la même pour la vue et les épreuves.

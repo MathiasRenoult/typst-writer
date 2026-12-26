@@ -14,19 +14,19 @@ normes, ou par **Normes** pour revenir.
 | Glossaire | renvoi vers le panneau des termes | [Glossaire](../plugins/glossaire.md) |
 | Graphiques | renvoi vers la fenêtre d'insertion | [Graphiques](../plugins/graphiques.md) |
 | Personnes | registre, formes, dates, index | [Personnes](../plugins/personnes.md) |
-| Callouts | tons et mesures des encadrés | [Callouts](../plugins/callouts.md) |
+| Encadrés | tons et mesures des encadrés | [Encadrés](../plugins/callouts.md) |
 
-Les **Add-ons** de l'onglet du même nom activent ou désactivent chaque
-fonctionnalité : bibliographie, glossaire, graphiques, références bibliques,
-callouts et personnes. Un add-on désactivé retire ses boutons et ses sections
+Chaque onglet de **Plugins** porte son interrupteur d'activation directement
+dans son en-tête : bibliographie, glossaire, graphiques, références bibliques,
+encadrés et personnes. Un plugin désactivé retire ses boutons et ses sections
 de l'interface.
 
 ## Appliquer et écraser
 
-Quand un réglage de plugin a été modifié et que le document porte une norme de
-la bibliothèque, le pied du panneau propose **Écraser « … »** : la
-bibliothèque reçoit la nouvelle version. **Appliquer** reste le geste qui
-écrit `mise-en-page.toml` dans le document.
+Quand un réglage de plugin a été modifié et que le document porte un modèle de
+normes, la barre supérieure partagée propose **Écraser « … »** (avec
+confirmation) : le modèle de normes reçoit la nouvelle version. **Appliquer**
+reste le geste qui écrit `mise-en-page.toml` dans le document.
 
 ## Voir aussi
 

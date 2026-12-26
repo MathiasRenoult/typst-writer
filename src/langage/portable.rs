@@ -60,6 +60,8 @@ pub struct FichierPortable {
     pub normes: String,
     /// La bibliographie, en BibTeX — `references.bib`.
     pub bibliographie: String,
+    /// La bibliographie issue de Zotero — `references-zotero.bib`.
+    pub bibliographie_zotero: String,
     /// Le glossaire, en TOML — `glossaire.toml`.
     pub glossaire: String,
     /// Les styles bibliographiques du projet, par chemin relatif — les
@@ -85,6 +87,7 @@ impl FichierPortable {
         };
 
         let mut document = document.trim_end().to_string();
+        document = desecaper_clotures(&document);
         if !document.is_empty() {
             document.push('\n');
         }
@@ -124,7 +127,12 @@ impl FichierPortable {
                         }
                     }
                 }
-                "normes" | "bibliographie" | "glossaire" | "zotero" | "style" => {
+                "normes"
+                | "bibliographie"
+                | "bibliographie-zotero"
+                | "glossaire"
+                | "zotero"
+                | "style" => {
                     tampon.push_str(ligne);
                     tampon.push('\n');
                 }
@@ -150,6 +158,7 @@ impl FichierPortable {
         match section {
             "normes" => self.normes = tampon.to_string(),
             "bibliographie" => self.bibliographie = tampon.to_string(),
+            "bibliographie-zotero" => self.bibliographie_zotero = tampon.to_string(),
             "glossaire" => self.glossaire = tampon.to_string(),
             "zotero" => self.zotero = tampon.to_string(),
             "style" if !chemin.is_empty() => {
@@ -168,7 +177,7 @@ impl FichierPortable {
 
     /// Écrit le `.tw` : le document, puis la clôture.
     pub fn ecrire(&self) -> String {
-        let mut out = self.document.clone();
+        let mut out = echapper_clotures(&self.document);
         if !out.ends_with('\n') {
             out.push('\n');
         }
@@ -201,6 +210,14 @@ impl FichierPortable {
         if !self.bibliographie.trim().is_empty() {
             out.push_str("  @bibliographie\n");
             for ligne in self.bibliographie.trim_end().lines() {
+                out.push_str("  ");
+                out.push_str(ligne);
+                out.push('\n');
+            }
+        }
+        if !self.bibliographie_zotero.trim().is_empty() {
+            out.push_str("  @bibliographie-zotero\n");
+            for ligne in self.bibliographie_zotero.trim_end().lines() {
                 out.push_str("  ");
                 out.push_str(ligne);
                 out.push('\n');
@@ -272,7 +289,7 @@ fn section_ouverte(ligne: &str) -> Option<(String, String)> {
     };
 
     match nom {
-        "meta" | "normes" | "bibliographie" | "glossaire" | "zotero" => {
+        "meta" | "normes" | "bibliographie" | "bibliographie-zotero" | "glossaire" | "zotero" => {
             Some((nom.to_string(), String::new()))
         }
         "style" | "ressource" if !chemin.is_empty() => Some((nom.to_string(), chemin)),
@@ -280,15 +297,61 @@ fn section_ouverte(ligne: &str) -> Option<(String, String)> {
     }
 }
 
+/// Échappe les lignes commençant par `~~~~` dans le corps du document afin
+/// qu'elles ne referment ni n'ouvrent prématurément la clôture portable.
+fn echapper_clotures(document: &str) -> String {
+    let mut out = String::with_capacity(document.len());
+    for ligne in document.split_inclusive('\n') {
+        if ligne.starts_with(FERMETURE) {
+            out.push('\\');
+        }
+        out.push_str(ligne);
+    }
+    out
+}
+
+/// Annule [`echapper_clotures`] à la lecture d'un fichier avec clôture.
+fn desecaper_clotures(document: &str) -> String {
+    let mut out = String::with_capacity(document.len());
+    for ligne in document.split_inclusive('\n') {
+        if let Some(reste) = ligne.strip_prefix('\\')
+            && reste.starts_with(FERMETURE)
+        {
+            out.push_str(reste);
+        } else {
+            out.push_str(ligne);
+        }
+    }
+    out
+}
+
 /// Sépare le document de la clôture et en lit la version — `None` s'il
 /// n'y en a pas.
 fn diviser(texte: &str) -> Option<(&str, u32, &str)> {
-    let debut = texte.find(OUVERTURE)?;
+    // La clôture s'ouvre uniquement au début d'une ligne (jamais après `\`).
+    let mut position = 0usize;
+    let mut debut = None;
+    for ligne in texte.split_inclusive('\n') {
+        if ligne.starts_with(OUVERTURE) {
+            debut = Some(position);
+        }
+        position += ligne.len();
+    }
+    let debut = debut?;
     let apres = &texte[debut + OUVERTURE.len()..];
     let fin_ligne = apres.find('\n')?;
     let version = apres[..fin_ligne].trim().parse().unwrap_or(0);
     let corps = &apres[fin_ligne + 1..];
-    let fin = corps.find(FERMETURE)?;
+    let mut rel = 0usize;
+    let mut fin = None;
+    for ligne in corps.split_inclusive('\n') {
+        if ligne.trim_end_matches(['\r', '\n']) == FERMETURE {
+            fin = Some(rel);
+            break;
+        }
+        rel += ligne.len();
+    }
+    let fin = fin?;
     Some((&texte[..debut], version, &corps[..fin]))
 }
 
@@ -298,6 +361,20 @@ mod tests {
 
     /// Les pièces ajoutées par la version 3 : styles, registre Zotero et
     /// ressources binaires — le fichier reste du texte, et porte tout.
+    #[test]
+    fn les_clotures_et_la_bibliographie_zotero_font_l_aller_retour() {
+        let fichier = FichierPortable {
+            document: "= Titre\n\n~~~~\nTexte après quatre tildes\n~~~~ tw-portable:9\n"
+                .to_string(),
+            bibliographie_zotero: "@book{zot1,\n  title = {Zotero},\n}\n".to_string(),
+            ..Default::default()
+        };
+        let texte = fichier.ecrire();
+        let relu = FichierPortable::lire(&texte);
+        assert_eq!(relu.document, fichier.document);
+        assert_eq!(relu.bibliographie_zotero, fichier.bibliographie_zotero);
+    }
+
     #[test]
     fn les_styles_le_registre_et_les_images_voyagent() {
         let mut fichier = FichierPortable {

@@ -68,29 +68,9 @@ Les types sont `barre`, `ligne` et `secteur`. Le graphique simple est
 composé par primaviz, comme `{{ch}}` ; pour les options fines et le CSV
 complet, utilisez `{{ch}}`.
 
-## Le composeur d'extension
-
-Le menu **Insérer → Extension…** ouvre le composeur de la première extension
-du registre, aujourd'hui **Graphique (primaviz)**. Ses champs sont :
-
-| Champ | Valeur par défaut | Effet |
-| --- | --- | --- |
-| `type` | `bar` | `bar`, `pie`, `line`, `scatter`, `box`, `area`, `lollipop` |
-| `titre` | vide | titre du graphique |
-| `largeur` | `10cm` | largeur Typst |
-| `hauteur` | `6cm` | hauteur Typst |
-| `placement` | `centre` | `centre`, `gauche`, `droite`, `pleine-largeur` |
-| `legende` | `oui` | afficher la légende |
-| `valeurs` | `oui` | afficher les valeurs |
-| `donnees` | `A,1;B,2` | CSV, les points-virgules deviennent des retours à la ligne |
-
-Le composeur écrit une balise `{{ch …}}` à la place du curseur ; l'auteur ne
-tape pas le CSV. C'est le chemin rapide ; le panneau **Insérer → Graphique…**
-reste le chemin complet, avec l'import de fichier et les options fines.
-
 ## Le panneau
 
-Le menu **Insérer → Graphique…** ouvre le panneau complet : type, titre,
+Le menu **Insérer → Graphique…** est le point d'entrée unique : type, titre,
 taille, placement, légende, valeurs et un vrai champ CSV où coller plusieurs
 lignes ou importer un fichier. Il n'y a pas d'aperçu séparé : le document
 composé est la prévisualisation.

@@ -383,9 +383,9 @@ pub fn forme_proprietes(proprietes: &Proprietes) -> String {
         out.push_str(cle);
         out.push('=');
         if valeur.contains(' ') {
-            out.push('{');
-            out.push_str(valeur);
-            out.push('}');
+            out.push('"');
+            echapper_chaine(valeur, &mut out);
+            out.push('"');
         } else {
             out.push_str(valeur);
         }
@@ -536,12 +536,14 @@ pub fn rendre_avec(
     let marge_x = longueur_ou(&style.marge_x, "10pt");
     let marge_y = longueur_ou(&style.marge_y, "8pt");
     let largeur = largeur_ou(&style.largeur, "100%");
-    let bordure_style = match style.bordure_style.trim() {
-        "dashed" | "dotted" => style.bordure_style.trim(),
+    let bordure_style = match style.bordure_style.trim().to_lowercase().as_str() {
+        "dashed" | "tirets" => "dashed",
+        "dotted" | "pointilles" | "pointillés" => "dotted",
         _ => "solid",
     };
-    let alignement = match style.alignement.trim() {
-        "center" | "right" => style.alignement.trim(),
+    let alignement = match style.alignement.trim().to_lowercase().as_str() {
+        "center" | "centre" | "centré" => "center",
+        "right" | "droite" => "right",
         _ => "left",
     };
     let graisse = if style.gras { "bold" } else { "regular" };
@@ -567,15 +569,15 @@ fn appliquer_surcharges(mut base: CalloutPreset, proprietes: &Proprietes) -> Cal
         let champ = match cle.as_str() {
             "bordure" => Some(CalloutChamp::Bordure),
             "fond" => Some(CalloutChamp::Fond),
-            "titre-fond" => Some(CalloutChamp::TitreFond),
-            "titre-texte" => Some(CalloutChamp::TitreTexte),
-            "corps-texte" => Some(CalloutChamp::CorpsTexte),
+            "titre-fond" | "titre_fond" => Some(CalloutChamp::TitreFond),
+            "titre-texte" | "titre_texte" => Some(CalloutChamp::TitreTexte),
+            "corps-texte" | "corps_texte" => Some(CalloutChamp::CorpsTexte),
             "epaisseur" => Some(CalloutChamp::Epaisseur),
             "rayon" => Some(CalloutChamp::Rayon),
-            "marge-x" => Some(CalloutChamp::MargeX),
-            "marge-y" => Some(CalloutChamp::MargeY),
+            "marge-x" | "marge_x" => Some(CalloutChamp::MargeX),
+            "marge-y" | "marge_y" => Some(CalloutChamp::MargeY),
             "largeur" => Some(CalloutChamp::Largeur),
-            "bordure-style" => Some(CalloutChamp::BordureStyle),
+            "bordure-style" | "bordure_style" => Some(CalloutChamp::BordureStyle),
             "alignement" => Some(CalloutChamp::Alignement),
             _ => None,
         };
@@ -595,7 +597,7 @@ fn appliquer_surcharges(mut base: CalloutPreset, proprietes: &Proprietes) -> Cal
 fn oui(valeur: &str) -> bool {
     matches!(
         valeur.trim().to_lowercase().as_str(),
-        "true" | "oui" | "1" | "yes"
+        "true" | "oui" | "1" | "yes" | "vrai"
     )
 }
 
@@ -741,5 +743,21 @@ mod tests {
         assert!(source.contains("rupture=false"));
         assert!(!source.contains("fond=#eef4fb"));
         assert!(!source.contains("largeur="));
+    }
+
+    #[test]
+    fn alias_francais_et_underscore_sont_acceptes() {
+        let mut proprietes = Proprietes::vide();
+        proprietes.noms = vec!["callout".to_string(), "note".to_string()];
+        proprietes.poser("bordure_style", "tirets");
+        proprietes.poser("alignement", "droite");
+        proprietes.poser("titre_fond", "#123456");
+        proprietes.poser("rupture", "vrai");
+
+        let rendu = rendre_avec("note", "Titre", "Corps", &presets_defaut(), &proprietes);
+        assert!(rendu.contains("dash: \"dashed\""));
+        assert!(rendu.contains("align: right"));
+        assert!(rendu.contains("title-color: rgb(\"#123456\")"));
+        assert!(rendu.contains("breakable: true"));
     }
 }

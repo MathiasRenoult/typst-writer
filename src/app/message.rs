@@ -44,6 +44,20 @@ pub enum MenuContextuelAction {
     Format(FormatAction),
     NoteInserer,
     Rechercher,
+    /// Remplace une faute orthographique ou ajoute le mot / cherche sur Wiktionnaire.
+    OrthographeCorriger {
+        debut: usize,
+        fin: usize,
+        remplacement: String,
+    },
+    OrthographeRemplacerTout {
+        mot: String,
+        remplacement: String,
+    },
+    OrthographeIgnorerSession(String),
+    OrthographeAjouterDictionnaire(String),
+    OrthographeWiktionnaire(String),
+    WiktionnaireApercu(String),
 }
 
 /// Une catégorie que le compteur de mots peut inclure ou exclure.
@@ -442,6 +456,78 @@ pub enum Message {
     BiblePanneauForme(Option<crate::plugins::bible::FormeLivre>),
     BiblePanneauInserer,
     BiblePanneauFermer,
+    /// Ouvre le navigateur biblique (lecture, comparaison, statistiques).
+    BibleNavigateurOuvrir,
+    /// Ferme le navigateur biblique.
+    BibleNavigateurFermer,
+    /// Filtre la liste des livres du navigateur biblique.
+    BibleNavigateurFiltreLivre(String),
+    /// Filtre le texte des versets du chapitre affiché (ou lance une recherche plein texte).
+    BibleNavigateurFiltreVerset(String),
+    /// Change la portée de recherche textuelle du navigateur biblique.
+    BibleNavigateurPorteeRecherche(crate::plugins::bible::navigateur::PorteeRechercheBiblique),
+    /// Saisie de la barre de saut rapide (`"119"`, `"rm 8 28"`, `"Jn 3.16"`).
+    BibleNavigateurSautSaisie(String),
+    /// Valide le saut rapide vers le livre/chapitre/verset saisi.
+    BibleNavigateurSautValider,
+    /// Passe au chapitre précédent (`-1`) ou suivant (`1`).
+    BibleNavigateurChapitreDelta(i32),
+    /// Change le format de citation inséré depuis le navigateur biblique.
+    BibleNavigateurFormat(crate::plugins::bible::navigateur::FormatCitationBiblique),
+    /// Ajoute ou retire le passage sélectionné des favoris.
+    BibleNavigateurFavoriBascule,
+    /// Va directement à un passage (favori, récent ou résultat de recherche).
+    BibleNavigateurAller {
+        livre_osis: String,
+        chapitre: u32,
+        verset: Option<u32>,
+    },
+    /// Ajoute le verset/passage courant au panier de la session (`Tab`).
+    BibleNavigateurAjouterPanier,
+    /// Retire un passage du panier de la session.
+    BibleNavigateurRetirerPanier(usize),
+    /// Ouvre l'utilitaire de citation (`BiblePanneau`) pré-rempli avec le panier.
+    BibleNavigateurVersPanneau,
+    /// Inclut ou exclut les livres deutérocanoniques / apocryphes.
+    BibleNavigateurDeuteroBascule,
+    /// Active ou désactive l'affichage des codes Strong's dans le texte biblique.
+    BibleNavigateurStrongsBascule,
+    /// Active ou désactive l'affichage des gloses sous chaque mot Strong's.
+    BibleNavigateurGlosesBascule,
+    /// Filtre les occurrences du code Strong's sélectionné sur un livre (ou tout afficher).
+    BibleNavigateurStrongFiltrerLivre(Option<String>),
+    /// Insère la fiche lexicale du mot Strong's sélectionné dans l'éditeur.
+    BibleNavigateurStrongInserer,
+    /// Sélectionne un code Strong's (avec morphologie optionnelle) et affiche sa fiche + occurrences.
+    BibleNavigateurChoisirStrong {
+        code: String,
+        morphologie: Option<String>,
+    },
+    /// Recherche dans les dictionnaires Strong's grec et hébreu.
+    BibleNavigateurRechercheStrong(String),
+    /// Change le tri des citations dans l'onglet Projet (`Ordre d'appel` / `Canonique`).
+    BibleNavigateurTriProjet(crate::plugins::bible::navigateur::TriCitationsProjet),
+    /// Change l'onglet du panneau droit (`Statistiques` / `Citations du projet` / `Strong's`).
+    BibleNavigateurOngletDroit(crate::plugins::bible::navigateur::OngletDroitNavigateur),
+    /// Ouvre le document citing depuis la liste des statistiques.
+    BibleNavigateurOuvrirDocument {
+        projet_dir: PathBuf,
+        chemin_fichier: PathBuf,
+    },
+    /// Sélectionne un livre (code OSIS) dans le navigateur biblique.
+    BibleNavigateurLivre(String),
+    /// Sélectionne un chapitre dans le navigateur biblique.
+    BibleNavigateurChapitre(u32),
+    /// Sélectionne un verset et ouvre l'onglet Stats pour détailler tous les projets qui le citent.
+    BibleNavigateurVoirStatsVerset(u32),
+    /// Sélectionne un verset (bool = étendre la plage).
+    BibleNavigateurVerset(u32, bool),
+    /// Active ou désactive la comparaison multi-versions du verset sélectionné.
+    BibleNavigateurComparerBascule,
+    /// Change la portée des statistiques de citation (projet / étagère / tous).
+    BibleNavigateurPorteeStats(crate::plugins::bible::PorteeStatsBiblique),
+    /// Insère la citation sélectionnée selon le format choisi.
+    BibleNavigateurInserer,
     /// La recherche et le tri des statistiques bibliques.
     BibleRechercheBascule,
     BibleFiltrer(String),
@@ -472,11 +558,6 @@ pub enum Message {
     BibleVersionModeleEcrit(Result<Option<String>, String>),
     /// Ouvrir l'édition d'une référence de la consultation.
     BibleReferenceModifier(usize),
-    BibleEditionLivre(usize),
-    BibleEditionChapitre(String),
-    BibleEditionVersets(String),
-    BibleEditionEnregistrer,
-    BibleEditionAnnuler,
     /// Insérer l'index des citations bibliques du document au curseur.
     BibleIndexInserer,
     /// Le repli de la section statistiques.
@@ -521,8 +602,18 @@ pub enum Message {
     PersonnesInserer(String),
     PersonnesIndexInserer,
     EditionPersonneChamp(String, String),
+    EditionPersonneChoisirImage,
+    EditionPersonneImageChoisie(Option<std::path::PathBuf>),
     EditionPersonneEnregistrer,
     EditionPersonneFermer,
+    PersonnePanneauChoisirImage,
+    PersonnePanneauImageChoisie(Option<std::path::PathBuf>),
+    PersonneImageTelechargee {
+        projet: std::path::PathBuf,
+        cle: String,
+        url: String,
+        resultat: Result<String, String>,
+    },
 
     ImageInserer,
     ImageChoisie(Option<std::path::PathBuf>),
@@ -546,6 +637,12 @@ pub enum Message {
     /// Télécharger le parent d'un style dépendant — jamais sans le
     /// consentement donné par la question.
     StyleParentTelecharger,
+    /// Résultat asynchrone du téléchargement d'un style parent.
+    StyleParentTelecharge(
+        String,
+        String,
+        Result<crate::project::ImportationStyle, String>,
+    ),
 
     /// Choisir un style installé dans Zotero, par son identifiant CSL.
     StyleZoteroChoisi(String),
@@ -593,6 +690,60 @@ pub enum Message {
     ParametresBasculeOutilsInsertion,
     /// Choisit explicitement le mode d'apparence.
     ParametresModeTheme(crate::base::theme::ThemeMode),
+    /// Active ou désactive le correcteur orthographique.
+    OrthographeBasculer,
+    /// Change la ou les langues vérifiées par le correcteur orthographique.
+    OrthographeLangue(crate::editor::orthographe::LangueOrthographe),
+    /// Active ou désactive la détection des mots répétés.
+    OrthographeBasculeRepetitions,
+    /// Active ou désactive la vérification des majuscules en début de phrase.
+    OrthographeBasculeMajuscules,
+    /// Active ou désactive la vérification typographique française.
+    OrthographeBasculeTypographie,
+    /// Ignore un mot pour la session courante sans l'ajouter au dictionnaire.
+    OrthographeIgnorerSession(String),
+    /// Remplace toutes les occurrences d'un mot erroné dans le document.
+    OrthographeRemplacerTout {
+        mot: String,
+        remplacement: String,
+    },
+    /// Place le curseur sur l'anomalie orthographique suivante / précédente.
+    OrthographeSuivante,
+    OrthographePrecedente,
+    /// Actions rapides de l'utilitaire de relecture orthographique.
+    OrthographeCorrigerPremiere,
+    OrthographeAjouterPremiere,
+    OrthographePasserPremiere,
+    /// Ouvre l'infobulle Wiktionnaire pour le mot sous le curseur.
+    WiktionnaireMotCurseur,
+    /// Ouvre la page web Wiktionnaire pour le mot sous le curseur.
+    WiktionnaireOuvrirCurseur,
+    /// Met à jour le champ de saisie d'un mot à ajouter au dictionnaire personnel.
+    OrthographeSaisieDictionnaire(String),
+    /// Ajoute un mot au dictionnaire personnel.
+    OrthographeAjouterDictionnaire(String),
+    /// Retire un mot du dictionnaire personnel.
+    OrthographeRetirerDictionnaire(String),
+    /// Remplace un mot erroné depuis le menu contextuel.
+    OrthographeCorriger {
+        debut: usize,
+        fin: usize,
+        remplacement: String,
+    },
+    /// Ouvre la page Wiktionnaire d'un mot dans le navigateur.
+    OrthographeWiktionnaire(String),
+    /// Importe et affiche la définition Wiktionnaire dans une infobulle intégrée.
+    WiktionnaireApercu {
+        mot: String,
+        position: iced::Point,
+    },
+    /// Résultat asynchrone d'une requête Wiktionnaire.
+    WiktionnaireCharge {
+        requete_id: u64,
+        resultat: Result<Option<crate::editor::wiktionnaire::DefinitionWiktionnaire>, String>,
+    },
+    /// Ferme l'infobulle Wiktionnaire.
+    WiktionnaireFermer,
 
     /// Ouvre ou referme le panneau rapide du compteur de mots.
     CompteurBasculer,
@@ -693,16 +844,6 @@ pub enum Message {
     MetaProfilSupprimer(String),
     /// Les balises `{clé}` du texte remplacées par leurs valeurs (4.4).
     MetaRemplacer,
-    /// Le composeur d'extension s'ouvre (bug-report-7, point 4).
-    ExtensionOuvrir,
-    /// L'extension choisie, par son rang au registre.
-    ExtensionChoisir(usize),
-    /// Un paramètre d'extension change.
-    ExtensionParam(String, String),
-    /// Le code de l'extension se pose dans le document.
-    ExtensionInserer,
-    /// Le composeur se ferme, rien n'est posé.
-    ExtensionAnnuler,
 
     /// Le panneau du graphique primaviz s'ouvre.
     ChartOuvrir,
@@ -884,6 +1025,9 @@ pub enum Message {
     ProjetValider,
     ProjetAnnuler,
     ProjetSupprimer(std::path::PathBuf),
+    ProjetDupliquer(std::path::PathBuf),
+    /// Tente de reprendre le verrou d'écriture sur le projet courant.
+    ReessayerVerrou,
 
     /// Ferme la bannière de notification active.
     NoteFermer,
@@ -963,6 +1107,8 @@ pub enum Message {
     CorbeilleRestaurer,
     /// Ouvrir le dossier de la corbeille dans le gestionnaire de fichiers.
     CorbeilleDossier,
+    /// Vider définitivement la corbeille (après confirmation).
+    CorbeilleVider,
 
     RechercheFermer,
 
@@ -1206,8 +1352,13 @@ impl Message {
             | Message::PersonnesInserer(_)
             | Message::PersonnesIndexInserer
             | Message::EditionPersonneChamp(_, _)
+            | Message::EditionPersonneChoisirImage
+            | Message::EditionPersonneImageChoisie(_)
             | Message::EditionPersonneEnregistrer
-            | Message::EditionPersonneFermer => Some(crate::base::valeurs::CLE_PERSONNES),
+            | Message::EditionPersonneFermer
+            | Message::PersonnePanneauChoisirImage
+            | Message::PersonnesSectionReplier
+            | Message::PersonnePanneauImageChoisie(_) => Some(crate::base::valeurs::CLE_PERSONNES),
 
             Message::ReferenceBibliqueInserer
             | Message::BiblePassage(_)
@@ -1222,6 +1373,37 @@ impl Message {
             | Message::BiblePanneauForme(_)
             | Message::BiblePanneauInserer
             | Message::BiblePanneauFermer
+            | Message::BibleNavigateurOuvrir
+            | Message::BibleNavigateurFermer
+            | Message::BibleNavigateurFiltreLivre(_)
+            | Message::BibleNavigateurFiltreVerset(_)
+            | Message::BibleNavigateurPorteeRecherche(_)
+            | Message::BibleNavigateurSautSaisie(_)
+            | Message::BibleNavigateurSautValider
+            | Message::BibleNavigateurChapitreDelta(_)
+            | Message::BibleNavigateurFormat(_)
+            | Message::BibleNavigateurFavoriBascule
+            | Message::BibleNavigateurAller { .. }
+            | Message::BibleNavigateurAjouterPanier
+            | Message::BibleNavigateurRetirerPanier(_)
+            | Message::BibleNavigateurVersPanneau
+            | Message::BibleNavigateurDeuteroBascule
+            | Message::BibleNavigateurStrongsBascule
+            | Message::BibleNavigateurGlosesBascule
+            | Message::BibleNavigateurStrongFiltrerLivre(_)
+            | Message::BibleNavigateurStrongInserer
+            | Message::BibleNavigateurChoisirStrong { .. }
+            | Message::BibleNavigateurRechercheStrong(_)
+            | Message::BibleNavigateurTriProjet(_)
+            | Message::BibleNavigateurOngletDroit(_)
+            | Message::BibleNavigateurOuvrirDocument { .. }
+            | Message::BibleNavigateurLivre(_)
+            | Message::BibleNavigateurChapitre(_)
+            | Message::BibleNavigateurVoirStatsVerset(_)
+            | Message::BibleNavigateurVerset(_, _)
+            | Message::BibleNavigateurComparerBascule
+            | Message::BibleNavigateurPorteeStats(_)
+            | Message::BibleNavigateurInserer
             | Message::BibleRechercheBascule
             | Message::BibleFiltrer(_)
             | Message::BibleTri(_)
@@ -1237,11 +1419,6 @@ impl Message {
             | Message::BibleVersionModele
             | Message::BibleVersionModeleEcrit(_)
             | Message::BibleReferenceModifier(_)
-            | Message::BibleEditionLivre(_)
-            | Message::BibleEditionChapitre(_)
-            | Message::BibleEditionVersets(_)
-            | Message::BibleEditionEnregistrer
-            | Message::BibleEditionAnnuler
             | Message::BibleIndexInserer
             | Message::StatsReplier => Some(crate::base::valeurs::CLE_REFERENCES_BIBLIQUES),
 
@@ -1262,7 +1439,16 @@ impl Message {
             | Message::SurvolReference(_)
             | Message::ModifierReference(_)
             | Message::CitationDepuisPalette
-            | Message::CitationOuvrir => Some(crate::base::valeurs::CLE_BIBLIOGRAPHIE),
+            | Message::CitationOuvrir
+            | Message::ZoteroLierOuvrir
+            | Message::ZoteroCollections(_)
+            | Message::ZoteroChoisir(_, _)
+            | Message::ZoteroExport(_, _, _, _)
+            | Message::ZoteroActiverApi
+            | Message::ZoteroSynchroniser
+            | Message::ZoteroDelier
+            | Message::ZoteroLiaisonFermer
+            | Message::ZoteroRecherche(_) => Some(crate::base::valeurs::CLE_BIBLIOGRAPHIE),
 
             Message::ChartOuvrir
             | Message::ChartType(_)

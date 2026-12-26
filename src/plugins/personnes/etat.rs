@@ -3,6 +3,9 @@
 //! Les entrées appartiennent au projet (`personnes.toml`) ; ici vivent ce
 //! qu'une vue retient : le filtre, la fenêtre et la fiche ouverte.
 
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+
 use crate::plugins::personnes::sources::{self, Portee};
 use crate::project::personnes::EntreePersonne;
 
@@ -29,6 +32,8 @@ pub struct EditionPersonne {
     pub qualite: String,
     /// Les variantes cherchables, séparées par des virgules.
     pub variantes: String,
+    /// L'image associée (chemin relatif dans le projet ou URL internet).
+    pub image: String,
     /// Une entrée neuve, pas encore écrite.
     pub creation: bool,
 }
@@ -47,6 +52,7 @@ impl EditionPersonne {
             mort: String::new(),
             qualite: String::new(),
             variantes: String::new(),
+            image: String::new(),
             creation: true,
         }
     }
@@ -64,6 +70,7 @@ impl EditionPersonne {
             mort: entree.mort.clone().unwrap_or_default(),
             qualite: entree.qualite.clone().unwrap_or_default(),
             variantes: entree.variantes.join(", "),
+            image: entree.image.clone().unwrap_or_default(),
             creation: false,
         }
     }
@@ -89,6 +96,7 @@ impl EditionPersonne {
             mort: champ(self.mort.as_str()),
             qualite: champ(self.qualite.as_str()),
             variantes,
+            image: champ(self.image.as_str()),
         }
     }
 }
@@ -284,6 +292,14 @@ pub struct PersonnesEtat {
     /// Contexte explicitement fermé par Échap `(debut, requete)` pour ne pas
     /// se rouvrir immédiatement sur la même frappe.
     pub completion_ignoree: Option<(usize, String)>,
+    /// Téléchargements d'images de personnes en cours `(dossier_projet, cle)`.
+    pub telechargements_en_cours: HashSet<(PathBuf, String)>,
+    /// Dernière URL en échec par `(dossier_projet, cle)`, pour éviter toute
+    /// boucle infinie tant que l'URL ou le geste utilisateur n'a pas changé.
+    pub telechargements_echec: HashMap<(PathBuf, String), String>,
+    /// Vrai si le document ouvert doit être vérifié pour télécharger d'éventuelles
+    /// images de personnes appelées par `{{p …|image}}`.
+    pub images_a_verifier: bool,
 }
 
 impl PersonnesEtat {
@@ -355,6 +371,7 @@ mod tests {
             mort: Some("430".into()),
             qualite: Some("évêque d'Hippone".into()),
             variantes: Vec::new(),
+            image: Some("images/personnes/augustin.jpg".into()),
         }
     }
 
@@ -413,6 +430,10 @@ mod tests {
         assert_eq!(relue.naissance.as_deref(), Some("354"));
         assert_eq!(relue.mort.as_deref(), Some("430"));
         assert_eq!(relue.qualite.as_deref(), Some("évêque d'Hippone"));
+        assert_eq!(
+            relue.image.as_deref(),
+            Some("images/personnes/augustin.jpg")
+        );
     }
 
     #[test]

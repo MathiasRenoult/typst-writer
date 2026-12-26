@@ -28,8 +28,14 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::ProjetDepuisEtagere(etagere) => {
-            if !etagere.trim().is_empty() {
-                let _ = crate::project::creer_etagere(&etagere);
+            let etagere_propre = etagere.trim().to_string();
+            if !etagere_propre.is_empty() {
+                if let Err(erreur) = crate::project::creer_etagere(&etagere_propre) {
+                    state.note = Some(crate::app::state::Note::erreur(format!(
+                        "Impossible de créer l'étagère « {etagere_propre} » : {erreur}"
+                    )));
+                    return Task::none();
+                }
                 state.etageres_ordre = crate::project::etageres_ordonnees();
             }
             let bases = crate::app::projet_bases(state);
@@ -38,16 +44,18 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 bases,
                 fonctionnalites: Default::default(),
                 norme: String::new(),
-                etagere: etagere.clone(),
+                etagere: etagere_propre.clone(),
                 nom: String::new(),
                 titre: String::new(),
                 auteur: String::new(),
                 cible: None,
             });
 
-            state.note = Some(crate::app::state::Note::info(format!(
-                "Le projet rejoindra « {etagere} »."
-            )));
+            if !etagere_propre.is_empty() {
+                state.note = Some(crate::app::state::Note::info(format!(
+                    "Le projet rejoindra « {etagere_propre} »."
+                )));
+            }
 
             iced::widget::operation::focus(crate::ui::projet::id_du_nom())
         }
@@ -59,6 +67,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::ProjetCreer => {
+            crate::app::fermer_ecrans_principaux(state);
             let bases = crate::app::projet_bases(state);
             state.projet_dialogue = Some(crate::app::state::ProjetDialogue {
                 base: String::new(),
@@ -258,6 +267,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         }
         Message::ProjetAnnuler => {
             state.projet_dialogue = None;
+            state.editor.editor.request_focus();
             Task::none()
         }
         Message::ProjetBase(nom) => {

@@ -11,7 +11,8 @@ chiffrées du haut (`1`–`6`, `0`) et `Cmd` sous macOS sont reconnues.
 | `Ctrl+S` | enregistrer immédiatement |
 | `Ctrl+Z` / `Ctrl+Y` | annuler / refaire |
 | `Ctrl+N` | le document d'écriture |
-| `Ctrl+O` | charger un `.tw` ou `.typ` dans le projet |
+| `Ctrl+O` | ouvrir ou importer un document (`.tw` ou `.typ`) |
+| `Ctrl+W` | fermer l'onglet actif |
 | `Ctrl+Maj+J` | citer une source, puis `Tab` pour la page et `Entrée` pour insérer |
 | `Ctrl+Maj+N` | écrire une [note de bas de page](ecrire/notes.md) |
 | `Ctrl+Maj+B` | saisir une [référence biblique](plugins/references-bibliques.md) ou un groupe |
@@ -71,6 +72,17 @@ Cette page donne les touches d'origine. Les cinq insertions, les six
 | `F3` / `Maj+F3` | l'occurrence suivante / précédente |
 | `Entrée` | dans le motif : suivant — dans le remplacement : remplacer l'occurrence courante |
 
+## Correction orthographique et Wiktionnaire
+
+| Touches | Effet |
+| --- | --- |
+| `F2` / `Maj+F2` | erreur orthographique suivante / précédente |
+| `Alt+C` | appliquer la première suggestion sur l'erreur courante |
+| `Alt+D` | ajouter le mot courant au dictionnaire utilisateur commun |
+| `Alt+P` | passer l'erreur courante |
+| `F10` | afficher la définition Wiktionnaire du mot sous le curseur (infobulle intégrée) |
+| `Maj+F10` | ouvrir la page Wiktionnaire du mot dans le navigateur web |
+
 ## L'affichage
 
 | Touches | Effet |
@@ -82,7 +94,9 @@ Cette page donne les touches d'origine. Les cinq insertions, les six
 | `Ctrl+=` / `Ctrl+-` | agrandir / réduire l'aperçu (ou `Ctrl+molette`) |
 | `Ctrl+0` | ajuster l'aperçu à la largeur |
 | Paramètres → Éditeur | afficher ou masquer les numéros de ligne |
-| survol | l'extrait d'une référence biblique sous la souris |
+| `Ctrl+survol` | afficher l'extrait (jusqu'à 5 versets) d'une référence biblique |
+| `Ctrl+clic gauche` sur une référence | ouvrir le navigateur biblique sur le verset cliqué |
+| `clic droit` sur une référence | modifier la balise dans le panneau biblique |
 
 ## L'espace de travail
 
@@ -90,7 +104,7 @@ Cette page donne les touches d'origine. Les cinq insertions, les six
 | --- | --- |
 | `F4` / `F5` / `F6` | Rédaction / Recherche / Relecture |
 | `F7` / `F8` / `F9` | Organisation / Publication / Classique |
-| `Ctrl+\` / `Ctrl+Maj+\` | scinder le panneau vers la droite / le bas |
+| `Ctrl+Maj+D` / `Ctrl+Maj+H` | scinder le panneau vers la droite / le bas (alias : `Ctrl+\` / `Ctrl+Maj+\`) |
 | glisser un onglet | déplacer, détacher ou diviser un panneau |
 | `Ctrl+Tab` / `Ctrl+Maj+Tab` | hors tableau : l'onglet suivant / le panneau suivant |
 | `Maj+clic` sur un projet | ouvrir dans un nouvel onglet |

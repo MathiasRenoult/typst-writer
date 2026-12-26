@@ -72,7 +72,6 @@ fn tabulation_sur_liste(
 ///
 /// `Tab` / `Maj+Tab` passent d'une cellule à l'autre ; `Entrée` /
 /// `Maj+Entrée` passent à la même colonne de la ligne suivante ou précédente.
-/// `Ctrl+Suppr` et `Maj+Suppr` retirent la ligne ou la colonne courante.
 /// Une fois dans la grille, la touche ne doit jamais insérer ses espaces ou un
 /// saut de ligne dans une cellule : au bord de la grille, elle ne fait rien.
 fn navigation_tableau_message(
@@ -230,8 +229,12 @@ fn menu_contextuel(state: &mut State, point: iced::Point) -> Task<Message> {
 
     if let Some(balise) = crate::langage::balise::balise_au(&contenu, offset) {
         // La référence biblique a son panneau riche : il doit être essayé
-        // avant le formulaire de source générique.
+        // avant le formulaire de source générique (uniquement si le plugin est actif).
         if matches!(balise.nom.as_str(), "b" | "bible" | "citation" | "ref")
+            && state
+                .reglages
+                .fonctionnalites
+                .actif(crate::base::valeurs::CLE_REFERENCES_BIBLIQUES)
             && let Some((debut, fin, references)) =
                 crate::plugins::bible::reference_au(&contenu, offset)
         {
@@ -276,6 +279,15 @@ fn menu_contextuel(state: &mut State, point: iced::Point) -> Task<Message> {
         None
     };
 
+    let cible_orthographe = if state.editor.is_intermediate() && state.orthographe.actif {
+        crate::app::rafraichir_orthographe(state);
+        state.correcteur.anomalie_a(offset).map(|_| offset)
+    } else {
+        None
+    };
+
+    let mot_sous_curseur = crate::editor::wiktionnaire::mot_a(&contenu, offset);
+
     let position = iced::Point::new(
         point.x,
         (point.y - state.editor.editor.viewport_scroll()).max(0.0),
@@ -283,6 +295,8 @@ fn menu_contextuel(state: &mut State, point: iced::Point) -> Task<Message> {
     state.menu_contextuel = Some(crate::app::state::MenuContextuel {
         position,
         cible_tableau,
+        cible_orthographe,
+        mot_sous_curseur,
     });
     Task::none()
 }
@@ -317,6 +331,10 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
 
         Message::CompletionDismiss => {
             state.completion = None;
+            state.plugins.bible.survol = None;
+            state.plugins.bible.survol_candidat = None;
+            state.plugins.bible.reference_cliquee = None;
+            state.wiktionnaire_infobulle = None;
             Task::none()
         }
 
@@ -430,8 +448,200 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 crate::app::message::MenuContextuelAction::Rechercher => {
                     return crate::app::update(state, Message::RechercheOuvrir);
                 }
+                crate::app::message::MenuContextuelAction::OrthographeCorriger {
+                    debut,
+                    fin,
+                    remplacement,
+                } => {
+                    return crate::app::update(
+                        state,
+                        Message::OrthographeCorriger {
+                            debut,
+                            fin,
+                            remplacement,
+                        },
+                    );
+                }
+                crate::app::message::MenuContextuelAction::OrthographeAjouterDictionnaire(mot) => {
+                    return crate::app::update(state, Message::OrthographeAjouterDictionnaire(mot));
+                }
+                crate::app::message::MenuContextuelAction::OrthographeRemplacerTout {
+                    mot,
+                    remplacement,
+                } => {
+                    return crate::app::update(
+                        state,
+                        Message::OrthographeRemplacerTout { mot, remplacement },
+                    );
+                }
+                crate::app::message::MenuContextuelAction::OrthographeIgnorerSession(mot) => {
+                    return crate::app::update(state, Message::OrthographeIgnorerSession(mot));
+                }
+                crate::app::message::MenuContextuelAction::OrthographeWiktionnaire(mot) => {
+                    return crate::app::update(state, Message::OrthographeWiktionnaire(mot));
+                }
+                crate::app::message::MenuContextuelAction::WiktionnaireApercu(mot) => {
+                    let position = state
+                        .menu_contextuel
+                        .as_ref()
+                        .map(|m| m.position)
+                        .unwrap_or_else(|| iced::Point::new(80.0, 80.0));
+                    return crate::app::update(
+                        state,
+                        Message::WiktionnaireApercu { mot, position },
+                    );
+                }
             };
             state.editor.update(message).map(Message::Editor)
+        }
+        Message::OrthographeCorriger {
+            debut,
+            fin,
+            remplacement,
+        } => {
+            state.menu_contextuel = None;
+            let (debut, fin) = if remplacement.is_empty() {
+                // Suppression d'un mot répété : retirer aussi l'espace précédente si présente.
+                let contenu = state.editor.content();
+                let debut_etendu = contenu
+                    .get(..debut)
+                    .and_then(|avant| avant.ends_with(' ').then_some(debut - 1))
+                    .unwrap_or(debut);
+                (debut_etendu, fin)
+            } else {
+                (debut, fin)
+            };
+            let tache = state
+                .editor
+                .replace_span(debut, fin, &remplacement)
+                .map(Message::Editor);
+            state.mots_a_recalculer();
+            crate::app::rafraichir_orthographe(state);
+            tache
+        }
+        Message::OrthographeRemplacerTout { mot, remplacement } => {
+            state.menu_contextuel = None;
+            let avant = state.editor.content();
+            let apres = crate::editor::orthographe::remplacer_toutes_occurrences(
+                &avant,
+                &mot,
+                &remplacement,
+            );
+            if apres == avant {
+                return Task::none();
+            }
+            let tache = state
+                .editor
+                .replace_span(0, avant.len(), &apres)
+                .map(Message::Editor);
+            state.mots_a_recalculer();
+            crate::app::rafraichir_orthographe(state);
+            tache
+        }
+        Message::OrthographeIgnorerSession(mot) => {
+            state.menu_contextuel = None;
+            state.correcteur.ignorer_session(&mot);
+            crate::app::rafraichir_orthographe(state);
+            Task::none()
+        }
+        Message::OrthographeSuivante | Message::OrthographePrecedente => {
+            crate::app::rafraichir_orthographe(state);
+            let curseur = state.editor.cursor_offset();
+            let cible = if matches!(message, Message::OrthographeSuivante) {
+                state.correcteur.anomalie_suivante(curseur)
+            } else {
+                state.correcteur.anomalie_precedente(curseur)
+            }
+            .map(|a| (a.debut_octet, a.fin_octet));
+            let Some((debut, fin)) = cible else {
+                state.note = Some(crate::app::state::Note::info(
+                    "Aucune anomalie orthographique détectée.".to_string(),
+                ));
+                return Task::none();
+            };
+            state
+                .editor
+                .selectionner_plage(debut, fin)
+                .map(Message::Editor)
+        }
+        Message::OrthographeCorrigerPremiere => {
+            crate::app::rafraichir_orthographe(state);
+            let curseur = state.editor.cursor_offset();
+            let cible = state
+                .correcteur
+                .anomalie_a(curseur)
+                .or_else(|| state.correcteur.anomalie_suivante(curseur))
+                .and_then(|a| {
+                    a.suggestions
+                        .first()
+                        .map(|s| (a.debut_octet, a.fin_octet, s.clone()))
+                });
+            let Some((debut, fin, remplacement)) = cible else {
+                return Task::none();
+            };
+            let tache = crate::app::update(
+                state,
+                Message::OrthographeCorriger {
+                    debut,
+                    fin,
+                    remplacement,
+                },
+            );
+            let suivante = crate::app::update(state, Message::OrthographeSuivante);
+            Task::batch([tache, suivante])
+        }
+        Message::OrthographeAjouterPremiere => {
+            crate::app::rafraichir_orthographe(state);
+            let curseur = state.editor.cursor_offset();
+            let mot = state
+                .correcteur
+                .anomalie_a(curseur)
+                .or_else(|| state.correcteur.anomalie_suivante(curseur))
+                .map(|a| a.mot.clone());
+            let Some(mot) = mot else {
+                return Task::none();
+            };
+            let tache = crate::app::update(state, Message::OrthographeAjouterDictionnaire(mot));
+            let suivante = crate::app::update(state, Message::OrthographeSuivante);
+            Task::batch([tache, suivante])
+        }
+        Message::OrthographePasserPremiere => {
+            crate::app::rafraichir_orthographe(state);
+            let curseur = state.editor.cursor_offset();
+            let mot = state
+                .correcteur
+                .anomalie_a(curseur)
+                .or_else(|| state.correcteur.anomalie_suivante(curseur))
+                .map(|a| a.mot.clone());
+            let Some(mot) = mot else {
+                return Task::none();
+            };
+            state.correcteur.ignorer_session(&mot);
+            crate::app::rafraichir_orthographe(state);
+            crate::app::update(state, Message::OrthographeSuivante)
+        }
+        Message::WiktionnaireMotCurseur => {
+            let contenu = state.editor.content();
+            let offset = state.editor.cursor_offset();
+            let Some(mot) = crate::editor::wiktionnaire::mot_a(&contenu, offset) else {
+                state.note = Some(crate::app::state::Note::info(
+                    "Placez le curseur sur un mot pour ouvrir le Wiktionnaire.".to_string(),
+                ));
+                return Task::none();
+            };
+            let position = state.editor.cursor_view_position();
+            crate::app::update(state, Message::WiktionnaireApercu { mot, position })
+        }
+        Message::WiktionnaireOuvrirCurseur => {
+            let contenu = state.editor.content();
+            let offset = state.editor.cursor_offset();
+            let Some(mot) = crate::editor::wiktionnaire::mot_a(&contenu, offset) else {
+                state.note = Some(crate::app::state::Note::info(
+                    "Placez le curseur sur un mot pour ouvrir le Wiktionnaire.".to_string(),
+                ));
+                return Task::none();
+            };
+            crate::app::update(state, Message::OrthographeWiktionnaire(mot))
         }
         Message::MenuContextuelFermer => {
             state.menu_contextuel = None;
@@ -537,9 +747,8 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 return tache;
             }
 
-            // `Ctrl+Maj+Haut/Bas` déplace le bloc courant (liste, titre ou
-            // paragraphe) vers le haut ou le bas : le widget capte ces flèches
-            // avant les raccourcis globaux, on les intercepte donc ici.
+            // `Ctrl+Maj+Haut/Bas` déplace l'élément de liste courant (si le
+            // curseur est sur une liste) ou le bloc courant vers le haut/bas.
             if state.controle_tenu
                 && state.editor.is_intermediate()
                 && state.composeur.is_none()
@@ -551,17 +760,33 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 )
             {
                 let vers_le_haut = matches!(direction, iced_code_editor::ArrowDirection::Up);
+                let contenu = state.editor.content();
+                let offset = state.editor.cursor_offset();
+                if super::est_sur_une_liste(&contenu, offset) {
+                    let msg = if vers_le_haut {
+                        Message::ListeMonter
+                    } else {
+                        Message::ListeDescendre
+                    };
+                    return update(state, msg);
+                }
                 return state
                     .editor
                     .deplacer_le_bloc(vers_le_haut)
                     .map(Message::Editor);
             }
 
-            // `Ctrl` + flèches déplace d'un mot, et `Ctrl` + Retour arrière /
-            // Suppr efface un mot. Le widget ne transmet que la direction et
-            // Maj : l'état des modificateurs est suivi par l'application.
+            // `Ctrl` + flèches gauche/droite déplace d'un mot, et `Ctrl` + Retour
+            // arrière / Suppr efface un mot. Le widget ne transmet que la
+            // direction et Maj : l'état des modificateurs est suivi par
+            // l'application.
             if let iced_code_editor::Message::ArrowKey(direction, maj) = &message
                 && state.controle_tenu
+                && matches!(
+                    direction,
+                    iced_code_editor::ArrowDirection::Left
+                        | iced_code_editor::ArrowDirection::Right
+                )
             {
                 let vers_la_droite = matches!(direction, iced_code_editor::ArrowDirection::Right);
                 return state
@@ -648,7 +873,24 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                     },
                 );
                 state.plugins.bible.reference_cliquee = nouvelle;
-                state.plugins.bible.edition = None;
+            }
+
+            // Ctrl + clic gauche sur une référence biblique : ouvre le navigateur
+            // biblique directement sur le verset cliqué (avec défilement automatique).
+            if let iced_code_editor::Message::JumpClick(point) = message
+                && state
+                    .reglages
+                    .fonctionnalites
+                    .actif(crate::base::valeurs::CLE_REFERENCES_BIBLIQUES)
+                && !super::pointeur_bloque(state)
+                && let Some(offset) = state.editor.offset_at_point(point)
+            {
+                let texte = state.editor.content();
+                if let Some(cible) = crate::plugins::bible::reference_sous(&texte, offset) {
+                    let verset = cible.verset_debut.max(1);
+                    crate::app::routeur::bible::ouvrir_navigateur_sur(state, &cible);
+                    return crate::app::routeur::bible::tache_defiler_vers_verset(state, verset);
+                }
             }
 
             if let iced_code_editor::Message::MouseHover(point, offset) = message
@@ -659,30 +901,39 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 && !super::pointeur_bloque(state)
                 && state.composeur.is_none()
             {
-                let texte = state.editor.content();
-                if let Some(reference) = crate::plugins::bible::reference_sous(&texte, offset) {
-                    let change = state
-                        .plugins
-                        .bible
-                        .survol
-                        .as_ref()
-                        .is_some_and(|(_, actuel)| actuel != &reference);
-                    if change {
-                        state.plugins.bible.survol = None;
-                    }
-                    let deja_jeune = state
-                        .plugins
-                        .bible
-                        .survol_candidat
-                        .as_ref()
-                        .is_some_and(|(_, actuel, _)| actuel == &reference);
-                    if !deja_jeune {
-                        state.plugins.bible.survol_candidat =
-                            Some((point, reference, std::time::Instant::now()));
-                    }
-                } else {
+                if !state.controle_tenu {
                     state.plugins.bible.survol = None;
                     state.plugins.bible.survol_candidat = None;
+                } else {
+                    let texte = state.editor.content();
+                    let point_vue = iced::Point::new(
+                        point.x,
+                        (point.y - state.editor.editor.viewport_scroll()).max(0.0),
+                    );
+                    if let Some(reference) = crate::plugins::bible::reference_sous(&texte, offset) {
+                        let change = state
+                            .plugins
+                            .bible
+                            .survol
+                            .as_ref()
+                            .is_some_and(|(_, actuel)| actuel != &reference);
+                        if change {
+                            state.plugins.bible.survol = None;
+                        }
+                        let deja_jeune = state
+                            .plugins
+                            .bible
+                            .survol_candidat
+                            .as_ref()
+                            .is_some_and(|(_, actuel, _)| actuel == &reference);
+                        if !deja_jeune {
+                            state.plugins.bible.survol_candidat =
+                                Some((point_vue, reference, std::time::Instant::now()));
+                        }
+                    } else {
+                        state.plugins.bible.survol = None;
+                        state.plugins.bible.survol_candidat = None;
+                    }
                 }
             }
 

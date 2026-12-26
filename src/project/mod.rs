@@ -103,18 +103,73 @@ pub fn creer_au_nom_depuis(parent: &Path, nom: &str, base: &Path) -> Result<Path
 fn copier_la_base(base: &Path, dir: &Path) -> std::io::Result<()> {
     const SAUF: &[&str] = &[
         "verrou",
+        ".verrou-natif",
         "sauvegardes",
         "metadonnees.toml",
         ".typst-writer",
         ".miniatures",
     ];
 
+    copier_sauf(base, dir, SAUF)
+}
+
+/// Duplique un projet existant sous un nom libre (`« Nom (copie) »`,
+/// `« Nom (copie 2) »`, …) en conservant ses métadonnées, normes et
+/// ressources mais sans ses verrous, sauvegardes ni caches.
+pub fn dupliquer_projet(source: &Path) -> Result<PathBuf, String> {
+    if !source.is_dir() {
+        return Err("Le projet source est introuvable.".to_string());
+    }
+    let parent = source
+        .parent()
+        .ok_or_else(|| "Dossier parent introuvable.".to_string())?;
+    let nom_source = source
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or("projet");
+
+    let mut numero = 1usize;
+    let (nom_copie, cible) = loop {
+        let candidat = if numero == 1 {
+            format!("{nom_source} (copie)")
+        } else {
+            format!("{nom_source} (copie {numero})")
+        };
+        let dossier = parent.join(&candidat);
+        if !dossier.exists() {
+            break (candidat, dossier);
+        }
+        numero += 1;
+    };
+
+    let _ = nom_copie;
+    std::fs::create_dir_all(&cible)
+        .map_err(|e| format!("Le dossier de copie ne se crée pas : {e}."))?;
+
+    const SAUF: &[&str] = &[
+        "verrou",
+        ".verrou-natif",
+        "sauvegardes",
+        ".typst-writer",
+        ".miniatures",
+    ];
+
+    if let Err(erreur) = copier_sauf(source, &cible, SAUF) {
+        let _ = std::fs::remove_dir_all(&cible);
+        return Err(format!("La duplication a échoué : {erreur}"));
+    }
+
+    Ok(cible)
+}
+
+fn copier_sauf(base: &Path, dir: &Path, sauf: &[&str]) -> std::io::Result<()> {
     for entree in std::fs::read_dir(base)? {
         let entree = entree?;
         let nom = entree.file_name();
         let nom = nom.to_string_lossy();
 
-        if SAUF.contains(&nom.as_ref()) {
+        if sauf.contains(&nom.as_ref()) {
             continue;
         }
 
@@ -123,7 +178,7 @@ fn copier_la_base(base: &Path, dir: &Path) -> std::io::Result<()> {
 
         if source.is_dir() {
             std::fs::create_dir_all(&cible)?;
-            copier_la_base(&source, &cible)?;
+            copier_sauf(&source, &cible, sauf)?;
         } else {
             std::fs::copy(&source, &cible)?;
         }
@@ -933,6 +988,10 @@ pub struct Session {
     /// Préférences personnalisées du compteur de mots.
     #[serde(default)]
     pub comptage: crate::langage::volume::OptionsComptage,
+
+    /// Préférences du correcteur orthographique (français / anglais).
+    #[serde(default)]
+    pub orthographe: crate::editor::orthographe::ReglagesOrthographe,
 }
 
 /// Le défaut des préférences de barre : présentes.
@@ -962,6 +1021,7 @@ impl Default for Session {
             outils_insertion: true,
             accueil_vu: false,
             comptage: crate::langage::volume::OptionsComptage::default(),
+            orthographe: crate::editor::orthographe::ReglagesOrthographe::default(),
         }
     }
 }
@@ -3282,6 +3342,7 @@ mod tests {
             outils_insertion: true,
             accueil_vu: true,
             comptage: Default::default(),
+            orthographe: Default::default(),
         };
 
         let text = serde_json::to_string_pretty(&session).unwrap();
@@ -3331,6 +3392,7 @@ mod tests {
                 outils_insertion: true,
                 accueil_vu: true,
                 comptage: Default::default(),
+                orthographe: Default::default(),
             },
         );
 

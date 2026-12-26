@@ -86,7 +86,24 @@ impl VersionBiblique {
         }
         if matches!(
             self.id.as_str(),
-            "lsg" | "darby" | "segond" | "louis_segond_1910" | "jnd"
+            "lsg"
+                | "darby"
+                | "segond"
+                | "louis_segond_1910"
+                | "jnd"
+                | "crampon"
+                | "lxx"
+                | "giguet"
+                | "lxx_giguet"
+                | "martin"
+                | "web"
+                | "kjv"
+                | "asv"
+                | "kjva"
+                | "gnt"
+                | "wlc"
+                | "lxxgr"
+                | "bhs"
         ) {
             return Err("Cet identifiant est réservé aux traductions embarquées.".to_string());
         }

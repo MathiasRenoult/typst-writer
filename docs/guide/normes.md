@@ -1,18 +1,20 @@
 # Les normes
 
-La fenêtre des normes — `Ctrl+P`, ou le bouton de la barre — porte les
-réglages de mise en page du document. Ce qu'elle montre est une **copie de
-travail** : seul **Appliquer** écrit dans le projet, et les valeurs fautives
-sont dites champ par champ avant toute écriture.
+La fenêtre **Normes & Plugins** — `Ctrl+P`, ou le bouton dédié de la barre —
+porte les réglages de mise en page du document et de ses plugins. Ce qu'elle
+montre est une **copie de travail** (onglet **Métadonnées** compris) : seul
+**Appliquer** écrit dans le projet, et les valeurs fautives sont dites champ
+par champ avant toute écriture.
 
-Les normes activent ou désactivent les add-ons. Les paramètres propres à un
-plugin — style bibliographique, références bibliques, glossaire, graphiques,
-callouts, personnes — se règlent dans le panneau des plugins, mais ils
-appartiennent au **même fichier de normes** : `mise-en-page.toml` les emporte
-avec lui. Quand un document est ouvert, l'interface, l'éditeur et les plugins
-prennent sa mise en page et son paramétrage.
+Les plugins s'activent ou se désactivent directement dans l'en-tête de chaque
+onglet de la vue **Plugins**. Les paramètres propres à un plugin — style
+bibliographique, références bibliques, glossaire, graphiques, encadrés,
+personnes — appartiennent au **même fichier de normes** :
+`mise-en-page.toml` les emporte avec lui. Quand un document est ouvert,
+l'interface, l'éditeur et les plugins prennent sa mise en page et son
+paramétrage.
 
-La fenêtre unifiée **Normes & Plugins** (`Ctrl+P` ou les boutons dédiés de la
+La fenêtre unifiée **Normes & Plugins** (`Ctrl+P` ou le bouton dédié de la
 barre) garde toujours un modèle chargé et affiche en haut :
 
 - une bascule directe **Normes / Plugins** ;
@@ -28,24 +30,23 @@ Dans la barre d'état, le libellé affiche le nom lisible de la norme associée
 
 | Onglet | Ce qu'il règle | Page |
 | --- | --- | --- |
-| Métadonnées | titre du document, quick parts, profils | [Métadonnées](normes/metadonnees.md) |
+| Métadonnées | titre du document, variables, profils (copie de travail) | [Métadonnées](normes/metadonnees.md) |
 | Page | papier, orientation, marges | [Page](normes/page.md) |
 | Texte | police, taille, interligne, paragraphes, listes | [Texte](normes/texte.md) |
 | Citations | apparence des blocs `>` | [Citations](normes/citations.md) |
 | Notes | repère, relance, texte et filet des notes de bas de page | [Notes](normes/notes.md) |
 | Titres | numérotation, styles et espacements par niveau | [Titres](normes/titres.md) |
 | Figures et dates | légendes, numérotation, dates | [Figures et dates](normes/figures-dates.md) |
-| En-tête et pied | trois places, quick parts, numéros | [En-tête et pied](normes/en-tete-pied.md) |
+| En-tête et pied | trois places, variables, numéros | [En-tête et pied](normes/en-tete-pied.md) |
 | Typographie | espaces, guillemets, langue | [Typographie](normes/typographie.md) |
 | Couleurs et décor | couleurs et mesures du décor | [Couleurs et décor](normes/couleurs-decor.md) |
-| Add-ons | activation des plugins | [Plugins](normes/plugins.md) |
-| Fichiers… | bibliothèque de normes `.toml` | [Fichiers de normes](normes/fichiers.md) |
+| Fichiers… | modèles de normes `.toml` | [Fichiers de normes](normes/fichiers.md) |
 
-## Les fichiers de normes
+## Les modèles de normes
 
-La bibliothèque interne charge, importe, exporte et supprime des fichiers
-`.toml`. Une norme importée reste une norme interne et est proposée à la
-création d'un projet comme les normes livrées. Voir
+Les modèles de normes permettent de charger, importer, exporter et supprimer des
+fichiers `.toml`. Un modèle importé reste disponible dans l'application et est
+proposé à la création d'un projet comme les modèles livrés. Voir
 [Fichiers de normes](normes/fichiers.md).
 
 ## Le principe

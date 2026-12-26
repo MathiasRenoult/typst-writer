@@ -10,6 +10,7 @@
 //! mentions et laisse une `#context` les interroger.
 
 use std::collections::BTreeMap;
+use std::path::{Component, Path};
 
 use crate::mise_en_page::modele::{FormePersonne, IndexPersonnes as Configuration};
 use crate::project::personnes::{EntreePersonne, Personnes};
@@ -70,8 +71,28 @@ pub enum ExpressionPersonne {
     /// Les règles de première mention et de reprise des normes. C'est aussi
     /// le sens d'une balise sans expression.
     Auto,
+    /// L'image associée à la fiche (`|image`, avec largeur, hauteur ou
+    /// légende facultatives).
+    Image {
+        largeur: Option<String>,
+        hauteur: Option<String>,
+        legende: Option<String>,
+    },
     /// Un texte libre historique, affiché tel quel.
     Texte,
+}
+
+/// Résultat de la résolution de l'image d'une personne pour le rendu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EtatImagePersonne {
+    /// Image présente dans le dossier du projet (chemin relatif normalisé `/`).
+    Locale(String),
+    /// Lien HTTP(S) encore en attente de téléchargement local.
+    EnAttenteUrl { nom: String, url: String },
+    /// Chemin local configuré sur la fiche, mais fichier absent sur disque.
+    ManquanteLocale { nom: String, chemin: String },
+    /// Aucune image renseignée pour cette personne.
+    Absente { nom: String },
 }
 
 /// Un champ affichable dans une expression de personne.
@@ -114,6 +135,11 @@ pub fn expression_personne(contenu: &[super::schema::Inline]) -> ExpressionPerso
     }
 
     let texte = super::schema::inline_texte_nu(contenu);
+    expression_personne_texte(&texte)
+}
+
+/// Variante sur chaîne brute d'expression après `|`.
+pub fn expression_personne_texte(texte: &str) -> ExpressionPersonne {
     let texte = texte.trim();
     if texte.is_empty() {
         return ExpressionPersonne::Auto;
@@ -128,7 +154,18 @@ pub fn expression_personne(contenu: &[super::schema::Inline]) -> ExpressionPerso
         }
         "alias" | "plume" => return ExpressionPersonne::Forme(FormePersonne::Alias),
         "auto" => return ExpressionPersonne::Auto,
+        "image" => {
+            return ExpressionPersonne::Image {
+                largeur: None,
+                hauteur: None,
+                legende: None,
+            };
+        }
         _ => {}
+    }
+
+    if let Some(image) = parse_expression_image(texte) {
+        return image;
     }
 
     let jetons: Vec<&str> = texte
@@ -150,6 +187,225 @@ pub fn expression_personne(contenu: &[super::schema::Inline]) -> ExpressionPerso
     }
 
     ExpressionPersonne::Texte
+}
+
+/// Reconnaît `image` suivi d'options typées (`largeur=...`, `hauteur=...`,
+/// `legende=...` ou une longueur Typst nue comme `4cm`), en laissant toute
+/// prose libre (« image de l'évêque ») rester `ExpressionPersonne::Texte`.
+fn parse_expression_image(texte: &str) -> Option<ExpressionPersonne> {
+    let debut = texte.split([' ', '\t', ',', ';']).next().map(str::trim)?;
+    if !debut.eq_ignore_ascii_case("image") {
+        return None;
+    }
+    let reste = texte[debut.len()..]
+        .trim_start_matches([' ', '\t', ',', ';'])
+        .trim();
+    if reste.is_empty() {
+        return Some(ExpressionPersonne::Image {
+            largeur: None,
+            hauteur: None,
+            legende: None,
+        });
+    }
+
+    let mut largeur = None;
+    let mut hauteur = None;
+    let mut legende = None;
+    let mut curseur = reste;
+
+    while !curseur.is_empty() {
+        curseur = curseur.trim_start_matches([' ', '\t', ',', ';']);
+        if curseur.is_empty() {
+            break;
+        }
+        if let Some(sep) = curseur.find('=') {
+            let mot_cle = curseur[..sep].trim();
+            if mot_cle.contains([' ', '\t']) {
+                return None;
+            }
+            let apres_egal = curseur[sep + 1..].trim_start();
+            let (valeur, suite) = if let Some(dans_guillemets) = apres_egal.strip_prefix('"') {
+                let fin = dans_guillemets.find('"')?;
+                (&dans_guillemets[..fin], &dans_guillemets[fin + 1..])
+            } else {
+                let fin = apres_egal
+                    .find([' ', '\t', ',', ';'])
+                    .unwrap_or(apres_egal.len());
+                (&apres_egal[..fin], &apres_egal[fin..])
+            };
+            match mot_cle.to_lowercase().as_str() {
+                "largeur" | "width" => {
+                    if !crate::mise_en_page::modele::longueur_valide(valeur.trim()) {
+                        return None;
+                    }
+                    largeur = Some(valeur.trim().to_string());
+                }
+                "hauteur" | "height" => {
+                    if !crate::mise_en_page::modele::longueur_valide(valeur.trim()) {
+                        return None;
+                    }
+                    hauteur = Some(valeur.trim().to_string());
+                }
+                "legende" | "légende" | "caption" => {
+                    let v = valeur.trim();
+                    if !v.is_empty() {
+                        legende = Some(v.to_string());
+                    }
+                }
+                _ => return None,
+            }
+            curseur = suite;
+        } else {
+            let fin = curseur.find([' ', '\t', ',', ';']).unwrap_or(curseur.len());
+            let jeton = curseur[..fin].trim();
+            if largeur.is_none() && crate::mise_en_page::modele::longueur_valide(jeton) {
+                largeur = Some(jeton.to_string());
+                curseur = &curseur[fin..];
+            } else {
+                return None;
+            }
+        }
+    }
+
+    Some(ExpressionPersonne::Image {
+        largeur,
+        hauteur,
+        legende,
+    })
+}
+
+/// Cherche la personne dans le registre du projet, puis dans le catalogue livré.
+pub fn entree_ou_catalogue<'a>(personnes: &'a Personnes, cle: &str) -> Option<&'a EntreePersonne> {
+    personnes.entree(cle).or_else(|| {
+        crate::plugins::personnes::catalogue::toutes()
+            .iter()
+            .find(|e| e.cle == cle)
+    })
+}
+
+/// Vérifie si un chemin relatif d'image reste sûr et contenu dans le projet.
+pub fn chemin_image_sur(cible: &str) -> Option<String> {
+    let norm = cible.trim().replace('\\', "/");
+    if norm.is_empty() || EntreePersonne::image_est_url(&norm) {
+        return None;
+    }
+    let rel = Path::new(&norm);
+    if rel.is_absolute()
+        || rel.components().any(|c| {
+            matches!(
+                c,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+    {
+        return None;
+    }
+    let clean = norm.strip_prefix("./").unwrap_or(&norm);
+    (!clean.is_empty()).then(|| clean.to_string())
+}
+
+/// Résout l'image d'une personne pour le projet et le rendu Typst.
+pub fn resoudre_image_personne(
+    root: Option<&Path>,
+    entree: Option<&EntreePersonne>,
+    cle: &str,
+) -> EtatImagePersonne {
+    let nom = entree
+        .map(EntreePersonne::nom_affiche)
+        .unwrap_or(cle)
+        .to_string();
+    let Some(cible) = entree.and_then(EntreePersonne::image_affichee) else {
+        return EtatImagePersonne::Absente { nom };
+    };
+    if EntreePersonne::image_est_url(cible) {
+        return EtatImagePersonne::EnAttenteUrl {
+            nom,
+            url: cible.to_string(),
+        };
+    }
+    let Some(rel) = chemin_image_sur(cible) else {
+        return EtatImagePersonne::ManquanteLocale {
+            nom,
+            chemin: cible.to_string(),
+        };
+    };
+    let Some(root) = root else {
+        return EtatImagePersonne::Locale(rel);
+    };
+    let complet = root.join(&rel);
+    if let (Ok(racine_canon), Ok(fichier_canon)) = (root.canonicalize(), complet.canonicalize())
+        && fichier_canon.starts_with(&racine_canon)
+        && fichier_canon.is_file()
+    {
+        return EtatImagePersonne::Locale(rel);
+    }
+    EtatImagePersonne::ManquanteLocale { nom, chemin: rel }
+}
+
+/// Liste les clés uniques des personnes appelées avec `|image` dans un document.
+pub fn appels_images_personnes(document: &super::schema::Document) -> Vec<String> {
+    let mut cles = Vec::new();
+    for bloc in &document.blocs {
+        collecter_images_bloc(bloc, &mut cles);
+    }
+    cles
+}
+
+fn collecter_images_bloc(bloc: &super::schema::Bloc, cles: &mut Vec<String>) {
+    use super::schema::Bloc;
+    match bloc {
+        Bloc::Titre { contenu, .. } | Bloc::Paragraphe(contenu) | Bloc::Citation(contenu) => {
+            collecter_images_inline(contenu, cles);
+        }
+        Bloc::ListePuce(items) | Bloc::ListeNumero(items) => {
+            for item in items {
+                collecter_images_inline(&item.contenu, cles);
+            }
+        }
+        Bloc::Tableau { entete, lignes, .. } => {
+            for cell in entete.iter().chain(lignes.iter().flatten()) {
+                collecter_images_inline(cell, cles);
+            }
+        }
+        Bloc::Image { légende, .. } => collecter_images_inline(légende, cles),
+        Bloc::Décor { bloc, .. } | Bloc::Canonique(bloc) => collecter_images_bloc(bloc, cles),
+        Bloc::Garde(blocs) | Bloc::Place { contenu: blocs, .. } => {
+            for interne in blocs {
+                collecter_images_bloc(interne, cles);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collecter_images_inline(inlines: &[super::schema::Inline], cles: &mut Vec<String>) {
+    use super::schema::Inline;
+    for item in inlines {
+        match item {
+            Inline::Gras(c)
+            | Inline::Italique(c)
+            | Inline::GrasItalique(c)
+            | Inline::Souligne(c)
+            | Inline::Barre(c)
+            | Inline::Note(c)
+            | Inline::Couleur { contenu: c, .. }
+            | Inline::Lien { texte: c, .. }
+            | Inline::LienInterne { texte: c, .. } => collecter_images_inline(c, cles),
+            Inline::Personne { cle, contenu } => {
+                if matches!(
+                    expression_personne(contenu),
+                    ExpressionPersonne::Image { .. }
+                ) && !cles.iter().any(|k| k == cle)
+                {
+                    cles.push(cle.clone());
+                }
+            }
+            Inline::Canonique(interne) => {
+                collecter_images_inline(std::slice::from_ref(interne.as_ref()), cles);
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Compose les champs demandés par une expression explicite.
@@ -540,5 +796,53 @@ mod tests {
 
         assert_eq!(index.groupes[0].entrees[0].nom, "inconnu");
         assert_eq!(index.groupes[0].entrees[0].cle, "inconnu");
+    }
+
+    #[test]
+    fn expression_personne_reconnait_image_et_options_sans_manger_la_prose() {
+        assert_eq!(
+            expression_personne_texte("image"),
+            ExpressionPersonne::Image {
+                largeur: None,
+                hauteur: None,
+                legende: None,
+            }
+        );
+        assert_eq!(
+            expression_personne_texte("IMAGE largeur=5cm legende=\"Saint Augustin\""),
+            ExpressionPersonne::Image {
+                largeur: Some("5cm".into()),
+                hauteur: None,
+                legende: Some("Saint Augustin".into()),
+            }
+        );
+        assert_eq!(
+            expression_personne_texte("image 4cm"),
+            ExpressionPersonne::Image {
+                largeur: Some("4cm".into()),
+                hauteur: None,
+                legende: None,
+            }
+        );
+        assert_eq!(
+            expression_personne_texte("image de l'évêque"),
+            ExpressionPersonne::Texte
+        );
+    }
+
+    #[test]
+    fn appels_images_et_securite_du_chemin() {
+        let document = crate::langage::parse::parse(
+            "{{p augustin}} puis {{p augustin|image}} et {{place haut}}\n{{p aquin|image largeur=4cm}}\n{{/place}}\n",
+        );
+        assert_eq!(
+            appels_images_personnes(&document),
+            vec!["augustin".to_string(), "aquin".to_string()]
+        );
+
+        assert!(chemin_image_sur("images/personnes/augustin.jpg").is_some());
+        assert!(chemin_image_sur("../secret.png").is_none());
+        assert!(chemin_image_sur("/etc/passwd").is_none());
+        assert!(chemin_image_sur("https://example.org/a.jpg").is_none());
     }
 }

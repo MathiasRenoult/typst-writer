@@ -436,6 +436,201 @@ pub(crate) fn id_recherche_biblique() -> iced::widget::Id {
     iced::widget::Id::new("statistiques-bibliques-recherche")
 }
 
+/// Utilitaire rapide de relecture orthographique affiché dans l'organisation « Relecture ».
+fn carte_relecture_orthographe<'a>(state: &'a State, palette: Palette) -> Element<'a, Message> {
+    let anomalies = &state.correcteur.anomalies;
+    let total = anomalies.len();
+    let curseur = state.editor.cursor_offset();
+    let courante = state
+        .correcteur
+        .anomalie_a(curseur)
+        .or_else(|| state.correcteur.anomalie_suivante(curseur))
+        .or_else(|| anomalies.first());
+
+    let entete = row![
+        theme::icon(
+            lucide_icons::iced::icon_spell_check::<Theme>(),
+            14.0,
+            palette.accent,
+        ),
+        palette
+            .label_gras("Relecture orthographique")
+            .size(theme::jetons::DETAIL)
+            .color(palette.text)
+            .width(Length::Fill),
+        palette
+            .label(if total == 0 {
+                "0".to_string()
+            } else {
+                total.to_string()
+            })
+            .size(theme::jetons::CHAPEAU)
+            .color(if total == 0 {
+                palette.success
+            } else {
+                palette.warning
+            }),
+    ]
+    .spacing(6)
+    .align_y(Alignment::Center);
+
+    let corps: Element<'a, Message> = if !state.orthographe.actif {
+        column![
+            palette
+                .label("Le correcteur est désactivé.")
+                .size(theme::jetons::CHAPEAU)
+                .color(palette.text_muted),
+            button(
+                palette
+                    .label("Activer (Ctrl+F2)")
+                    .size(theme::jetons::CHAPEAU),
+            )
+            .on_press(Message::OrthographeBasculer)
+            .padding([4, 8])
+            .style(move |_, s| theme::bouton_secondaire(s, palette)),
+        ]
+        .spacing(6)
+        .into()
+    } else if let Some(a) = courante {
+        let couleur = a.type_erreur.couleur(&palette);
+        let premiere = a.suggestions.first().cloned();
+        let texte_doc = state.editor.content();
+        let debut_extrait = {
+            let mut p = a.debut_octet.saturating_sub(18);
+            while p > 0 && !texte_doc.is_char_boundary(p) {
+                p -= 1;
+            }
+            p
+        };
+        let fin_extrait = {
+            let mut p = (a.fin_octet + 18).min(texte_doc.len());
+            while p < texte_doc.len() && !texte_doc.is_char_boundary(p) {
+                p += 1;
+            }
+            p
+        };
+        let contexte = texte_doc
+            .get(debut_extrait..fin_extrait)
+            .unwrap_or(&a.mot)
+            .replace('\n', " ");
+
+        let btn_corriger = button(
+            palette
+                .label(match premiere.as_deref() {
+                    Some("") => "Supprimer · Alt+C".to_string(),
+                    Some(s) => format!("Corriger → {s} · Alt+C"),
+                    None => "Aucune suggestion".to_string(),
+                })
+                .size(theme::jetons::CHAPEAU),
+        )
+        .on_press_maybe(
+            premiere
+                .is_some()
+                .then_some(Message::OrthographeCorrigerPremiere),
+        )
+        .padding([4, 8])
+        .width(Length::Fill)
+        .style(move |_, s| theme::bouton_principal(s, palette));
+
+        let actions = row![
+            button(palette.label("+ Dico · Alt+D").size(theme::jetons::CHAPEAU))
+                .on_press(Message::OrthographeAjouterPremiere)
+                .padding([4, 8])
+                .width(Length::Fill)
+                .style(move |_, s| theme::bouton_secondaire(s, palette)),
+            button(palette.label("Passer · Alt+P").size(theme::jetons::CHAPEAU))
+                .on_press(Message::OrthographePasserPremiere)
+                .padding([4, 8])
+                .width(Length::Fill)
+                .style(move |_, s| theme::bouton_discret(s, palette)),
+        ]
+        .spacing(4);
+
+        let mot_wikt = a.mot.clone();
+        let nav = row![
+            button(theme::icon(
+                lucide_icons::iced::icon_chevron_left::<Theme>(),
+                12.0,
+                palette.text_muted,
+            ))
+            .on_press(Message::OrthographePrecedente)
+            .padding([2, 5])
+            .style(move |_, s| theme::bouton_discret(s, palette)),
+            palette
+                .label("Maj+F2 / F2")
+                .size(theme::jetons::CHAPEAU)
+                .color(palette.text_muted),
+            button(theme::icon(
+                lucide_icons::iced::icon_chevron_right::<Theme>(),
+                12.0,
+                palette.text_muted,
+            ))
+            .on_press(Message::OrthographeSuivante)
+            .padding([2, 5])
+            .style(move |_, s| theme::bouton_discret(s, palette)),
+            Space::new().width(Length::Fill),
+            theme::infobulle(
+                palette,
+                button(theme::icon(
+                    lucide_icons::iced::icon_book_open::<Theme>(),
+                    12.0,
+                    palette.accent,
+                ))
+                .on_press(Message::WiktionnaireApercu {
+                    mot: mot_wikt,
+                    position: state.editor.cursor_view_position(),
+                })
+                .padding([2, 5])
+                .style(move |_, s| theme::bouton_discret(s, palette)),
+                "Wiktionnaire (F10)",
+                iced::widget::tooltip::Position::Top,
+            ),
+        ]
+        .spacing(2)
+        .align_y(Alignment::Center);
+
+        column![
+            row![
+                container(Space::new().width(7).height(7)).style(move |_| container::Style {
+                    background: Some(couleur.into()),
+                    border: iced::Border {
+                        radius: 4.0.into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }),
+                palette
+                    .label_gras(format!("{} · « {} »", a.type_erreur.libelle(), a.mot))
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text),
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
+            palette
+                .label(format!("…{contexte}…"))
+                .size(theme::jetons::CHAPEAU)
+                .color(palette.text_muted),
+            btn_corriger,
+            actions,
+            nav,
+        ]
+        .spacing(5)
+        .into()
+    } else {
+        palette
+            .label("Aucune anomalie détectée dans le document.")
+            .size(theme::jetons::CHAPEAU)
+            .color(palette.success)
+            .into()
+    };
+
+    container(column![entete, theme::separateur_horizontal(palette), corps].spacing(6))
+        .padding(10)
+        .width(Length::Fill)
+        .style(theme::surface_douce(palette))
+        .into()
+}
+
 /// Le panneau de travail : où en est le projet.
 ///
 /// Il répond à une seule question — « où j'en suis ? » — et l'ordonne du plus
@@ -449,10 +644,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
 
     let mut content = column![].spacing(2).padding([14, 12]);
 
-    if matches!(
-        state.atelier,
-        Atelier::Classique | Atelier::Relecture | Atelier::Publication
-    ) {
+    if true {
         // Les repères sont en tête : le nom du document, son volume, et ce
         // qu'il mobilise. Le reste du panneau (sommaire, notices, projets) vient
         // après — on doit savoir où l'on est avant de chercher une section.
@@ -607,6 +799,12 @@ pub fn view(state: &State) -> Element<'_, Message> {
                 .size(theme::jetons::SAILLANT),
         );
     }
+
+    if state.atelier == Atelier::Relecture {
+        content = content.push(Space::new().height(8));
+        content = content.push(carte_relecture_orthographe(state, palette));
+    }
+
     content = content.push(Space::new().height(10));
 
     // TOPBAR-06-01 : le bouton de fermeture est dans la top bar,
@@ -830,7 +1028,11 @@ pub fn view(state: &State) -> Element<'_, Message> {
             content = content.push(Space::new().height(8));
             content = content.push(
                 palette
-                    .label(format!("{} lien(s) interne(s) à vérifier", absents.len()))
+                    .label(if absents.len() == 1 {
+                        "1 lien interne à vérifier".to_string()
+                    } else {
+                        format!("{} liens internes à vérifier", absents.len())
+                    })
                     .size(theme::jetons::CORPS)
                     .color(palette.warning),
             );
@@ -855,9 +1057,14 @@ pub fn view(state: &State) -> Element<'_, Message> {
                 );
             }
             if absents.len() > 6 {
+                let reste = absents.len() - 6;
                 content = content.push(
                     palette
-                        .label(format!("… et {} autre(s)", absents.len() - 6))
+                        .label(if reste == 1 {
+                            "… et 1 autre".to_string()
+                        } else {
+                            format!("… et {reste} autres")
+                        })
                         .size(theme::jetons::DETAIL)
                         .color(palette.text_muted),
                 );
@@ -873,10 +1080,11 @@ pub fn view(state: &State) -> Element<'_, Message> {
         content = content.push(Space::new().height(8));
         content = content.push(
             palette
-                .label(format!(
-                    "{} erreur(s) de compilation",
-                    state.render.errors.len()
-                ))
+                .label(if state.render.errors.len() == 1 {
+                    "1 erreur de compilation".to_string()
+                } else {
+                    format!("{} erreurs de compilation", state.render.errors.len())
+                })
                 .size(theme::jetons::CORPS)
                 .color(palette.danger),
         );
@@ -911,9 +1119,14 @@ pub fn view(state: &State) -> Element<'_, Message> {
             content = content.push(bouton);
         }
         if state.render.errors.len() > 4 {
+            let reste = state.render.errors.len() - 4;
             content = content.push(
                 palette
-                    .label(format!("… et {} autre(s)", state.render.errors.len() - 4))
+                    .label(if reste == 1 {
+                        "… et 1 autre".to_string()
+                    } else {
+                        format!("… et {reste} autres")
+                    })
                     .size(theme::jetons::DETAIL)
                     .color(palette.text_muted),
             );
@@ -969,6 +1182,13 @@ pub fn view(state: &State) -> Element<'_, Message> {
                 Message::BibleTri(crate::plugins::bible::TriReferences::Canonique),
                 palette,
                 state.plugins.bible.tri == crate::plugins::bible::TriReferences::Canonique,
+            ));
+            gestes = gestes.push(stat_icon(
+                lucide_icons::iced::icon_book_open_text::<Theme>(),
+                "Ouvrir le navigateur biblique",
+                Message::BibleNavigateurOuvrir,
+                palette,
+                state.plugins.bible.navigateur.is_some(),
             ));
             gestes = gestes.push(stat_icon(
                 lucide_icons::iced::icon_plus::<Theme>(),
@@ -1238,8 +1458,10 @@ pub fn view(state: &State) -> Element<'_, Message> {
                 "Entrées bibliographiques".to_string(),
                 if missing {
                     "absent".to_string()
+                } else if project.bibliography_entries == 1 {
+                    "1 entrée".to_string()
                 } else {
-                    format!("{} entrée(s)", project.bibliography_entries)
+                    format!("{} entrées", project.bibliography_entries)
                 },
                 missing,
                 palette,
@@ -1468,8 +1690,10 @@ pub fn view(state: &State) -> Element<'_, Message> {
                 "Termes du glossaire".to_string(),
                 if state.plugins.glossaire.entrees.is_empty() {
                     "aucun".to_string()
+                } else if state.plugins.glossaire.entrees.len() == 1 {
+                    "1 terme".to_string()
                 } else {
-                    format!("{} terme(s)", state.plugins.glossaire.entrees.len())
+                    format!("{} termes", state.plugins.glossaire.entrees.len())
                 },
                 state.plugins.glossaire.entrees.is_empty(),
                 palette,

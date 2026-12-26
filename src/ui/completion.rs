@@ -14,7 +14,7 @@ use iced::{Alignment, Element, Length};
 use crate::app::composeur::{Composeur, Etape};
 use crate::app::message::Message;
 use crate::app::state::State;
-use crate::ui::editor::{bubble_style, completion_popup};
+use crate::ui::editor::completion_popup;
 use crate::ui::theme::{self, Palette};
 
 /// Largeur de la fenêtre de suggestions.
@@ -76,7 +76,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
     )
     .width(Length::Fixed(LARGEUR + 32.0))
     .padding(16)
-    .style(bubble_style(palette));
+    .style(theme::panneau(palette));
 
     // La fenêtre est centrée dans toute la page. Le voile intercepte les
     // clics : sortir de la fenêtre ne déplace plus le curseur derrière elle.
@@ -220,7 +220,7 @@ pub(super) fn contenu_composeur<'a>(
     container(contenu)
         .width(Length::Fixed(LARGEUR + 32.0))
         .padding(16)
-        .style(bubble_style(palette))
+        .style(theme::panneau(palette))
         .into()
 }
 
@@ -329,7 +329,7 @@ fn liste_references(composeur: &Composeur, palette: Palette) -> Element<'_, Mess
             };
             if y < 0.0 {
                 Message::ComposeurDeplacer(1)
-            } else if y > 0.0 && composeur.selection > 0 {
+            } else if y > 0.0 {
                 Message::ComposeurDeplacer(-1)
             } else {
                 Message::Rien

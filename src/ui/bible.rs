@@ -21,9 +21,15 @@ pub fn id_directe() -> iced::widget::Id {
 pub fn view<'a>(state: &'a State, panneau: &'a BiblePanneau) -> Element<'a, Message> {
     let palette = state.resolved.palette;
 
+    let modification = panneau.remplacement.is_some() || panneau.edition_entree.is_some();
+    let edition_entree = panneau.edition_entree.is_some();
     let entete = row![
         palette
-            .label_gras("Insérer une référence biblique")
+            .label_gras(if modification {
+                "Modifier la référence"
+            } else {
+                "Insérer une référence biblique"
+            })
             .size(theme::jetons::TITRE),
         Space::new().width(Length::Fill),
         theme::touche_clavier(palette, "Échap"),
@@ -32,51 +38,54 @@ pub fn view<'a>(state: &'a State, panneau: &'a BiblePanneau) -> Element<'a, Mess
     .align_y(Alignment::Center);
 
     let directe: Element<'_, Message> = if panneau.accepte_directe() {
-        theme::champ(
-            palette,
-            "Saisie directe : Jn 3.16 ; Rm 8,28 puis Entrée",
-            &panneau.directe,
-        )
-        .id(id_directe())
-        .on_input(Message::BiblePanneauDirect)
-        .on_submit(Message::BiblePanneauInserer)
-        .into()
+        let effacer: Element<'_, Message> = if panneau.directe.is_empty() {
+            Space::new().width(Length::Fixed(0.0)).into()
+        } else {
+            button(palette.label("Effacer").size(theme::jetons::DETAIL))
+                .on_press(Message::BiblePanneauDirect(String::new()))
+                .padding(theme::jetons::PAD_BOUTON_COMPACT)
+                .style(move |_, s| theme::bouton_secondaire(s, palette))
+                .into()
+        };
+        let ligne = row![
+            theme::champ(
+                palette,
+                "Saisie directe : Jn 3.16 ; Rm 8,28 puis Entrée",
+                &panneau.directe,
+            )
+            .id(id_directe())
+            .on_input(Message::BiblePanneauDirect)
+            .on_submit(Message::BiblePanneauInserer)
+            .width(Length::Fill),
+            effacer,
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center);
+        let apercu_direct: Element<'_, Message> = if panneau.directe.is_empty() {
+            Space::new().height(Length::Fixed(0.0)).into()
+        } else {
+            let (texte, couleur) = match panneau.apercu_direct.as_deref() {
+                Some(ok) => (ok, palette.accent),
+                None => (
+                    "Référence incomplète ou inconnue. Exemple : Jn 3.16 ; Rm 8,28",
+                    palette.text_muted,
+                ),
+            };
+            container(
+                palette
+                    .label(texte)
+                    .size(theme::jetons::DETAIL)
+                    .color(couleur),
+            )
+            .padding([4, 8])
+            .width(Length::Fill)
+            .style(theme::surface_douce(palette))
+            .into()
+        };
+        column![ligne, apercu_direct].spacing(4).into()
     } else {
         Space::new().height(0).into()
     };
-    if panneau.accepte_directe() && !panneau.directe.is_empty() {
-        let apercu = panneau
-            .apercu_direct
-            .as_deref()
-            .unwrap_or("Référence incomplète ou inconnue. Exemple : Jn 3.16 ; Rm 8,28");
-        return fenetre_bible(
-            state,
-            column![
-                entete,
-                theme::separateur_horizontal(palette),
-                directe,
-                container(scrollable(palette.label(apercu).size(theme::jetons::CORPS)))
-                    .max_height(140),
-                theme::separateur_horizontal(palette),
-                row![
-                    Space::new().width(Length::Fill),
-                    theme::action_secondaire(palette, "Annuler", Message::BiblePanneauFermer),
-                    theme::action_principale(
-                        palette,
-                        "Insérer · Entrée",
-                        panneau
-                            .apercu_direct
-                            .is_some()
-                            .then_some(Message::BiblePanneauInserer),
-                    ),
-                ]
-                .spacing(theme::jetons::PAS)
-                .align_y(Alignment::Center),
-            ]
-            .spacing(theme::jetons::GRAND_PAS)
-            .into(),
-        );
-    }
 
     let tous_les_livres = crate::plugins::bible::livres(state.plugins.bible.traduction);
     let choix_courant = panneau.livre.and_then(|index| {
@@ -84,7 +93,15 @@ pub fn view<'a>(state: &'a State, panneau: &'a BiblePanneau) -> Element<'a, Mess
             .get(index)
             .map(|livre| LivreChoix::depuis(index, livre, panneau.forme))
     });
-    let traductions = Traduction::toutes();
+    let mut traductions = Traduction::toutes();
+    traductions.sort_by_key(|t| match t.groupe() {
+        "Français" => 0,
+        "FR · Deutéro. / Apoc." => 1,
+        "Anglais" => 2,
+        "EN · Apocryphes" => 3,
+        "Langues sources" => 4,
+        _ => 5,
+    });
     let libelles: Vec<String> = traductions.iter().map(Traduction::libelle).collect();
     let version = row![
         palette
@@ -192,7 +209,11 @@ pub fn view<'a>(state: &'a State, panneau: &'a BiblePanneau) -> Element<'a, Mess
         }
     }
 
-    let references = scrollable(references).height(Length::Fixed(140.0));
+    let references = scrollable(container(references).padding(iced::Padding {
+        right: 12.0,
+        ..Default::default()
+    }))
+    .height(Length::Fixed(140.0));
     let texte_libre = theme::champ(
         palette,
         "Texte libre (les guillemets sont ajoutés)",
@@ -249,20 +270,40 @@ pub fn view<'a>(state: &'a State, panneau: &'a BiblePanneau) -> Element<'a, Mess
                 &panneau.texte_libre,
             ));
         }
+        if let Some(forme) = panneau.forme {
+            corps.push_str(match forme {
+                FormeLivre::FrancaiseLongue => "|long",
+                FormeLivre::FrancaiseCourte => "|court",
+                FormeLivre::Osis => "|osis",
+                FormeLivre::SansPoint => "|sanspoint",
+                FormeLivre::Tob => "|tob",
+            });
+        }
         format!("{{{{{corps}}}}}")
     };
 
+    let peut_inserer = panneau.apercu_direct.is_some()
+        || !panneau.references.is_empty()
+        || panneau.saisie_modifiee;
     let pied = row![
         palette
-            .label("Tab · Entrée pour ajouter · Échap")
+            .label(if edition_entree {
+                "Entrée pour enregistrer · Échap"
+            } else {
+                "Tab · Entrée pour ajouter · Échap"
+            })
             .size(theme::jetons::DETAIL)
             .color(palette.text_muted),
         Space::new().width(Length::Fill),
         theme::action_secondaire(palette, "Annuler", Message::BiblePanneauFermer),
         theme::action_principale(
             palette,
-            "Insérer la citation",
-            Some(Message::BiblePanneauInserer),
+            if modification {
+                "Enregistrer"
+            } else {
+                "Insérer la citation"
+            },
+            peut_inserer.then_some(Message::BiblePanneauInserer),
         ),
     ]
     .spacing(theme::jetons::PAS)
@@ -277,33 +318,41 @@ pub fn view<'a>(state: &'a State, panneau: &'a BiblePanneau) -> Element<'a, Mess
             .into()
     };
 
-    let corps = column![
-        directe,
-        version,
-        choix_livre,
-        champs,
-        note_hors_canon,
-        references,
-        texte_libre,
-        row![
-            palette
-                .label("Forme d'affichage")
-                .size(theme::jetons::DETAIL)
-                .color(palette.text_muted),
-            Space::new().width(Length::Fill),
-            forme,
+    let corps = if edition_entree {
+        column![directe, version, choix_livre, champs, note_hors_canon].spacing(10)
+    } else {
+        column![
+            directe,
+            version,
+            choix_livre,
+            champs,
+            note_hors_canon,
+            references,
+            texte_libre,
+            row![
+                palette
+                    .label("Forme d'affichage")
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
+                Space::new().width(Length::Fill),
+                forme,
+            ]
+            .align_y(Alignment::Center),
+            apercu_widget,
         ]
-        .align_y(Alignment::Center),
-        apercu_widget,
-    ]
-    .spacing(10);
+        .spacing(10)
+    };
 
     fenetre_bible(
         state,
         column![
             entete,
             theme::separateur_horizontal(palette),
-            scrollable(corps).height(Length::Shrink),
+            scrollable(container(corps).padding(iced::Padding {
+                right: 12.0,
+                ..Default::default()
+            }))
+            .height(Length::Shrink),
             theme::separateur_horizontal(palette),
             pied,
         ]

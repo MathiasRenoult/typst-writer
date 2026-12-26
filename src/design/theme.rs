@@ -91,6 +91,42 @@ pub struct Palette {
     pub interface: iced::Font,
 }
 
+/// Police sans-serif par défaut de l'interface, résolue une fois via fontconfig.
+///
+/// `iced::Font::DEFAULT` demande `Family::SansSerif`, que `cosmic-text` associe
+/// en dur à « Open Sans » : lorsqu'elle n'est pas installée, certains widgets
+/// ou graisses peuvent retomber sur une police différente (y compris à empattements).
+/// Résoudre `sans-serif` via `fc-match` garantit une famille sans-serif unique
+/// et cohérente dans toute l'interface.
+pub fn police_interface_defaut() -> iced::Font {
+    static POLICE: std::sync::OnceLock<iced::Font> = std::sync::OnceLock::new();
+    *POLICE.get_or_init(|| {
+        #[cfg(unix)]
+        {
+            if let Ok(sortie) = std::process::Command::new("fc-match")
+                .args(["-f", "%{family}\n", "sans-serif"])
+                .output()
+                && sortie.status.success()
+            {
+                let texte = String::from_utf8_lossy(&sortie.stdout);
+                if let Some(famille) = texte
+                    .lines()
+                    .next()
+                    .and_then(|ligne| ligne.split(',').next())
+                    .map(str::trim)
+                    .filter(|nom| !nom.is_empty())
+                {
+                    return iced::Font {
+                        family: iced::font::Family::Name(crate::theming::intern_family(famille)),
+                        ..iced::Font::DEFAULT
+                    };
+                }
+            }
+        }
+        iced::Font::DEFAULT
+    })
+}
+
 impl Palette {
     /// Déduit la palette du thème iced courant.
     pub fn from_theme(theme: &Theme) -> Self {
@@ -116,8 +152,8 @@ impl Palette {
             danger: palette.danger,
             warning: palette.warning,
             success: palette.success,
-            // Le thème natif ne touche pas aux polices : c'est celui du moteur.
-            interface: iced::Font::DEFAULT,
+            // Police sans-serif cohérente résolue pour l'interface.
+            interface: police_interface_defaut(),
         }
     }
 
@@ -141,7 +177,7 @@ impl Palette {
             warning: colors.warning(),
             success: colors.success(),
             // Rempli par l'appelant, qui seul connaît les polices du thème.
-            interface: iced::Font::DEFAULT,
+            interface: police_interface_defaut(),
         }
     }
 
@@ -251,13 +287,35 @@ pub fn teinte(base: Color, couleur: Color, poids: f32) -> Color {
     Color { a: 1.0, ..resultat }
 }
 
-/// Choisit un texte sombre ou clair lisible sur une couleur de fond donnée.
+/// Luminance relative WCAG 2.1 d'une couleur sRGB (linéarisée).
+pub fn luminance_wcag(c: Color) -> f32 {
+    let lin = |v: f32| {
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+}
+
+/// Ratio de contraste WCAG 2.1 entre deux couleurs (1.0 à 21.0).
+pub fn ratio_contraste(a: Color, b: Color) -> f32 {
+    let la = luminance_wcag(a);
+    let lb = luminance_wcag(b);
+    let (clair, sombre) = if la > lb { (la, lb) } else { (lb, la) };
+    (clair + 0.05) / (sombre + 0.05)
+}
+
+/// Choisit un texte sombre ou clair offrant le meilleur contraste WCAG 2.1 sur
+/// une couleur de fond donnée.
 pub fn lisible_sur(fond: Color) -> Color {
-    let luminance = 0.2126 * fond.r + 0.7152 * fond.g + 0.0722 * fond.b;
-    if luminance > 0.56 {
-        Color::from_rgb(0.10, 0.09, 0.09)
+    let sombre = Color::from_rgb(0.08, 0.07, 0.07);
+    let clair = Color::from_rgb(0.99, 0.99, 0.99);
+    if ratio_contraste(fond, sombre) >= ratio_contraste(fond, clair) {
+        sombre
     } else {
-        Color::from_rgb(0.98, 0.98, 0.98)
+        clair
     }
 }
 
@@ -869,6 +927,55 @@ pub fn action_secondaire<'a, M: Clone + 'a>(
         .into()
 }
 
+/// Champ couleur unifié : pastille carrée arrondie `18×18` cliquable (ouvre
+/// la roue chromatique) + saisie hexadécimale.
+pub fn champ_couleur<'a, M: Clone + 'a>(
+    palette: Palette,
+    apercu: Color,
+    valeur: &str,
+    on_ouvrir_roue: M,
+    on_input: impl Fn(String) -> M + 'a,
+    on_submit: Option<M>,
+    invalide: bool,
+) -> iced::Element<'a, M> {
+    let pastille = infobulle(
+        palette,
+        iced::widget::button(
+            iced::widget::container(iced::widget::Space::new().width(18.0).height(18.0)).style(
+                move |_| iced::widget::container::Style {
+                    background: Some(apercu.into()),
+                    border: iced::Border {
+                        color: if invalide {
+                            palette.danger
+                        } else {
+                            palette.border
+                        },
+                        width: 1.0,
+                        radius: jetons::RAYON_PETIT.into(),
+                    },
+                    ..Default::default()
+                },
+            ),
+        )
+        .on_press(on_ouvrir_roue)
+        .padding(0)
+        .style(|_, _| iced::widget::button::Style::default()),
+        "Cliquer pour choisir la couleur",
+        iced::widget::tooltip::Position::Top,
+    );
+    let mut input = champ(palette, "#rrggbb", valeur)
+        .on_input(on_input)
+        .padding([5, 8])
+        .width(iced::Length::Fixed(110.0));
+    if let Some(msg) = on_submit {
+        input = input.on_submit(msg);
+    }
+    iced::widget::row![pastille, input]
+        .spacing(8)
+        .align_y(iced::Alignment::Center)
+        .into()
+}
+
 /// Bouton d'action destructive discrète dans un pied de dialogue (`Supprimer`…).
 pub fn action_danger<'a, M: Clone + 'a>(
     palette: Palette,
@@ -974,7 +1081,7 @@ pub struct Typography {
 impl Default for Typography {
     fn default() -> Self {
         Self {
-            interface: iced::Font::DEFAULT,
+            interface: police_interface_defaut(),
             editor: iced::Font::MONOSPACE,
             editor_size: crate::theming::DEFAULT_EDITOR_SIZE,
             line_height: crate::theming::DEFAULT_LINE_HEIGHT,
@@ -1058,8 +1165,19 @@ impl Resolved {
             },
         );
 
+        let police_interface = if file
+            .fonts
+            .interface
+            .as_deref()
+            .is_some_and(|nom| !nom.trim().is_empty())
+        {
+            file.fonts.interface_font()
+        } else {
+            police_interface_defaut()
+        };
+
         let typography = Typography {
-            interface: file.fonts.interface_font(),
+            interface: police_interface,
             editor: file.fonts.editor_font(),
             editor_size: file.fonts.editor_size(),
             line_height: file.fonts.line_height(),
@@ -1522,6 +1640,17 @@ accent = "#89b4fa"
         assert_eq!(
             ThemeMode::System.appearance(None),
             crate::theming::Appearance::Dark
+        );
+    }
+
+    #[test]
+    fn lisible_sur_respecte_wcag_solarized_lumiere() {
+        let solarized_bleu = Color::from_rgb8(0x26, 0x8b, 0xd2);
+        let texte = lisible_sur(solarized_bleu);
+        let ratio = ratio_contraste(solarized_bleu, texte);
+        assert!(
+            ratio >= 4.5,
+            "contraste insuffisant sur Solarized bleu : {ratio:.2}:1"
         );
     }
 

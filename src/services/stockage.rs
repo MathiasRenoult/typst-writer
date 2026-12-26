@@ -179,6 +179,44 @@ pub fn restaurer_depuis_la_corbeille(
     Ok(origine)
 }
 
+/// Vide définitivement la corbeille (fichiers, dossiers et fiches d'origine).
+pub fn vider_la_corbeille() -> Result<usize, String> {
+    let dossier = corbeille();
+    let entrees =
+        std::fs::read_dir(&dossier).map_err(|e| format!("La corbeille ne se lit pas : {e}."))?;
+    let mut supprimes = 0usize;
+    let mut erreurs = Vec::new();
+    for entree in entrees {
+        let Ok(entree) = entree else {
+            continue;
+        };
+        let chemin = entree.path();
+        let nom = entree.file_name();
+        let est_fiche = nom.to_str().is_some_and(est_une_fiche);
+        let res = if chemin.is_dir() {
+            std::fs::remove_dir_all(&chemin)
+        } else {
+            std::fs::remove_file(&chemin)
+        };
+        match res {
+            Ok(()) => {
+                if !est_fiche {
+                    supprimes += 1;
+                }
+            }
+            Err(e) => erreurs.push(format!("{} : {e}", chemin.display())),
+        }
+    }
+    if erreurs.is_empty() {
+        Ok(supprimes)
+    } else {
+        Err(format!(
+            "Certains éléments n'ont pas pu être supprimés : {}",
+            erreurs.join(", ")
+        ))
+    }
+}
+
 /// Écrit un texte par la voie atomique : temporaire voisin puis renommage.
 ///
 /// puis renommé. Les permissions de la cible existante sont conservées ; sous

@@ -10,7 +10,6 @@ use iced::{Alignment, Element, Length, Theme};
 use crate::app::Message;
 use crate::app::palette::{Icone, Item, ModePalette, Palette};
 use crate::app::state::State;
-use crate::ui::editor::bubble_style;
 use crate::ui::theme::{self, Palette as ThemePalette};
 
 const LARGEUR: f32 = 620.0;
@@ -127,7 +126,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
                 LARGEUR.min((state.window_size.width - 32.0).max(1.0)),
             ))
             .padding(16)
-            .style(bubble_style(theme_palette)),
+            .style(theme::panneau(theme_palette)),
     )
     .on_press(Message::Rien);
 
@@ -301,13 +300,13 @@ fn icone(icone: Icone) -> Element<'static, Message> {
         Icone::Dossier => lucide_icons::iced::icon_folder_open::<Theme>().into(),
         Icone::Bibliotheque => lucide_icons::iced::icon_library::<Theme>().into(),
         Icone::Disquette => lucide_icons::iced::icon_save::<Theme>().into(),
-        Icone::Telecharger => lucide_icons::iced::icon_download::<Theme>().into(),
+        Icone::Telecharger => lucide_icons::iced::icon_file_down::<Theme>().into(),
         Icone::Mode => lucide_icons::iced::icon_scan::<Theme>().into(),
         Icone::Numeros => lucide_icons::iced::icon_list_ordered::<Theme>().into(),
         Icone::Focus => lucide_icons::iced::icon_maximize::<Theme>().into(),
         Icone::Recherche => lucide_icons::iced::icon_search::<Theme>().into(),
         Icone::Aide => lucide_icons::iced::icon_book_open::<Theme>().into(),
-        Icone::Note => lucide_icons::iced::icon_text_quote::<Theme>().into(),
+        Icone::Note => lucide_icons::iced::icon_message_square_plus::<Theme>().into(),
         Icone::Image => lucide_icons::iced::icon_image::<Theme>().into(),
         Icone::Citation => lucide_icons::iced::icon_book_marked::<Theme>().into(),
         Icone::Tableau => lucide_icons::iced::icon_table::<Theme>().into(),

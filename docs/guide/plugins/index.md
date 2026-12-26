@@ -12,11 +12,12 @@ fichier de normes du projet.
 | Glossaire | termes, formes, liste finale | [Glossaire](glossaire.md) |
 | Personnes citées | registre et index nominum | [Personnes citées](personnes.md) |
 | Graphiques | graphiques primaviz et données CSV | [Graphiques](graphiques.md) |
-| Callouts | citations encadrées et tons | [Callouts](callouts.md) |
+| Encadrés | citations encadrées et tons | [Encadrés](callouts.md) |
 
-Un plugin s'active ou se désactive dans **Normes → Add-ons** ou par sa
-commande de palette. Désactivé, il retire ses boutons et ses sections de
-l'interface ; les données du projet restent sur le disque.
+Un plugin s'active ou se désactive directement dans l'en-tête de son onglet
+sous **Normes & Plugins → Plugins**, ou par sa commande de palette. Désactivé,
+il retire ses boutons et ses sections de l'interface ; les données du projet
+restent sur le disque.
 
 ## Voir aussi
 

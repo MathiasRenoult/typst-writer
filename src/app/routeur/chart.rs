@@ -135,13 +135,24 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                         .add_filter("CSV ou texte", &["csv", "txt"])
                         .pick_file()
                         .await
-                        .and_then(|fichier| std::fs::read_to_string(fichier.path()).ok())
+                        .map(|fichier| match std::fs::read_to_string(fichier.path()) {
+                            Ok(texte) => texte,
+                            Err(erreur) => {
+                                format!("__ERR__:Impossible de lire le fichier CSV : {erreur}")
+                            }
+                        })
                 },
                 Message::ChartImporte,
             )
         }
 
         Message::ChartImporte(Some(texte)) => {
+            if texte.starts_with("__ERR__:") {
+                state.note = Some(crate::app::state::Note::erreur(
+                    texte.trim_start_matches("__ERR__:").to_string(),
+                ));
+                return Task::none();
+            }
             if let Some(dialogue) = state.chart.as_mut() {
                 dialogue.csv = iced::widget::text_editor::Content::with_text(&texte);
             }

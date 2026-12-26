@@ -4335,13 +4335,23 @@ fn les_metadonnées_se_reglent_et_se_sauvent() {
         "la ligne de l'auteur + la ligne neuve"
     );
 
-    // Le fichier porte la même chose — la relève est durable.
+    // Le fichier n'est pas encore touché tant que l'utilisateur n'a pas
+    // appliqué la copie de travail (contrat unifié Normes & Plugins §2.5).
+    let avant = crate::project::metadonnees::Metadonnees::charger(&state.project.dir);
+    assert!(
+        avant.valeur("directeur").is_none(),
+        "la copie de travail ne modifie pas le disque avant Appliquer"
+    );
+
+    let _ = update(&mut state, Message::MiseEnPageAppliquer);
     let relue = crate::project::metadonnees::Metadonnees::charger(&state.project.dir);
     assert_eq!(relue.valeur("directeur"), Some("M. X"));
 
-    // Supprimer retire la ligne, du dialogue comme du fichier.
+    // Supprimer retire la ligne du dialogue ; Appliquer propage au fichier.
+    let _ = update(&mut state, Message::MiseEnPageOuvrir);
     let derniere = relue.paires.last().expect("une ligne").0.clone();
     let _ = update(&mut state, Message::MetaSupprimer(derniere.clone()));
+    let _ = update(&mut state, Message::MiseEnPageAppliquer);
     let relue = crate::project::metadonnees::Metadonnees::charger(&state.project.dir);
     assert!(relue.valeur(&derniere).is_none(), "la ligne est partie");
 }
@@ -4377,22 +4387,22 @@ fn la_creation_porte_les_metadonnées() {
 fn le_composeur_ecrit_le_code_a_sa_place() {
     let mut state = etat_isole();
 
-    // Le composeur s'ouvre : les champs naissent des paramètres.
-    let _ = update(&mut state, Message::ExtensionOuvrir);
-    let dialogue = state.extension.as_ref().expect("le composeur");
+    // Le panneau graphique unifié s'ouvre (remplace l'ancien composeur d'extension).
+    let _ = update(&mut state, Message::ChartOuvrir);
+    let dialogue = state.chart.as_ref().expect("le panneau graphique");
     assert!(
-        dialogue.valeurs.contains_key("largeur"),
-        "les champs naissent de parametres()"
+        !dialogue.largeur.is_empty(),
+        "la largeur a une valeur par défaut"
     );
 
     // Le choix devient le code posé au curseur — l'écrivain ne le tape
     // jamais (bug-report-7, point 4).
-    let _ = update(
-        &mut state,
-        Message::ExtensionParam("largeur".to_string(), "12cm".to_string()),
-    );
-    let _ = update(&mut state, Message::ExtensionInserer);
-    assert!(state.extension.is_none(), "le composeur se referme");
+    let _ = update(&mut state, Message::ChartLargeur("12cm".to_string()));
+    if let Some(dialogue) = state.chart.as_mut() {
+        dialogue.csv = iced::widget::text_editor::Content::with_text("A,1\nB,2\n");
+    }
+    let _ = update(&mut state, Message::ChartInserer);
+    assert!(state.chart.is_none(), "le panneau graphique se referme");
     let contenu = state.editor.content();
     assert!(
         contenu.contains("{{ch bar 12cm×6cm"),
@@ -4404,8 +4414,8 @@ fn le_composeur_ecrit_le_code_a_sa_place() {
     );
 
     // Annuler n'écrit rien.
-    let _ = update(&mut state, Message::ExtensionOuvrir);
-    let _ = update(&mut state, Message::ExtensionAnnuler);
+    let _ = update(&mut state, Message::ChartOuvrir);
+    let _ = update(&mut state, Message::ChartFermer);
     assert_eq!(state.editor.content(), contenu, "rien de plus");
 }
 
@@ -4875,6 +4885,11 @@ fn le_panneau_des_normes_connait_la_norme_du_document() {
     );
     assert!(state.mise_en_page.as_ref().unwrap().modifie, "retouchée");
     let _ = update(&mut state, Message::NormesEcraser);
+    assert!(
+        state.confirmation.is_some(),
+        "écraser une norme demande confirmation"
+    );
+    let _ = update(&mut state, Message::ConfirmationConfirmer);
     let attendu = state.mise_en_page.as_ref().unwrap().reglages.clone();
     assert_eq!(
         crate::project::norme("une copie"),
@@ -5283,20 +5298,21 @@ fn modifier_une_reference_depuis_la_consultation_reécrit_la_balise() {
     );
     assert_eq!(cliquee.references.len(), 2);
 
-    // La première référence se modifie depuis le panneau.
+    // La première référence se modifie depuis le panneau unifié.
     let _ = update(&mut state, Message::BibleReferenceModifier(0));
     let edition = state
         .plugins
         .bible
-        .edition
+        .panneau
         .as_ref()
-        .expect("la fiche d'édition est ouverte");
+        .expect("le panneau biblique unifié est ouvert");
+    assert!(edition.edition_entree.is_some());
     assert_eq!(edition.chapitre, "3");
     assert_eq!(edition.versets, "16");
 
-    let _ = update(&mut state, Message::BibleEditionChapitre("4".into()));
-    let _ = update(&mut state, Message::BibleEditionVersets("2".into()));
-    let _ = update(&mut state, Message::BibleEditionEnregistrer);
+    let _ = update(&mut state, Message::BiblePanneauChapitre("4".into()));
+    let _ = update(&mut state, Message::BiblePanneauVersets("2".into()));
+    let _ = update(&mut state, Message::BiblePanneauInserer);
 
     assert_eq!(
         state.editor.content(),
@@ -5304,8 +5320,8 @@ fn modifier_une_reference_depuis_la_consultation_reécrit_la_balise() {
         "la référence est remplacée dans la même balise"
     );
     assert!(
-        state.plugins.bible.edition.is_none(),
-        "la fiche se referme après l'enregistrement"
+        state.plugins.bible.panneau.is_none(),
+        "le panneau se referme après l'enregistrement"
     );
     assert!(
         state
@@ -5350,9 +5366,9 @@ fn modifier_une_reference_conserve_le_texte_libre() {
     );
 
     let _ = update(&mut state, Message::BibleReferenceModifier(0));
-    let _ = update(&mut state, Message::BibleEditionChapitre("4".into()));
-    let _ = update(&mut state, Message::BibleEditionVersets("2".into()));
-    let _ = update(&mut state, Message::BibleEditionEnregistrer);
+    let _ = update(&mut state, Message::BiblePanneauChapitre("4".into()));
+    let _ = update(&mut state, Message::BiblePanneauVersets("2".into()));
+    let _ = update(&mut state, Message::BiblePanneauInserer);
 
     assert_eq!(
         state.editor.content(),
@@ -5384,15 +5400,16 @@ fn modifier_une_reference_conserve_sa_traduction() {
         state
             .plugins
             .bible
-            .edition
+            .panneau
             .as_ref()
-            .expect("la fiche d'édition")
+            .and_then(|p| p.edition_entree.as_ref())
+            .expect("l'édition d'entrée dans le panneau unifié")
             .traduction,
         Some(crate::plugins::bible::Traduction::Darby),
         "la fiche reprend la traduction de la référence"
     );
-    let _ = update(&mut state, Message::BibleEditionChapitre("4".into()));
-    let _ = update(&mut state, Message::BibleEditionEnregistrer);
+    let _ = update(&mut state, Message::BiblePanneauChapitre("4".into()));
+    let _ = update(&mut state, Message::BiblePanneauInserer);
 
     assert_eq!(
         state.editor.content(),
@@ -6723,9 +6740,19 @@ fn l_apercu_du_verset_s_affiche_apres_un_repos_sans_ctrl() {
     let offset = contenu.find("17").expect("le second verset est là");
     let point = iced::Point::new(20.0, 20.0);
 
-    // Le survol seul ne montre rien tout de suite : il attend un repos. Il
-    // n'exige aucune touche — le geste doit être naturel.
+    // Sans Ctrl, le survol n'ouvre aucune bulle de prévisualisation.
     state.controle_tenu = false;
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::MouseHover(point, offset)),
+    );
+    assert!(
+        state.plugins.bible.survol.is_none() && state.plugins.bible.survol_candidat.is_none(),
+        "sans Ctrl, la prévisualisation ne se déclenche pas"
+    );
+
+    // Avec Ctrl maintenu, le survol retient la référence puis ouvre la bulle.
+    state.controle_tenu = true;
     let _ = update(
         &mut state,
         Message::Editor(iced_code_editor::Message::MouseHover(point, offset)),
@@ -6747,13 +6774,34 @@ fn l_apercu_du_verset_s_affiche_apres_un_repos_sans_ctrl() {
         .bible
         .survol
         .as_ref()
-        .expect("le repos ouvre l'aperçu, sans Ctrl");
+        .expect("le repos avec Ctrl ouvre l'aperçu");
     assert_eq!(
         reference,
         &crate::plugins::bible::Reference::verset("John", 3, 17),
         "c est le verset sous la souris, pas le premier de la liste"
     );
-    assert!(!state.controle_tenu, "aucune touche n'est nécessaire");
+    // Vérifier aussi la troncature à 5 versets maximum.
+    let long = crate::plugins::bible::domaine::extrait_limite(
+        &[crate::plugins::bible::Reference::chapitres("John", 3, 3)],
+        state.plugins.bible.traduction,
+        Some(5),
+    );
+    assert!(
+        long.contains("(1)") && long.contains("(5)") && !long.contains("(6)") && long.contains('…'),
+        "l'aperçu doit être borné aux 5 premiers versets : {long}"
+    );
+    // Relâcher Ctrl referme aussitôt la prévisualisation.
+    let _ = update(
+        &mut state,
+        Message::ModificateursTenus {
+            controle: false,
+            maj: false,
+        },
+    );
+    assert!(
+        state.plugins.bible.survol.is_none() && state.plugins.bible.survol_candidat.is_none(),
+        "relâcher Ctrl referme la bulle"
+    );
 }
 
 #[test]
@@ -6864,8 +6912,13 @@ fn ecraser_une_norme_depuis_les_plugins_met_la_bibliotheque_a_jour() {
     assert!(dialogue.modifie, "le réglage de plugin marque la norme");
 
     // Le pied des plugins propose ce geste ; le message est le même que
-    // celui du panneau des normes et écrit la bibliothèque.
+    // celui du panneau des normes, demande confirmation, puis écrit la bibliothèque.
     let _ = update(&mut state, Message::NormesEcraser);
+    assert!(
+        state.confirmation.is_some(),
+        "écraser une norme depuis les plugins demande confirmation"
+    );
+    let _ = update(&mut state, Message::ConfirmationConfirmer);
     let relue = crate::project::norme(nom).expect("la norme existe toujours");
     assert_eq!(
         relue.parametres_plugins.biblique.tri, "canonique",
@@ -9061,6 +9114,8 @@ fn l_ergonomie_et_le_menu_contextuel_des_tableaux_fonctionnent() {
     state.menu_contextuel = Some(crate::app::state::MenuContextuel {
         position: iced::Point::new(120.0, 120.0),
         cible_tableau: Some(zoe),
+        cible_orthographe: None,
+        mot_sous_curseur: None,
     });
     let rendu = rendu_sans_wgpu();
     {
@@ -9092,6 +9147,8 @@ fn l_ergonomie_et_le_menu_contextuel_des_tableaux_fonctionnent() {
     state.menu_contextuel = Some(crate::app::state::MenuContextuel {
         position: iced::Point::new(120.0, 120.0),
         cible_tableau: Some(zoe),
+        cible_orthographe: None,
+        mot_sous_curseur: None,
     });
     let _ = update(
         &mut state,
@@ -9611,5 +9668,899 @@ fn ctrl_h_ouvre_remplacer_et_action_barre_ferme_menu_contextuel() {
     assert!(
         state.menu_contextuel.is_none(),
         "cliquer ailleurs dans l'interface ferme le menu contextuel"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn image_personne_fiche_et_telechargement_sur_appel_explicite() {
+    let mut state = etat_isole();
+    creer_un_projet(&mut state, "personnes-images-epreuve");
+
+    // 1. Ajout d'une image par fichier sur la fiche -> copiée sous images/personnes/.
+    let source_externe =
+        std::env::temp_dir().join(format!("tw-ext-portrait-{}.png", std::process::id()));
+    std::fs::write(&source_externe, b"\x89PNG\r\n\x1a\n").unwrap();
+
+    let _ = update(&mut state, Message::PersonnesCreer);
+    let _ = update(
+        &mut state,
+        Message::EditionPersonneChamp("cle".into(), "portrait-local".into()),
+    );
+    let _ = update(
+        &mut state,
+        Message::EditionPersonneChamp("nom".into(), "Portrait Local".into()),
+    );
+    let _ = update(
+        &mut state,
+        Message::EditionPersonneImageChoisie(Some(source_externe.clone())),
+    );
+    let image_fiche = state
+        .plugins
+        .personnes
+        .edition
+        .as_ref()
+        .expect("fiche ouverte")
+        .image
+        .clone();
+    assert!(
+        image_fiche.starts_with("images/personnes/"),
+        "l'image choisie par fichier entre dans images/personnes/ : {image_fiche}"
+    );
+    assert!(state.project.dir.join(&image_fiche).is_file());
+    let _ = update(&mut state, Message::EditionPersonneEnregistrer);
+    let _ = std::fs::remove_file(&source_externe);
+
+    // 2. Une personne avec URL mais appelée seulement en texte ({{p url-test}})
+    // ne déclenche PAS de téléchargement.
+    let url = "http://127.0.0.1:9/portrait.png".to_string();
+    let _ = update(&mut state, Message::PersonnePanneauOuvrir);
+    let _ = update(&mut state, Message::PersonnePanneauNouvelle);
+    let _ = update(
+        &mut state,
+        Message::PersonnePanneauChamp("cle".into(), "url-test".into()),
+    );
+    let _ = update(
+        &mut state,
+        Message::PersonnePanneauChamp("nom".into(), "Test Distant".into()),
+    );
+    let _ = update(
+        &mut state,
+        Message::PersonnePanneauChamp("image".into(), url.clone()),
+    );
+    let _ = update(&mut state, Message::PersonnePanneauInserer);
+    assert!(
+        state.plugins.personnes.telechargements_en_cours.is_empty(),
+        "une simple mention textuelle ne télécharge rien"
+    );
+
+    // 3. Appel explicite {{p url-test|image}} -> marque le téléchargement en cours.
+    let _ = update(&mut state, Message::PersonnePanneauOuvrir);
+    let _ = update(
+        &mut state,
+        Message::PersonnePanneauChoisir("url-test".into()),
+    );
+    let _ = update(
+        &mut state,
+        Message::PersonnePanneauExpression("image".into()),
+    );
+    let _ = update(&mut state, Message::PersonnePanneauInserer);
+    assert!(
+        state.editor.content().contains("{{p url-test|image}}"),
+        "{}",
+        state.editor.content()
+    );
+    assert!(
+        state
+            .plugins
+            .personnes
+            .telechargements_en_cours
+            .contains(&(state.project.dir.clone(), "url-test".to_string())),
+        "l'appel explicite |image lance le téléchargement"
+    );
+
+    // 4. Retour de téléchargement réussi -> met à jour le registre et arrête le suivi.
+    let projet = state.project.dir.clone();
+    let _ = update(
+        &mut state,
+        Message::PersonneImageTelechargee {
+            projet,
+            cle: "url-test".into(),
+            url,
+            resultat: Ok("images/personnes/url-test.png".into()),
+        },
+    );
+    assert!(state.plugins.personnes.telechargements_en_cours.is_empty());
+    let entree = state
+        .plugins
+        .personnes
+        .entrees
+        .iter()
+        .find(|e| e.cle == "url-test")
+        .expect("entrée dans le registre");
+    assert_eq!(
+        entree.image.as_deref(),
+        Some("images/personnes/url-test.png")
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn bascule_vers_rendu_apres_modification_ne_reste_pas_bloque_sur_l_ancien_pdf() {
+    let mut state = etat_isole();
+    creer_un_projet(&mut state, "bascule-dernier-pdf");
+    let cle = state.cle_document().expect("document du projet");
+
+    // 1. Premier cycle complet : v1 compilée, PDF v1 installé.
+    let (entree_v1, corr_v1, _) = state.compilation_unit_avec_diagnostics();
+    let rendu_v1 = crate::typst::render::compile(&state.document_dir(), &entree_v1, &corr_v1);
+    assert!(rendu_v1.errors.is_empty(), "{:?}", rendu_v1.errors);
+    let empreinte_v1 = rendu_v1.content.clone();
+    let doc_v1 = rendu_v1.document.clone().expect("doc v1");
+    let pdf_v1 = crate::typst::render::pdf_du_document(&doc_v1).expect("pdf v1");
+
+    let _ = update(&mut state, Message::ModeBasculer);
+    assert_eq!(state.mode, crate::app::state::ModeVue::Rendu);
+    let _ = update(
+        &mut state,
+        Message::RetourDocument(cle.clone(), Box::new(Message::RenderDone(rendu_v1))),
+    );
+    let _ = update(
+        &mut state,
+        Message::PdfDocumentPret(empreinte_v1.clone(), Ok(pdf_v1)),
+    );
+    // Tant que l'image de la page visible n'a pas été déposée dans `page_cache`,
+    // l'aperçu NE DOIT PAS se déclarer « À jour ».
+    assert_eq!(
+        state.render.statut_live(),
+        crate::app::state::StatutRenduLive::RenduPagesEnCours
+    );
+    let image_v1 = crate::typst::render::PageImage {
+        width: 100,
+        height: 140,
+        pixels: vec![255; 100 * 140 * 4],
+        hash: 111,
+    };
+    let rev_v1 = state.render.revision;
+    let _ = update(
+        &mut state,
+        Message::PageRendered(rev_v1, 0, Some(image_v1), (0.0, 0.0, 1.0, 1.0), false),
+    );
+    assert_eq!(
+        state.render.lecteur_empreinte.as_deref(),
+        Some(empreinte_v1.as_str())
+    );
+    assert_eq!(
+        state.render.statut_live(),
+        crate::app::state::StatutRenduLive::AJour
+    );
+
+    // 2. Retour en édition et modification du texte (v2).
+    let _ = update(&mut state, Message::ModeBasculer);
+    assert_eq!(state.mode, crate::app::state::ModeVue::Edition);
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::MouseClick(
+            iced::Point::ORIGIN,
+            0,
+        )),
+    );
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste(
+            "\n\nDeuxieme paragraphe apres bascule.\n".into(),
+        )),
+    );
+    assert!(
+        state
+            .editor
+            .content()
+            .contains("Deuxieme paragraphe apres bascule")
+    );
+    let (entree_v2, corr_v2, _) = state.compilation_unit_avec_diagnostics();
+    let rendu_v2 = crate::typst::render::compile(&state.document_dir(), &entree_v2, &corr_v2);
+    assert!(rendu_v2.errors.is_empty(), "{:?}", rendu_v2.errors);
+    let empreinte_v2 = rendu_v2.content.clone();
+    assert_ne!(empreinte_v2, empreinte_v1);
+    let doc_v2 = rendu_v2.document.clone().expect("doc v2");
+    let pdf_v2 = crate::typst::render::pdf_du_document(&doc_v2).expect("pdf v2");
+
+    // 3. Bascule vers le rendu : ne doit PAS lancer d'export de l'ancien doc v1,
+    // mais bien compiler v2 et ensuite exporter v2.
+    let _ = update(&mut state, Message::ModeBasculer);
+    assert_eq!(state.mode, crate::app::state::ModeVue::Rendu);
+    assert!(
+        state.render.pending,
+        "la compilation de v2 doit être lancée"
+    );
+    assert_eq!(
+        state.render.derniere_demande.as_deref(),
+        Some(empreinte_v2.as_str())
+    );
+    assert!(
+        !state.render.export_en_cours,
+        "l'ancien PDF v1 ne doit pas bloquer `export_en_cours` pendant la compilation de v2"
+    );
+    // Un `ViewportChanged` avant l'arrivée de v2 ne doit NI geler ni lancer la
+    // rasterisation avec l'ancien PDF v1.
+    let _ = update(
+        &mut state,
+        Message::ViewportChanged(
+            0,
+            0,
+            iced::Rectangle::new(iced::Point::ORIGIN, iced::Size::new(800.0, 900.0)),
+            None,
+        ),
+    );
+    assert!(
+        state.render.rendering.is_empty(),
+        "aucune rasterisation ne doit partir tant que v2 n'est pas compilée et exportée"
+    );
+
+    let _ = update(
+        &mut state,
+        Message::RetourDocument(cle, Box::new(Message::RenderDone(rendu_v2))),
+    );
+    assert_eq!(state.render.content, empreinte_v2);
+    assert!(
+        state.render.export_en_cours,
+        "l'export PDF de v2 démarre sitôt v2 compilée"
+    );
+    assert_eq!(
+        state.render.statut_live(),
+        crate::app::state::StatutRenduLive::RenduPagesEnCours
+    );
+
+    let _ = update(
+        &mut state,
+        Message::PdfDocumentPret(empreinte_v2.clone(), Ok(pdf_v2)),
+    );
+    // Tant que la page définitive v2 n'a pas atterri dans `page_cache`, elle
+    // affiche encore les pixels de v1 : le marqueur doit rester en cours.
+    assert!(
+        !state.render.rendering.is_empty(),
+        "la rasterisation définitive de v2 doit avoir démarré sans manipulation"
+    );
+    assert_eq!(
+        state.render.statut_live(),
+        crate::app::state::StatutRenduLive::RenduPagesEnCours
+    );
+
+    let image_v2 = crate::typst::render::PageImage {
+        width: 100,
+        height: 140,
+        pixels: vec![200; 100 * 140 * 4],
+        hash: 222,
+    };
+    let rev_v2 = state.render.revision;
+    let _ = update(
+        &mut state,
+        Message::PageRendered(rev_v2, 0, Some(image_v2), (0.0, 0.0, 1.0, 1.0), false),
+    );
+    assert_eq!(
+        state.render.lecteur_empreinte.as_deref(),
+        Some(empreinte_v2.as_str()),
+        "le PDF affiché correspond finalement à v2"
+    );
+    assert_eq!(
+        state.render.statut_live(),
+        crate::app::state::StatutRenduLive::AJour
+    );
+    assert_eq!(
+        state
+            .render
+            .page_cache
+            .get(&0)
+            .and_then(|t| t.empreinte.as_deref()),
+        Some(empreinte_v2.as_str())
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn bascule_pendant_une_compilation_anterieure_reprend_aussitot_la_derniere_version() {
+    let mut state = etat_isole();
+    creer_un_projet(&mut state, "bascule-en-vol");
+    let cle = state.cle_document().expect("document du projet");
+
+    let (entree_v1, corr_v1, _) = state.compilation_unit_avec_diagnostics();
+    let rendu_v1 = crate::typst::render::compile(&state.document_dir(), &entree_v1, &corr_v1);
+    let empreinte_v1 = rendu_v1.content.clone();
+
+    // Une compilation v1 est déjà en vol quand l'utilisateur tape v2 et bascule.
+    state.render.pending = true;
+    state.render.derniere_demande = Some(empreinte_v1.clone());
+    state.espace.compilations.insert(cle.clone());
+
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::MouseClick(
+            iced::Point::ORIGIN,
+            0,
+        )),
+    );
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste(
+            "\n\nFrappe pendant compilation.\n".into(),
+        )),
+    );
+    assert!(
+        state
+            .editor
+            .content()
+            .contains("Frappe pendant compilation")
+    );
+    let empreinte_v2 = state.compilation_fingerprint();
+    assert_ne!(empreinte_v2, empreinte_v1);
+
+    let _ = update(&mut state, Message::ModeBasculer);
+    assert_eq!(state.mode, crate::app::state::ModeVue::Rendu);
+    assert!(state.render.pending);
+    assert!(
+        state.render.compilation_immediate,
+        "v1 étant périmée, le retour de v1 devra aussitôt enchaîner sur v2"
+    );
+
+    // Le retour tardif de v1 est écarté et relance immédiatement v2.
+    let _ = update(
+        &mut state,
+        Message::RetourDocument(cle, Box::new(Message::RenderDone(rendu_v1))),
+    );
+    assert!(state.render.pending);
+    assert!(!state.render.compilation_immediate);
+    assert_eq!(
+        state.render.derniere_demande.as_deref(),
+        Some(empreinte_v2.as_str())
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn pdf_perime_termine_tardivement_relance_l_export_du_nouveau_document() {
+    let mut state = etat_isole();
+    creer_un_projet(&mut state, "pdf-tardif");
+    let cle = state.cle_document().expect("document du projet");
+
+    let _ = update(&mut state, Message::ModeBasculer);
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::MouseClick(
+            iced::Point::ORIGIN,
+            0,
+        )),
+    );
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste(
+            "\n\nNouveau texte v2.\n".into(),
+        )),
+    );
+    let (entree_v2, corr_v2, _) = state.compilation_unit_avec_diagnostics();
+    let rendu_v2 = crate::typst::render::compile(&state.document_dir(), &entree_v2, &corr_v2);
+    let empreinte_v2 = rendu_v2.content.clone();
+    let pdf_v2 = crate::typst::render::pdf_du_document(rendu_v2.document.as_ref().expect("doc v2"))
+        .expect("pdf v2");
+
+    // Un ancien export v1 occupe `export_en_cours` quand v2 termine sa compilation.
+    state.render.export_en_cours = true;
+    state.render.export_empreinte = Some("v1-obsolete".into());
+    let _ = update(
+        &mut state,
+        Message::RetourDocument(cle, Box::new(Message::RenderDone(rendu_v2))),
+    );
+    assert_eq!(state.render.content, empreinte_v2);
+    assert_ne!(
+        state.render.lecteur_empreinte.as_deref(),
+        Some(empreinte_v2.as_str())
+    );
+
+    // Quand le vieux PDF v1 arrive enfin, il est refusé et relance aussitôt l'export de v2.
+    let _ = update(
+        &mut state,
+        Message::PdfDocumentPret("v1-obsolete".into(), Ok(pdf_v2.clone())),
+    );
+    assert!(
+        state.render.export_en_cours,
+        "le PDF de v2 doit partir sans attendre dès la libération de `export_en_cours`"
+    );
+    assert_ne!(
+        state.render.lecteur_empreinte.as_deref(),
+        Some("v1-obsolete")
+    );
+
+    let _ = update(
+        &mut state,
+        Message::PdfDocumentPret(empreinte_v2.clone(), Ok(pdf_v2)),
+    );
+    assert!(!state.render.export_en_cours);
+    assert_eq!(
+        state.render.lecteur_empreinte.as_deref(),
+        Some(empreinte_v2.as_str())
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn fenetre_live_scindee_signale_les_modifications_puis_redevient_a_jour() {
+    let mut state = etat_isole();
+    creer_un_projet(&mut state, "live-scindee");
+    let cle = state.cle_document().expect("document du projet");
+    let id_edition = state.espace.active;
+
+    // Scinder pour avoir une fenêtre d'édition et une fenêtre de rendu « en live ».
+    let _ = update(
+        &mut state,
+        Message::Scinder(iced::widget::pane_grid::Edge::Right),
+    );
+    let id_live = state.espace.active;
+    assert_ne!(id_edition, id_live);
+    let _ = update(&mut state, Message::ModeBasculer);
+    assert_eq!(state.mode, crate::app::state::ModeVue::Rendu);
+
+    let (entree_v1, corr_v1, _) = state.compilation_unit_avec_diagnostics();
+    let rendu_v1 = crate::typst::render::compile(&state.document_dir(), &entree_v1, &corr_v1);
+    let empreinte_v1 = rendu_v1.content.clone();
+    let pdf_v1 = crate::typst::render::pdf_du_document(rendu_v1.document.as_ref().expect("doc v1"))
+        .expect("pdf v1");
+
+    // Même si un `ViewportChanged(0, 0, ..)` arrive avant la compilation,
+    // il ne doit pas figer la plage visible à `(0, 0)`.
+    let _ = update(
+        &mut state,
+        Message::RetourVue(
+            id_live,
+            Box::new(Message::ViewportChanged(
+                0,
+                0,
+                iced::Rectangle::new(iced::Point::ORIGIN, iced::Size::new(600.0, 900.0)),
+                None,
+            )),
+        ),
+    );
+    assert!(state.render.visible.is_none());
+
+    let _ = update(
+        &mut state,
+        Message::RetourDocument(cle.clone(), Box::new(Message::RenderDone(rendu_v1))),
+    );
+    let _ = update(
+        &mut state,
+        Message::RetourVue(
+            id_live,
+            Box::new(Message::PdfDocumentPret(empreinte_v1.clone(), Ok(pdf_v1))),
+        ),
+    );
+    let image_v1 = crate::typst::render::PageImage {
+        width: 100,
+        height: 140,
+        pixels: vec![255; 100 * 140 * 4],
+        hash: 311,
+    };
+    let rev_v1 = state.render.revision;
+    let _ = update(
+        &mut state,
+        Message::RetourVue(
+            id_live,
+            Box::new(Message::PageRendered(
+                rev_v1,
+                0,
+                Some(image_v1),
+                (0.0, 0.0, 1.0, 1.0),
+                false,
+            )),
+        ),
+    );
+    assert_eq!(
+        state.render.statut_live(),
+        crate::app::state::StatutRenduLive::AJour
+    );
+
+    // On revient écrire dans le panneau d'édition : la fenêtre live passe en
+    // « Non à jour » avant même le prochain tic de compilation.
+    let _ = update(&mut state, Message::VueChoisir(id_edition));
+    assert_eq!(state.mode, crate::app::state::ModeVue::Edition);
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::MouseClick(
+            iced::Point::ORIGIN,
+            0,
+        )),
+    );
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste(
+            "\n\nParagraphe tape en direct.\n".into(),
+        )),
+    );
+    assert!(state.editor.content().contains("Paragraphe tape en direct"));
+    assert_eq!(
+        state.espace.vues[&id_live].render.statut_live(),
+        crate::app::state::StatutRenduLive::EnAttenteCompilation,
+        "la fenêtre live doit immédiatement indiquer qu'elle n'est plus à jour"
+    );
+
+    // Le tic de rendu détecte le saut de ligne dans la fenêtre live et lance la compilation.
+    let _ = update(&mut state, Message::RenderTick);
+    assert_eq!(
+        state.espace.vues[&id_live].render.statut_live(),
+        crate::app::state::StatutRenduLive::CompilationEnCours
+    );
+
+    let (entree_v2, corr_v2, _) = state.compilation_unit_avec_diagnostics();
+    let rendu_v2 = crate::typst::render::compile(&state.document_dir(), &entree_v2, &corr_v2);
+    let empreinte_v2 = rendu_v2.content.clone();
+    let pdf_v2 = crate::typst::render::pdf_du_document(rendu_v2.document.as_ref().expect("doc v2"))
+        .expect("pdf v2");
+
+    let _ = update(
+        &mut state,
+        Message::RetourDocument(cle, Box::new(Message::RenderDone(rendu_v2))),
+    );
+    assert_eq!(
+        state.espace.vues[&id_live].render.statut_live(),
+        crate::app::state::StatutRenduLive::RenduPagesEnCours
+    );
+
+    let _ = update(
+        &mut state,
+        Message::RetourVue(
+            id_live,
+            Box::new(Message::PdfDocumentPret(empreinte_v2.clone(), Ok(pdf_v2))),
+        ),
+    );
+    assert_eq!(
+        state.espace.vues[&id_live].render.statut_live(),
+        crate::app::state::StatutRenduLive::RenduPagesEnCours,
+        "la fenêtre live ne doit pas afficher « À jour » avant l'image définitive"
+    );
+    let image_v2 = crate::typst::render::PageImage {
+        width: 100,
+        height: 140,
+        pixels: vec![200; 100 * 140 * 4],
+        hash: 322,
+    };
+    let rev_v2 = state.espace.vues[&id_live].render.revision;
+    let _ = update(
+        &mut state,
+        Message::RetourVue(
+            id_live,
+            Box::new(Message::PageRendered(
+                rev_v2,
+                0,
+                Some(image_v2),
+                (0.0, 0.0, 1.0, 1.0),
+                false,
+            )),
+        ),
+    );
+    assert_eq!(
+        state.espace.vues[&id_live]
+            .render
+            .lecteur_empreinte
+            .as_deref(),
+        Some(empreinte_v2.as_str())
+    );
+    assert_eq!(
+        state.espace.vues[&id_live].render.statut_live(),
+        crate::app::state::StatutRenduLive::AJour
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn bascule_vers_rendu_multi_pages_synchronise_la_plage_et_attend_les_images() {
+    let mut state = etat_isole();
+    creer_un_projet(&mut state, "multi-pages-synchronise");
+    let cle = state.cle_document().expect("document du projet");
+
+    // Produire un document de plusieurs pages (deux sauts de page explicites -> 3 pages).
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::MouseClick(
+            iced::Point::ORIGIN,
+            0,
+        )),
+    );
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste(
+            "# Introduction\n\nPremiere page.\n\n===\n\n# Deuxieme\n\nDeuxieme page.\n\n===\n\n# Troisieme\n\nTroisieme page.\n".into(),
+        )),
+    );
+
+    let (entree, corr, _) = state.compilation_unit_avec_diagnostics();
+    let rendu = crate::typst::render::compile(&state.document_dir(), &entree, &corr);
+    assert!(rendu.errors.is_empty(), "{:?}", rendu.errors);
+    let empreinte = rendu.content.clone();
+    let doc = rendu.document.clone().expect("doc 3 pages");
+    let total = crate::typst::render::page_count(&doc);
+    assert!(
+        total >= 3,
+        "le document doit compter au moins 3 pages (ici {total})"
+    );
+    let pdf = crate::typst::render::pdf_du_document(&doc).expect("pdf 3 pages");
+
+    // Basculer en rendu et simuler un `ViewportChanged(0, 0)` pré-compilation.
+    let _ = update(&mut state, Message::ModeBasculer);
+    let _ = update(
+        &mut state,
+        Message::ViewportChanged(
+            0,
+            0,
+            iced::Rectangle::new(iced::Point::ORIGIN, iced::Size::new(500.0, 900.0)),
+            None,
+        ),
+    );
+    assert!(
+        state.render.visible.is_none(),
+        "un événement de taille avant compilation ne fige pas `visible` à (0, 0)"
+    );
+
+    let _ = update(
+        &mut state,
+        Message::RetourDocument(cle, Box::new(Message::RenderDone(rendu))),
+    );
+    let _ = update(
+        &mut state,
+        Message::PdfDocumentPret(empreinte.clone(), Ok(pdf)),
+    );
+    let visible = state.render.visible.expect("plage visible calculée");
+    assert!(
+        visible.1 >= 1,
+        "la plage visible réelle couvre plus que la seule page 0 : {visible:?}"
+    );
+    assert_eq!(
+        state.render.statut_live(),
+        crate::app::state::StatutRenduLive::RenduPagesEnCours
+    );
+
+    // Sauter programmatiquement à la page 3 : `scroll`, `visible`, `visible_exact`
+    // et la file de rasterisation doivent suivre immédiatement sans défilement manuel.
+    let _ = crate::app::scroll_preview_to_page(&mut state, 2);
+    let visible_apres_saut = state.render.visible.expect("plage après saut");
+    assert!(
+        state.render.scroll.1 > 0.0 && visible_apres_saut.0 <= 2 && visible_apres_saut.1 >= 2,
+        "le saut de page doit mettre à jour le défilement et la plage visible : {:?}",
+        visible_apres_saut
+    );
+
+    // Tant que la page 2 affichée est vide dans `page_cache`, le marqueur
+    // ne doit jamais afficher « À jour ».
+    assert_eq!(
+        state.render.statut_live(),
+        crate::app::state::StatutRenduLive::RenduPagesEnCours
+    );
+
+    // Rasteriser chaque page de la plage visible actuelle et livrer `PageRendered`.
+    let rev = state.render.revision;
+    let debut = visible_apres_saut.0;
+    let fin = visible_apres_saut.1.min(total - 1);
+    for idx in debut..=fin {
+        let img = crate::typst::render::PageImage {
+            width: 100,
+            height: 140,
+            pixels: vec![240; 100 * 140 * 4],
+            hash: 500 + idx as u64,
+        };
+        let _ = update(
+            &mut state,
+            Message::PageRendered(rev, idx, Some(img), (0.0, 0.0, 1.0, 1.0), false),
+        );
+    }
+    assert_eq!(
+        state.render.statut_live(),
+        crate::app::state::StatutRenduLive::AJour,
+        "une fois toutes les pages visibles affichées, le marqueur passe à « À jour »"
+    );
+}
+
+#[test]
+#[ignore = "HOME jetable et TYPST_WRITER_TEST_ESPACE=1 exigés"]
+fn edition_sans_retour_a_la_ligne_compile_toujours_le_contenu_exact() {
+    let mut state = etat_isole();
+    creer_un_projet(&mut state, "compile-sans-retour");
+    let cle = state.cle_document().expect("document du projet");
+
+    // 1. Saisie d'une amorce de balise personne sans saut de ligne, suivie
+    // d'une acceptation de complétion (`replace_span`), puis bascule immédiate
+    // en vue rendu sans jamais appuyer sur Entrée.
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::MouseClick(
+            iced::Point::ORIGIN,
+            0,
+        )),
+    );
+    let _ = update(
+        &mut state,
+        Message::Editor(iced_code_editor::Message::Paste(
+            "Texte avec {{p aug".into(),
+        )),
+    );
+    let premier = state.espace.active;
+    let suggestion = state
+        .plugins
+        .personnes
+        .completion
+        .as_ref()
+        .and_then(|c| c.suggestions.first().map(|s| s.entree.cle.clone()))
+        .expect("une suggestion de personne doit exister pour `{{p aug`");
+    let avant_acceptation = state.compilation_fingerprint();
+
+    let _ = update(&mut state, Message::PersonneCompletionAccepter(0));
+    let texte_editeur = state.editor.content();
+    assert!(
+        texte_editeur.contains(&format!("{{{{p {suggestion}}}}}")),
+        "l'éditeur doit contenir la balise complète : {texte_editeur:?}"
+    );
+    assert!(
+        !texte_editeur.contains('\n'),
+        "le test ne doit comporter aucun retour à la ligne : {texte_editeur:?}"
+    );
+
+    let apres_acceptation = state.compilation_fingerprint();
+    assert_ne!(
+        apres_acceptation, avant_acceptation,
+        "l'empreinte de compilation doit refléter `replace_span` sans retour à la ligne"
+    );
+    let (entree_tag, corr_tag, _) = state.compilation_unit_avec_diagnostics();
+    let nom_attendu = state
+        .plugins
+        .personnes
+        .entrees
+        .iter()
+        .find(|e| e.cle == suggestion)
+        .expect("entrée personne")
+        .nom
+        .clone();
+    assert!(
+        corr_tag.iter().any(|(_, c)| c.contains(&nom_attendu)) || entree_tag.contains(&nom_attendu),
+        "le Typst compilé doit contenir « {nom_attendu} » dès l'insertion sans appuyer sur Entrée"
+    );
+
+    // Bascule directe vers le rendu : doit compiler cette version exacte.
+    let _ = update(&mut state, Message::ModeBasculer);
+    assert!(state.render.pending);
+    let rendu_tag = crate::typst::render::compile(&state.document_dir(), &entree_tag, &corr_tag);
+    assert!(rendu_tag.errors.is_empty(), "{:?}", rendu_tag.errors);
+    assert_eq!(rendu_tag.content, apres_acceptation);
+    let doc_tag = rendu_tag.document.clone().expect("doc rendu");
+    let pdf_tag = crate::typst::render::pdf_du_document(&doc_tag).expect("pdf rendu");
+    let _ = update(
+        &mut state,
+        Message::RetourDocument(cle.clone(), Box::new(Message::RenderDone(rendu_tag))),
+    );
+    let _ = update(
+        &mut state,
+        Message::PdfDocumentPret(apres_acceptation.clone(), Ok(pdf_tag)),
+    );
+    let img1 = crate::typst::render::PageImage {
+        width: 100,
+        height: 140,
+        pixels: vec![210; 100 * 140 * 4],
+        hash: 701,
+    };
+    let rev1 = state.render.revision;
+    let _ = update(
+        &mut state,
+        Message::PageRendered(rev1, 0, Some(img1), (0.0, 0.0, 1.0, 1.0), false),
+    );
+    assert_eq!(
+        state.render.statut_live(),
+        crate::app::state::StatutRenduLive::AJour
+    );
+
+    // 2. En fenêtre scindée (live preview), la frappe caractère par caractère
+    // sans aucun retour à la ligne (`\n`) doit faire passer le live en attente
+    // puis compiler le texte exact après le délai de repos (`IDLE_DELAY_MS`).
+    let _ = update(&mut state, Message::ModeBasculer);
+    let _ = update(
+        &mut state,
+        Message::Scinder(iced::widget::pane_grid::Edge::Right),
+    );
+    let id_live = state.espace.active;
+    let _ = update(&mut state, Message::ModeBasculer);
+    let _ = update(&mut state, Message::VueChoisir(premier));
+    assert_eq!(state.mode, crate::app::state::ModeVue::Edition);
+    assert_eq!(state.espace.vues[&id_live].mode, ModeVue::Rendu);
+
+    // Stabiliser le rendu live sur `apres_acceptation`.
+    let rev_live1 = state.espace.vues[&id_live].render.revision;
+    let _ = update(
+        &mut state,
+        Message::RetourVue(
+            id_live,
+            Box::new(Message::PageRendered(
+                rev_live1,
+                0,
+                Some(crate::typst::render::PageImage {
+                    width: 100,
+                    height: 140,
+                    pixels: vec![210; 100 * 140 * 4],
+                    hash: 702,
+                }),
+                (0.0, 0.0, 1.0, 1.0),
+                false,
+            )),
+        ),
+    );
+    assert_eq!(
+        state.espace.vues[&id_live].render.statut_live(),
+        crate::app::state::StatutRenduLive::AJour
+    );
+
+    for ch in " suite sans entree".chars() {
+        let _ = update(
+            &mut state,
+            Message::Editor(iced_code_editor::Message::CharacterInput(ch)),
+        );
+    }
+    assert!(
+        !state.editor.content().contains('\n'),
+        "toujours aucun retour à la ligne dans l'éditeur"
+    );
+    assert_eq!(
+        state.espace.vues[&id_live].render.statut_live(),
+        crate::app::state::StatutRenduLive::EnAttenteCompilation
+    );
+
+    // Déclencher les ticks jusqu'à expiration d'IDLE_DELAY_MS sans toucher Entrée.
+    let _ = update(&mut state, Message::RenderTick);
+    std::thread::sleep(std::time::Duration::from_millis(
+        crate::app::state::IDLE_DELAY_MS + 60,
+    ));
+    let _ = update(&mut state, Message::RenderTick);
+    assert!(
+        state.espace.vues[&id_live].render.pending,
+        "la compilation live doit démarrer sans retour à la ligne"
+    );
+
+    let _ = update(&mut state, Message::VueChoisir(id_live));
+    let empreinte_v2 = state.compilation_fingerprint();
+    let (entree_v2, corr_v2, _) = state.compilation_unit_avec_diagnostics();
+    assert!(
+        corr_v2.iter().any(|(_, c)| c.contains("suite sans entree"))
+            || entree_v2.contains("suite sans entree"),
+        "l'unité compilée live doit contenir la frappe sans Entrée"
+    );
+    let rendu_v2 = crate::typst::render::compile(&state.document_dir(), &entree_v2, &corr_v2);
+    assert_eq!(rendu_v2.content, empreinte_v2);
+    let doc_v2 = rendu_v2.document.clone().expect("doc v2");
+    let pdf_v2 = crate::typst::render::pdf_du_document(&doc_v2).expect("pdf v2");
+    let _ = update(&mut state, Message::VueChoisir(premier));
+    let _ = update(
+        &mut state,
+        Message::RetourVue(id_live, Box::new(Message::RenderDone(rendu_v2))),
+    );
+    let _ = update(
+        &mut state,
+        Message::RetourVue(
+            id_live,
+            Box::new(Message::PdfDocumentPret(empreinte_v2.clone(), Ok(pdf_v2))),
+        ),
+    );
+    let rev_live2 = state.espace.vues[&id_live].render.revision;
+    let _ = update(
+        &mut state,
+        Message::RetourVue(
+            id_live,
+            Box::new(Message::PageRendered(
+                rev_live2,
+                0,
+                Some(crate::typst::render::PageImage {
+                    width: 100,
+                    height: 140,
+                    pixels: vec![220; 100 * 140 * 4],
+                    hash: 703,
+                }),
+                (0.0, 0.0, 1.0, 1.0),
+                false,
+            )),
+        ),
+    );
+    assert_eq!(
+        state.espace.vues[&id_live].render.statut_live(),
+        crate::app::state::StatutRenduLive::AJour
     );
 }

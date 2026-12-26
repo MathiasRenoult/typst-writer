@@ -10,7 +10,6 @@ use iced::{Alignment, Element, Length};
 
 use crate::app::message::Message;
 use crate::plugins::personnes::completion::PersonneCompletion;
-use crate::ui::editor::bubble_style;
 use crate::ui::theme::{self, Palette};
 
 /// Largeur de la bulle de complétion.
@@ -157,7 +156,7 @@ pub(crate) fn contenu<'a>(
     container(column![entete, corps].spacing(8))
         .width(Length::Fixed(LARGEUR))
         .padding(12)
-        .style(bubble_style(palette))
+        .style(theme::panneau(palette))
         .into()
 }
 

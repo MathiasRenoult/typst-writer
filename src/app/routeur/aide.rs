@@ -8,9 +8,14 @@ use iced::Task;
 pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
     match message {
         Message::AideBasculer => {
-            state.aide = !state.aide;
-            if state.aide {
+            let ouvrir = !state.aide;
+            if ouvrir {
+                crate::app::fermer_ecrans_principaux(state);
+                state.aide = true;
                 state.editor.editor.lose_focus();
+            } else {
+                state.aide = false;
+                state.editor.editor.request_focus();
             }
             Task::none()
         }
@@ -39,8 +44,8 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             };
             match crate::app::restauration::ouvrir(&state.project.dir, &cible, &actuel) {
                 Ok(restauration) => {
+                    crate::app::fermer_ecrans_principaux(state);
                     state.restauration = Some(restauration);
-                    state.aide = false;
                     state.editor.editor.lose_focus();
                 }
                 Err(erreur) => {
@@ -152,8 +157,8 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         Message::CorbeilleOuvrir => {
             match crate::app::corbeille::ouvrir() {
                 Ok(corbeille) => {
+                    crate::app::fermer_ecrans_principaux(state);
                     state.corbeille = Some(corbeille);
-                    state.aide = false;
                     state.editor.editor.lose_focus();
                 }
                 Err(erreur) => {
@@ -191,6 +196,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             };
             match crate::services::stockage::restaurer_depuis_la_corbeille(&entree.chemin) {
                 Ok(origine) => {
+                    state.refresh_context();
                     state.note = Some(crate::app::state::Note::info(format!(
                         "« {} » restauré vers {}.",
                         entree.nom,
@@ -209,6 +215,35 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         }
         Message::CorbeilleDossier => {
             crate::project::ouvrir_chemin(&crate::services::stockage::corbeille());
+            Task::none()
+        }
+        Message::CorbeilleVider => {
+            if !state.geste_confirme {
+                state.confirmation = Some(crate::app::state::Confirmation {
+                    question: "Vider définitivement la corbeille ? Cette action est irréversible."
+                        .to_string(),
+                    action: Message::CorbeilleVider,
+                });
+                return Task::none();
+            }
+            state.geste_confirme = false;
+            match crate::services::stockage::vider_la_corbeille() {
+                Ok(nombre) => {
+                    let libelle = if nombre <= 1 {
+                        format!("{nombre} élément supprimé définitivement.")
+                    } else {
+                        format!("{nombre} éléments supprimés définitivement.")
+                    };
+                    state.note = Some(crate::app::state::Note::info(libelle));
+                    match crate::app::corbeille::ouvrir() {
+                        Ok(corbeille) => state.corbeille = Some(corbeille),
+                        Err(erreur) => state.note = Some(crate::app::state::Note::erreur(erreur)),
+                    }
+                }
+                Err(erreur) => {
+                    state.note = Some(crate::app::state::Note::erreur(erreur));
+                }
+            }
             Task::none()
         }
         _ => Task::none(),

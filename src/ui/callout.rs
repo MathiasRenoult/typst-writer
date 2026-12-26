@@ -57,13 +57,11 @@ pub fn view(state: &State) -> Element<'_, Message> {
     let courant = libelle(courant(presets, dialogue));
 
     let mut carte = column![
-        palette
-            .label_gras("Encadrer une citation")
-            .size(theme::jetons::TITRE),
-        palette
-            .label("Le cadre vient de showybox ; le texte reste une citation du document.")
-            .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
+        theme::entete_dialogue(
+            palette,
+            "Encadrer une citation",
+            Some("Le texte reste une citation du document, mise en forme en encadré."),
+        ),
         row_libelle(palette, "Préréglage"),
         theme::selecteur(palette, libelles, Some(courant), |choisi: String| {
             let preset = presets
@@ -180,29 +178,6 @@ pub fn view(state: &State) -> Element<'_, Message> {
         .on_press(Message::CalloutReinitialiser)
         .padding(theme::jetons::PAD_BOUTON_COMPACT)
         .style(move |_, s| theme::bouton_discret(s, palette)),
-        theme::separateur_horizontal(palette),
-        iced::widget::row![
-            Space::new().width(Length::Fill),
-            button(palette.label("Annuler").size(theme::jetons::CORPS))
-                .on_press(Message::CalloutFermer)
-                .padding(theme::jetons::PAD_BOUTON)
-                .style(move |_, s| theme::bouton_secondaire(s, palette)),
-            button(
-                palette
-                    .label_gras(if dialogue.sur_citation {
-                        "Encadrer cette citation"
-                    } else {
-                        "Insérer le callout"
-                    })
-                    .size(theme::jetons::CORPS)
-                    .color(theme::lisible_sur(palette.accent)),
-            )
-            .on_press(Message::CalloutInserer)
-            .padding(theme::jetons::PAD_BOUTON)
-            .style(move |_, s| theme::bouton_principal(s, palette)),
-        ]
-        .spacing(8)
-        .align_y(Alignment::Center),
     ]
     .spacing(8);
 
@@ -213,15 +188,33 @@ pub fn view(state: &State) -> Element<'_, Message> {
             .color(palette.text_muted),
     );
 
-    let corps = scrollable(carte).height(Length::Fixed((hauteur - 72.0).max(280.0)));
-    let carte = container(corps)
-        .padding(18)
-        .style(theme::panneau(palette))
-        .width(Length::Fixed(largeur))
-        .height(Length::Fixed(hauteur));
+    let pied = iced::widget::row![
+        theme::touche_clavier(palette, "Échap"),
+        Space::new().width(Length::Fill),
+        theme::action_secondaire(palette, "Annuler", Message::CalloutFermer),
+        theme::action_principale(
+            palette,
+            if dialogue.sur_citation {
+                "Encadrer cette citation"
+            } else {
+                "Insérer l'encadré"
+            },
+            Some(Message::CalloutInserer),
+        ),
+    ]
+    .spacing(theme::jetons::PAS)
+    .align_y(iced::Alignment::Center);
+
+    let corps = scrollable(carte).height(Length::Fill);
+    let fenetre =
+        container(column![corps, theme::separateur_horizontal(palette), pied].spacing(10))
+            .padding(theme::jetons::PAD_DIALOGUE)
+            .style(theme::panneau(palette))
+            .width(Length::Fixed(largeur))
+            .height(Length::Fixed(hauteur));
 
     crate::ui::voile(
-        container(carte)
+        container(fenetre)
             .width(Length::Fill)
             .height(Length::Fill)
             .center_x(Length::Fill)
@@ -245,21 +238,22 @@ fn couleur<'a>(
     champ: callout::CalloutChamp,
     valeur: &'a str,
 ) -> Element<'a, Message> {
+    let teinte = crate::ui::reglages::couleur_depuis(valeur);
+    let invalide = !valeur.trim().is_empty() && teinte.is_none();
     row![
         palette
             .label(libelle)
             .size(theme::jetons::DETAIL)
             .width(Length::Fixed(112.0)),
-        theme::champ(palette, "#000000", valeur)
-            .on_input(move |valeur| Message::CalloutChamp(champ, valeur))
-            .padding([5, 8])
-            .width(Length::Fixed(110.0)),
-        button(palette.label("Roue…").size(theme::jetons::DETAIL))
-            .on_press(Message::PickerCouleurPourCallout(CibleCouleur::Insertion(
-                champ
-            )))
-            .padding(theme::jetons::PAD_BOUTON_COMPACT)
-            .style(move |_, s| theme::bouton_secondaire(s, palette)),
+        theme::champ_couleur(
+            palette,
+            teinte.unwrap_or(iced::Color::TRANSPARENT),
+            valeur,
+            Message::PickerCouleurPourCallout(CibleCouleur::Insertion(champ)),
+            move |valeur| Message::CalloutChamp(champ, valeur),
+            None,
+            invalide,
+        ),
     ]
     .spacing(6)
     .align_y(Alignment::Center)

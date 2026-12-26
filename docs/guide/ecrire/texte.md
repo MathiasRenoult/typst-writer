@@ -27,10 +27,10 @@ Le code `a < b` reste littéral : rien ne s'y ouvre ni ne s'y ferme.
 Un passage {{c #e74c3c|rouge}} et un autre {{c blue|bleu}}.
 ```
 
-La couleur accepte un nom Typst (`red`, `blue`), une valeur hexadécimale
-(`#e74c3c`) ou une expression que Typst sait composer. Une valeur vide ou
-inconnue ne doit pas casser le document : vérifiez le rendu si vous utilisez
-une expression rare.
+La couleur accepte un nom français (`rouge`, `bleu`, `vert`, …), un nom Typst
+(`red`, `blue`), une valeur hexadécimale (`#e74c3c`) ou une expression que Typst
+sait composer. Une valeur vide ou inconnue ne doit pas casser le document :
+vérifiez le rendu si vous utilisez une expression rare.
 
 ## Notes et citations
 

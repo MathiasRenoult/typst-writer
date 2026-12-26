@@ -15,7 +15,7 @@ les outils, jamais le texte, les normes ni la vue de l’onglet.
 | --- | --- | --- |
 | `F4` | Rédaction | Écrire sans panneau latéral, citer et poser une note |
 | `F5` | Recherche | Bibliographie en tête, Bible, glossaire et personnes |
-| `F6` | Relecture | Volume, sommaire, termes, personnes et recherche |
+| `F6` | Relecture | Volume, sommaire, relecture orthographique, termes, personnes et recherche |
 | `F7` | Organisation | Sommaire et projets |
 | `F8` | Publication | Volume, sommaire, rendu et export PDF |
 | `F9` | Classique | Tous les modules actifs, dans votre ordre habituel |
@@ -32,8 +32,9 @@ et les [paramètres](parametres.md) permettent de retrouver vos touches.
 
 ## Les panneaux
 
-`Ctrl+\` scinde le panneau vers la droite, `Ctrl+Maj+\` vers le bas. Un panneau vide montre une page
-d'accueil : **Créer**, **Ouvrir**, **Bibliothèque**.
+`Ctrl+Maj+D` scinde le panneau vers la droite, `Ctrl+Maj+H` vers le bas
+(alias : `Ctrl+\` et `Ctrl+Maj+\`). `Ctrl+W` ferme l'onglet actif. Un panneau
+vide montre une page d'accueil : **Créer**, **Ouvrir**, **Bibliothèque**.
 
 ## Les onglets
 
@@ -63,8 +64,9 @@ existant.
 
 Chaque couverture est la **première page réelle** du projet, présentée au
 format A4, même si le document est en Letter, A5 ou paysage. Les pages sont
-mises en cache. **Changer la miniature** accepte un PNG ou un JPG, le recadre
-au centre au format A4 et le garde avec le projet.
+mises en cache. Chaque projet peut aussi être **dupliqué** directement depuis
+sa carte ou sa ligne. **Changer la miniature** accepte un PNG ou un JPG, le
+recadre au centre au format A4 et le garde avec le projet.
 
 ## Le panneau de travail
 
@@ -106,16 +108,19 @@ Le panneau se masque par la commande **Afficher ou masquer le panneau**.
 
 La **barre supérieure** porte à gauche le projet, les gestes rapides
 (*Enregistrer*, *Annuler*, *Rétablir*, *Rechercher*), au centre les gestes
-d'écriture (**Mise en forme** et **Insérer**), et à droite les commandes, les
-normes, les plugins, le panneau de travail et l'apparence. Les contrôles de la
-barre se règlent dans [Paramètres](parametres.md) ; sur une fenêtre étroite,
-les actions masquées restent accessibles dans le menu de débordement (`⋯`).
+d'écriture (**Mise en forme**, **Bible** et **Insérer**), et à droite les
+commandes, **Normes & Plugins** (`Ctrl+P`), le panneau de travail et
+**Paramètres** (`Ctrl+,`). Les contrôles de la barre se règlent dans
+[Paramètres](parametres.md) ; sur une fenêtre étroite, les actions masquées
+restent accessibles dans le menu de débordement (`⋯`).
 
-La **barre d'état** montre le projet courant, la norme associée, la position
-du curseur (`Ligne · Col`), les diagnostics cliquables, le témoin
-d'enregistrement et le compteur de mots personnalisable (y compris pour la
-sélection). Un message flottant s'affiche également au-dessus des fenêtres
-modales si une erreur ou confirmation survient.
+La **barre d'état** montre le projet courant, la norme associée (cliquable),
+l'atelier actif, le badge **Lecture seule** cliquable pour retenter la prise du
+verrou si le projet est verrouillé ailleurs, la position du curseur
+(`Ligne · Col`), les diagnostics cliquables, le témoin d'enregistrement et le
+compteur de mots personnalisable (y compris pour la sélection). Un message
+flottant s'affiche également au-dessus des fenêtres modales si une erreur ou
+confirmation survient.
 
 ## Voir aussi
 

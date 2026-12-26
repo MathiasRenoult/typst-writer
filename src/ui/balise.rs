@@ -62,40 +62,35 @@ pub fn view(state: &State) -> Element<'_, Message> {
             .color(palette.danger),
     };
 
+    let largeur = 500.0_f32.min(state.window_size.width - 32.0).max(320.0);
+    let hauteur_max = (state.window_size.height - 48.0).max(240.0);
     let carte = container(
         column![
-            palette
-                .label_gras(titre(dialogue.tag))
-                .size(theme::jetons::TITRE),
-            champs,
-            apercu,
+            theme::entete_dialogue(palette, titre(dialogue.tag), None::<&str>),
+            iced::widget::scrollable(column![champs, apercu].spacing(12)).height(Length::Shrink),
             theme::separateur_horizontal(palette),
             row![
+                theme::touche_clavier(palette, "Échap"),
                 Space::new().width(Length::Fill),
-                button(palette.label("Annuler").size(theme::jetons::CORPS))
-                    .on_press(Message::BaliseAnnuler)
-                    .padding(theme::jetons::PAD_BOUTON)
-                    .style(move |_, s| theme::bouton_secondaire(s, palette)),
-                button(
-                    palette
-                        .label_gras(if dialogue.remplacement.is_some() {
-                            "Remplacer"
-                        } else {
-                            "Insérer"
-                        })
-                        .size(theme::jetons::CORPS)
-                        .color(theme::lisible_sur(palette.accent)),
-                )
-                .on_press(Message::BaliseInserer)
-                .padding(theme::jetons::PAD_BOUTON)
-                .style(move |_, s| theme::bouton_principal(s, palette)),
+                theme::action_secondaire(palette, "Annuler", Message::BaliseAnnuler),
+                theme::action_principale(
+                    palette,
+                    if dialogue.remplacement.is_some() {
+                        "Remplacer"
+                    } else {
+                        "Insérer"
+                    },
+                    Some(Message::BaliseInserer),
+                ),
             ]
-            .spacing(8),
+            .spacing(theme::jetons::PAS)
+            .align_y(iced::Alignment::Center),
         ]
         .spacing(12),
     )
-    .width(Length::Fixed(500.0))
-    .padding(20)
+    .width(Length::Fixed(largeur))
+    .max_height(hauteur_max)
+    .padding(theme::jetons::PAD_DIALOGUE)
     .style(theme::panneau(palette));
 
     crate::ui::voile(
@@ -252,6 +247,20 @@ fn termes_glossaire<'a>(state: &'a State, palette: Palette) -> Element<'a, Messa
                     .padding([4, 8])
                     .width(Length::Fill)
                     .style(move |_, s| theme::bouton_liste(s, palette, false)),
+            );
+        }
+        let reste = state.plugins.glossaire.entrees.len().saturating_sub(12);
+        if reste > 0 {
+            let msg = if reste == 1 {
+                "… et 1 autre terme.".to_string()
+            } else {
+                format!("… et {reste} autres termes.")
+            };
+            liste = liste.push(
+                palette
+                    .label(msg)
+                    .size(theme::jetons::DETAIL)
+                    .color(palette.text_muted),
             );
         }
     }

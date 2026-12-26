@@ -844,6 +844,12 @@ impl CodeEditor {
         self.buffer.to_string()
     }
 
+    /// Returns the monotonically increasing revision counter for the buffer content.
+    #[must_use]
+    pub fn buffer_revision(&self) -> u64 {
+        self.buffer_revision
+    }
+
     /// Returns whether any built-in editor dialog is currently open.
     ///
     /// Covers the search/replace dialog, the go-to-line dialog and the command

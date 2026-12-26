@@ -141,16 +141,11 @@ pub fn view(state: &State) -> Element<'_, Message> {
     .spacing(theme::jetons::GRAND_PAS)
     .width(Length::Fixed(LARGEUR));
 
-    // Centré dans la fenêtre — jamais rejeté dans un coin.
-    crate::ui::voile(
-        container(
-            container(carte)
-                .padding(theme::jetons::PAD_DIALOGUE)
-                .style(theme::panneau(palette)),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .center_x(Length::Fill)
-        .center_y(Length::Fill),
+    // Centré dans la fenêtre — fermable au clic extérieur.
+    crate::ui::voile_fermable(
+        container(carte)
+            .padding(theme::jetons::PAD_DIALOGUE)
+            .style(theme::panneau(palette)),
+        Message::GlossaireFenetreFermer,
     )
 }

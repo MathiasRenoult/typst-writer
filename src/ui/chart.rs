@@ -13,13 +13,13 @@ use iced::{Element, Length};
 
 /// Les libellés des types, dans l'ordre de [`chart::TYPES`].
 const TYPES: [&str; 7] = [
-    "Secteurs (pie)",
-    "Barres (bar)",
-    "Lignes (line)",
-    "Aires (area)",
-    "Nuage de points (scatter)",
-    "Boîtes à moustaches (box)",
-    "Sucettes (lollipop)",
+    "Secteurs",
+    "Barres",
+    "Lignes",
+    "Aires",
+    "Nuage de points",
+    "Boîtes à moustaches",
+    "Sucettes",
 ];
 
 /// Les libellés des placements.

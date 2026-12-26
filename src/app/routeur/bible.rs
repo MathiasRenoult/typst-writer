@@ -5,11 +5,110 @@
 
 use crate::app::{Message, State};
 use crate::plugins::bible::{
-    BiblePanneau, ElementCitation, FormeLivre, Reference, ReferenceCliquee, ReferenceEdition,
+    BiblePanneau, EditionEntree, ElementCitation, FormeLivre, Reference, ReferenceCliquee,
     Traduction, afficher_groupe, afficher_groupe_forme, depuis_texte, extrait, filtrer_livres,
     livres, position_reference, references_depuis_texte,
 };
 use iced::Task;
+
+pub fn tache_defiler_vers_verset(state: &State, verset: u32) -> Task<Message> {
+    let Some(nav) = state.plugins.bible.navigateur.as_ref() else {
+        return Task::none();
+    };
+    let (trad_eff, _) = crate::plugins::bible::navigateur::traduction_effective(
+        &nav.livre_osis,
+        state.plugins.bible.traduction,
+    );
+    let ref_ch =
+        crate::plugins::bible::Reference::chapitres(&nav.livre_osis, nav.chapitre, nav.chapitre);
+    let liste = crate::plugins::bible::versets(&ref_ch, trad_eff);
+    let total = liste.len();
+    if total <= 1 {
+        return iced::widget::operation::snap_to(
+            crate::ui::bible_navigateur::id_liste_versets(),
+            iced::widget::scrollable::RelativeOffset::START,
+        );
+    }
+    let idx = liste.iter().position(|(n, _)| *n == verset).unwrap_or(0);
+    let ratio = if idx == 0 {
+        0.0
+    } else {
+        ((idx as f32) / ((total - 1) as f32)).clamp(0.0, 1.0)
+    };
+    iced::widget::operation::snap_to(
+        crate::ui::bible_navigateur::id_liste_versets(),
+        iced::widget::scrollable::RelativeOffset { x: 0.0, y: ratio },
+    )
+}
+
+/// Recalcule les statistiques du verset sélectionné dans le navigateur biblique.
+fn recalculer_stats_navigateur(state: &mut State) {
+    let Some(reference) = state
+        .plugins
+        .bible
+        .navigateur
+        .as_ref()
+        .map(crate::plugins::bible::NavigateurBiblique::reference_selection)
+    else {
+        return;
+    };
+    let Some(portee) = state
+        .plugins
+        .bible
+        .navigateur
+        .as_ref()
+        .map(|n| n.portee_stats.clone())
+    else {
+        return;
+    };
+    let etageres = crate::project::etageres();
+    let dossiers: Vec<std::path::PathBuf> = state.projects.iter().map(|p| p.dir.clone()).collect();
+    let stats = crate::plugins::bible::navigateur::calculer_stats_verset(
+        &reference,
+        &portee,
+        &state.project.dir,
+        &dossiers,
+        &etageres,
+    );
+    let citations = crate::plugins::bible::navigateur::citations_du_projet(&state.project.dir);
+    let citations_portee = crate::plugins::bible::navigateur::citations_dans_portee(
+        &portee,
+        &state.project.dir,
+        &dossiers,
+        &etageres,
+    );
+    if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+        nav.stats = stats;
+        nav.citations_projet = citations;
+        nav.citations_portee = citations_portee;
+    }
+}
+
+/// Ouvre le navigateur biblique directement positionné sur `reference`.
+pub fn ouvrir_navigateur_sur(state: &mut State, reference: &Reference) {
+    let mut nav = state.plugins.bible.navigateur.take().unwrap_or_default();
+    if crate::langage::references::est_hors_canon(&reference.livre) {
+        nav.inclure_deuterocanoniques = true;
+    }
+    nav.livre_osis = reference.livre.clone();
+    nav.chapitre = reference.chapitre;
+    if reference.verset_fin == u32::MAX {
+        nav.selection_debut = None;
+        nav.selection_fin = None;
+    } else {
+        nav.selection_debut = Some(reference.verset_debut.max(1));
+        nav.selection_fin = Some(reference.verset_fin.max(reference.verset_debut.max(1)));
+    }
+    nav.portee_recherche = crate::plugins::bible::navigateur::PorteeRechercheBiblique::Chapitre;
+    nav.resultats_recherche.clear();
+    let r = nav.reference_selection();
+    nav.enregistrer_recent(r);
+    state.plugins.bible.navigateur = Some(nav);
+    state.plugins.bible.panneau = None;
+    state.plugins.bible.survol = None;
+    state.plugins.bible.survol_candidat = None;
+    recalculer_stats_navigateur(state);
+}
 
 /// Traite les messages de ce domaine. La porte d'activation et la garde
 /// du verrou sont appliquées par `update_interne` avant l'appel.
@@ -65,19 +164,11 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         }
         Message::BiblePanneauLivre(index) => {
             let tous = livres(state.plugins.bible.traduction);
-            let filtre = state
-                .plugins
-                .bible
-                .panneau
-                .as_ref()
-                .map(|panneau| panneau.recherche.clone())
-                .unwrap_or_default();
-            let filtres = filtrer_livres(&tous, &filtre);
             if let Some(panneau) = state.plugins.bible.panneau.as_mut()
-                && let Some(livre) = tous.get(index)
-                && filtres.iter().any(|filtre| filtre.osis == livre.osis)
+                && index < tous.len()
             {
                 panneau.livre = Some(index);
+                panneau.recherche.clear();
                 panneau.saisie_modifiee = true;
             }
             Task::none()
@@ -147,8 +238,476 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
         }
         Message::BibleAllerReference(reference) => aller_a_la_reference(state, &reference),
         Message::BibleTraduction(traduction) => {
+            let ancien_osis = state.plugins.bible.panneau.as_ref().and_then(|panneau| {
+                let anciens = livres(state.plugins.bible.traduction);
+                panneau
+                    .livre
+                    .and_then(|i| anciens.get(i))
+                    .map(|l| l.osis.clone())
+            });
             appliquer_traduction(state, traduction);
+            if let Some(panneau) = state.plugins.bible.panneau.as_mut() {
+                let nouveaux = livres(traduction);
+                panneau.livre =
+                    ancien_osis.and_then(|osis| nouveaux.iter().position(|l| l.osis == osis));
+                panneau.renouveler_choix(&nouveaux, panneau.forme);
+            }
+            if let Some(nav) = state.plugins.bible.navigateur.as_ref() {
+                let (trad_eff, _) = crate::plugins::bible::navigateur::traduction_effective(
+                    &nav.livre_osis,
+                    traduction,
+                );
+                let chapitres =
+                    crate::plugins::bible::chapitres_du_livre(&nav.livre_osis, trad_eff);
+                if let Some(premier) = chapitres.first().copied()
+                    && !chapitres.contains(&nav.chapitre)
+                    && let Some(nav) = state.plugins.bible.navigateur.as_mut()
+                {
+                    nav.chapitre = premier;
+                    nav.selection_debut = Some(1);
+                    nav.selection_fin = Some(1);
+                }
+            }
+            recalculer_stats_navigateur(state);
             Task::none()
+        }
+        Message::BibleNavigateurOuvrir => {
+            let mut nav = state.plugins.bible.navigateur.take().unwrap_or_default();
+            let (trad_eff, _) = crate::plugins::bible::navigateur::traduction_effective(
+                &nav.livre_osis,
+                state.plugins.bible.traduction,
+            );
+            let chapitres = crate::plugins::bible::chapitres_du_livre(&nav.livre_osis, trad_eff);
+            if !chapitres.contains(&nav.chapitre)
+                && let Some(premier) = chapitres.first().copied()
+            {
+                nav.chapitre = premier;
+            }
+            state.plugins.bible.navigateur = Some(nav);
+            state.plugins.bible.panneau = None;
+            recalculer_stats_navigateur(state);
+            Task::none()
+        }
+        Message::BibleNavigateurFermer => {
+            state.plugins.bible.navigateur = None;
+            crate::app::palette::redonner_le_clavier(state)
+        }
+        Message::BibleNavigateurFiltreLivre(texte) => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.filtre_livre = texte;
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurFiltreVerset(texte) => {
+            let traduction = state.plugins.bible.traduction;
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.filtre_verset = texte;
+                nav.resultats_recherche = if nav.portee_recherche
+                    == crate::plugins::bible::navigateur::PorteeRechercheBiblique::Chapitre
+                {
+                    Vec::new()
+                } else {
+                    crate::plugins::bible::navigateur::rechercher_dans_bible(
+                        &nav.filtre_verset,
+                        traduction,
+                        nav.portee_recherche,
+                        &nav.livre_osis,
+                        nav.inclure_deuterocanoniques,
+                        80,
+                    )
+                };
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurPorteeRecherche(portee) => {
+            let traduction = state.plugins.bible.traduction;
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.portee_recherche = portee;
+                nav.resultats_recherche = if portee
+                    == crate::plugins::bible::navigateur::PorteeRechercheBiblique::Chapitre
+                {
+                    Vec::new()
+                } else {
+                    crate::plugins::bible::navigateur::rechercher_dans_bible(
+                        &nav.filtre_verset,
+                        traduction,
+                        portee,
+                        &nav.livre_osis,
+                        nav.inclure_deuterocanoniques,
+                        80,
+                    )
+                };
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurAjouterPanier => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                let r = nav.reference_selection();
+                let ajoute = nav.ajouter_au_panier(r.clone());
+                let libelle = crate::plugins::bible::afficher(&r, &state.reglages.references);
+                state.note = Some(crate::app::state::Note::info(if ajoute {
+                    format!("« {libelle} » ajouté à la citation.")
+                } else {
+                    format!("« {libelle} » est déjà dans la citation.")
+                }));
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurRetirerPanier(index) => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.retirer_du_panier(index);
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurVersPanneau => {
+            let refs = state
+                .plugins
+                .bible
+                .navigateur
+                .as_ref()
+                .map(crate::plugins::bible::NavigateurBiblique::references_pour_panneau)
+                .unwrap_or_default();
+            state.plugins.bible.navigateur = None;
+            let liste = livres(state.plugins.bible.traduction);
+            let mut panneau = BiblePanneau::avec_livres(&liste);
+            panneau.references = refs;
+            state.plugins.bible.panneau = Some(panneau);
+            Task::none()
+        }
+        Message::BibleNavigateurDeuteroBascule => {
+            let traduction = state.plugins.bible.traduction;
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.inclure_deuterocanoniques = !nav.inclure_deuterocanoniques;
+                if nav.portee_recherche
+                    != crate::plugins::bible::navigateur::PorteeRechercheBiblique::Chapitre
+                {
+                    nav.resultats_recherche =
+                        crate::plugins::bible::navigateur::rechercher_dans_bible(
+                            &nav.filtre_verset,
+                            traduction,
+                            nav.portee_recherche,
+                            &nav.livre_osis,
+                            nav.inclure_deuterocanoniques,
+                            80,
+                        );
+                }
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurOngletDroit(onglet) => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.onglet_droit = onglet;
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurSautSaisie(texte) => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.saut_rapide = texte;
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurSautValider => {
+            let traduction = state.plugins.bible.traduction;
+            let cible = state.plugins.bible.navigateur.as_ref().and_then(|nav| {
+                crate::plugins::bible::navigateur::parser_saut_rapide(
+                    &nav.saut_rapide,
+                    &nav.livre_osis,
+                    traduction,
+                )
+            });
+            let Some((osis, ch, v)) = cible else {
+                return Task::none();
+            };
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.livre_osis = osis;
+                nav.chapitre = ch;
+                let verset = v.unwrap_or(1);
+                nav.selection_debut = Some(verset);
+                nav.selection_fin = Some(verset);
+                nav.saut_rapide.clear();
+                nav.portee_recherche =
+                    crate::plugins::bible::navigateur::PorteeRechercheBiblique::Chapitre;
+                nav.resultats_recherche.clear();
+                let r = nav.reference_selection();
+                nav.enregistrer_recent(r);
+            }
+            recalculer_stats_navigateur(state);
+            tache_defiler_vers_verset(state, v.unwrap_or(1))
+        }
+        Message::BibleNavigateurChapitreDelta(delta) => {
+            let traduction = state.plugins.bible.traduction;
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                let (trad_eff, _) = crate::plugins::bible::navigateur::traduction_effective(
+                    &nav.livre_osis,
+                    traduction,
+                );
+                let chapitres =
+                    crate::plugins::bible::chapitres_du_livre(&nav.livre_osis, trad_eff);
+                if let Some(idx) = chapitres.iter().position(|c| *c == nav.chapitre) {
+                    let cible_idx =
+                        (idx as i32 + delta).clamp(0, chapitres.len() as i32 - 1) as usize;
+                    nav.chapitre = chapitres[cible_idx];
+                    nav.selection_debut = Some(1);
+                    nav.selection_fin = Some(1);
+                    let r = nav.reference_selection();
+                    nav.enregistrer_recent(r);
+                }
+            }
+            recalculer_stats_navigateur(state);
+            Task::none()
+        }
+        Message::BibleNavigateurVoirStatsVerset(verset) => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.choisir_verset(verset, false);
+                nav.onglet_droit =
+                    crate::plugins::bible::navigateur::OngletDroitNavigateur::Statistiques;
+            }
+            recalculer_stats_navigateur(state);
+            Task::none()
+        }
+        Message::BibleNavigateurFormat(format) => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.format_citation = format;
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurFavoriBascule => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                let r = nav.reference_selection();
+                nav.basculer_favori(r);
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurAller {
+            livre_osis,
+            chapitre,
+            verset,
+        } => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.livre_osis = livre_osis;
+                nav.chapitre = chapitre;
+                let v = verset.unwrap_or(1);
+                nav.selection_debut = Some(v);
+                nav.selection_fin = Some(v);
+                nav.portee_recherche =
+                    crate::plugins::bible::navigateur::PorteeRechercheBiblique::Chapitre;
+                nav.resultats_recherche.clear();
+                let r = nav.reference_selection();
+                nav.enregistrer_recent(r);
+            }
+            recalculer_stats_navigateur(state);
+            tache_defiler_vers_verset(state, verset.unwrap_or(1))
+        }
+        Message::BibleNavigateurOuvrirDocument {
+            projet_dir,
+            chemin_fichier,
+        } => {
+            state.plugins.bible.navigateur = None;
+            if projet_dir == state.project.dir {
+                return crate::app::update(state, Message::OpenChapter(chemin_fichier));
+            }
+            let _ = crate::app::update(state, Message::OpenProject(projet_dir));
+            crate::app::update(state, Message::OpenChapter(chemin_fichier))
+        }
+        Message::BibleNavigateurLivre(osis) => {
+            let chapitres =
+                crate::plugins::bible::chapitres_du_livre(&osis, state.plugins.bible.traduction);
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.livre_osis = osis;
+                nav.chapitre = chapitres.first().copied().unwrap_or(1);
+                nav.selection_debut = Some(1);
+                nav.selection_fin = Some(1);
+                nav.portee_recherche =
+                    crate::plugins::bible::navigateur::PorteeRechercheBiblique::Chapitre;
+                nav.resultats_recherche.clear();
+                let r = nav.reference_selection();
+                nav.enregistrer_recent(r);
+            }
+            recalculer_stats_navigateur(state);
+            Task::none()
+        }
+        Message::BibleNavigateurChapitre(chapitre) => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.chapitre = chapitre;
+                nav.selection_debut = Some(1);
+                nav.selection_fin = Some(1);
+                let r = nav.reference_selection();
+                nav.enregistrer_recent(r);
+            }
+            recalculer_stats_navigateur(state);
+            Task::none()
+        }
+        Message::BibleNavigateurVerset(verset, etendre) => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                let etendre = etendre || state.maj_tenu;
+                nav.choisir_verset(verset, etendre);
+                let r = nav.reference_selection();
+                nav.enregistrer_recent(r);
+            }
+            recalculer_stats_navigateur(state);
+            Task::none()
+        }
+        Message::BibleNavigateurTriProjet(tri) => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.tri_citations_projet = tri;
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurStrongsBascule => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.afficher_strongs = !nav.afficher_strongs;
+                if nav.afficher_strongs {
+                    nav.onglet_droit =
+                        crate::plugins::bible::navigateur::OngletDroitNavigateur::Strongs;
+                }
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurGlosesBascule => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.afficher_gloses_strongs = !nav.afficher_gloses_strongs;
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurStrongFiltrerLivre(livre) => {
+            let code = state
+                .plugins
+                .bible
+                .navigateur
+                .as_ref()
+                .and_then(|n| n.strong_selection.clone());
+            if let Some(code) = code {
+                let (total, occ, dist) = crate::plugins::bible::strongs::analyser_occurrences(
+                    &code,
+                    livre.as_deref(),
+                    120,
+                );
+                if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                    nav.strong_filtre_livre = livre;
+                    nav.strong_total_occurrences = total;
+                    nav.strong_occurrences = occ;
+                    nav.strong_distribution = dist;
+                }
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurStrongInserer => {
+            let texte = state.plugins.bible.navigateur.as_ref().and_then(|n| {
+                n.strong_entree.as_ref().map(|e| {
+                    crate::plugins::bible::strongs::formater_insertion_strong(
+                        e,
+                        n.strong_morph.as_deref(),
+                    )
+                })
+            });
+            if let Some(texte) = texte {
+                state.plugins.bible.navigateur = None;
+                return crate::app::update(
+                    state,
+                    Message::Editor(iced_code_editor::Message::Paste(texte)),
+                );
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurChoisirStrong { code, morphologie } => {
+            if let Some(norm) = crate::plugins::bible::strongs::normaliser_code(&code) {
+                let entree = crate::plugins::bible::strongs::entree_dictionnaire(&norm);
+                let codes_lies = entree
+                    .as_ref()
+                    .map(crate::plugins::bible::strongs::extraire_codes_lies)
+                    .unwrap_or_default();
+                let (total, occ, dist) =
+                    crate::plugins::bible::strongs::analyser_occurrences(&norm, None, 120);
+                if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                    nav.onglet_droit =
+                        crate::plugins::bible::navigateur::OngletDroitNavigateur::Strongs;
+                    nav.strong_selection = Some(norm);
+                    nav.strong_morph = morphologie;
+                    nav.strong_entree = entree;
+                    nav.strong_codes_lies = codes_lies;
+                    nav.strong_filtre_livre = None;
+                    nav.strong_distribution = dist;
+                    nav.strong_total_occurrences = total;
+                    nav.strong_occurrences = occ;
+                }
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurRechercheStrong(requete) => {
+            let resultats = if requete.trim().chars().count() >= 2 {
+                crate::plugins::bible::strongs::rechercher_dictionnaire(&requete, 40)
+            } else {
+                Vec::new()
+            };
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.onglet_droit =
+                    crate::plugins::bible::navigateur::OngletDroitNavigateur::Strongs;
+                nav.strong_recherche = requete;
+                nav.strong_resultats_dict = resultats;
+                if nav.strong_resultats_dict.len() == 1 {
+                    let unique = nav.strong_resultats_dict[0].clone();
+                    let codes_lies = crate::plugins::bible::strongs::extraire_codes_lies(&unique);
+                    let (total, occ, dist) = crate::plugins::bible::strongs::analyser_occurrences(
+                        &unique.code,
+                        None,
+                        120,
+                    );
+                    nav.strong_selection = Some(unique.code.clone());
+                    nav.strong_morph = None;
+                    nav.strong_entree = Some(unique);
+                    nav.strong_codes_lies = codes_lies;
+                    nav.strong_filtre_livre = None;
+                    nav.strong_distribution = dist;
+                    nav.strong_total_occurrences = total;
+                    nav.strong_occurrences = occ;
+                } else if !nav.strong_recherche.trim().is_empty() {
+                    nav.strong_selection = None;
+                    nav.strong_entree = None;
+                    nav.strong_codes_lies.clear();
+                    nav.strong_distribution.clear();
+                    nav.strong_filtre_livre = None;
+                    nav.strong_occurrences.clear();
+                    nav.strong_total_occurrences = 0;
+                }
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurComparerBascule => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.comparer = !nav.comparer;
+            }
+            Task::none()
+        }
+        Message::BibleNavigateurPorteeStats(portee) => {
+            if let Some(nav) = state.plugins.bible.navigateur.as_mut() {
+                nav.portee_stats = portee;
+            }
+            recalculer_stats_navigateur(state);
+            Task::none()
+        }
+        Message::BibleNavigateurInserer => {
+            let Some(nav) = state.plugins.bible.navigateur.as_ref() else {
+                return Task::none();
+            };
+            let reference = nav.reference_selection();
+            let format = nav.format_citation;
+            let texte = crate::plugins::bible::navigateur::citation_formatee(
+                &reference,
+                state.plugins.bible.traduction,
+                &state.reglages.references,
+                format,
+            );
+            state.plugins.bible.navigateur = None;
+            if !state.projet_verrouille(&state.project.dir) {
+                state.note = Some(crate::app::state::Note::erreur(
+                    "Ce projet est ouvert en lecture seule.".to_string(),
+                ));
+                return Task::none();
+            }
+            let insertion = state.editor.insert_at_cursor(&texte).map(Message::Editor);
+            state.mots_a_recalculer();
+            state.rafraichir_statistiques_bibliques();
+            Task::batch([insertion, crate::app::palette::redonner_le_clavier(state)])
         }
         Message::BibleVersionImporter => Task::perform(
             async {
@@ -283,30 +842,6 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::BibleReferenceModifier(index) => preparer_edition(state, index),
-        Message::BibleEditionLivre(index) => {
-            if let Some(edition) = state.plugins.bible.edition.as_mut() {
-                edition.livre = Some(index);
-            }
-            Task::none()
-        }
-        Message::BibleEditionChapitre(chapitre) => {
-            if let Some(edition) = state.plugins.bible.edition.as_mut() {
-                edition.chapitre = chapitre;
-            }
-            Task::none()
-        }
-        Message::BibleEditionVersets(versets) => {
-            if let Some(edition) = state.plugins.bible.edition.as_mut() {
-                edition.versets = versets;
-            }
-            Task::none()
-        }
-        Message::BibleEditionEnregistrer => enregistrer_edition(state),
-        Message::BibleEditionAnnuler => {
-            state.plugins.bible.edition = None;
-            state.editor.editor.request_focus();
-            Task::none()
-        }
 
         // L'index et le repli sont des gestes de la même famille ; ils
         // restent dans `fichiers`, qui connaît déjà le dialecte du tampon.
@@ -412,36 +947,45 @@ fn preparer_edition(state: &mut State, index: usize) -> Task<Message> {
         reference.verset_debut.to_string()
     };
 
-    state.plugins.bible.edition = Some(ReferenceEdition {
+    let mut panneau = BiblePanneau::avec_livres(&tous);
+    panneau.livre = livre;
+    panneau.chapitre = chapitre;
+    panneau.versets = versets;
+    panneau.saisie_modifiee = true;
+    panneau.renouveler_choix(&tous, cliquee.forme);
+    panneau.edition_entree = Some(EditionEntree {
+        intervalle: cliquee.intervalle,
         index,
-        livre,
-        chapitre,
-        versets,
+        elements: cliquee.elements.clone(),
+        forme: cliquee.forme,
         traduction: reference.traduction,
     });
+    state.plugins.bible.panneau = Some(panneau);
     state.editor.editor.lose_focus();
-    iced::widget::operation::focus(crate::ui::bible_edition::id_premier_champ())
+    iced::widget::operation::focus(crate::ui::bible::id_directe())
 }
 
-/// Applique l'édition à la balise cliquée, puis laisse la consultation à jour.
-fn enregistrer_edition(state: &mut State) -> Task<Message> {
-    let Some(edition) = state.plugins.bible.edition.clone() else {
+/// Applique l'édition d'une entrée unique à la balise cliquée, puis laisse
+/// la consultation à jour.
+fn enregistrer_edition_entree(state: &mut State, panneau: BiblePanneau) -> Task<Message> {
+    let Some(edition) = panneau.edition_entree.clone() else {
         return Task::none();
     };
-    let Some(cliquee) = state.plugins.bible.reference_cliquee.clone() else {
-        return Task::none();
-    };
-    let Some(livre) = edition
-        .livre
-        .and_then(|index| livres(state.plugins.bible.traduction).get(index).cloned())
-    else {
+    let tous = livres(state.plugins.bible.traduction);
+    let Some(index_livre) = livre_du_panneau(&panneau, &tous) else {
+        state.plugins.bible.panneau = Some(panneau);
         state.note = Some(crate::app::state::Note::info(
             "Choisissez le livre de la référence.",
         ));
         return Task::none();
     };
-    let nouvelles = references_depuis_texte(&livre.osis, &edition.chapitre, &edition.versets);
+    let Some(livre) = tous.get(index_livre).cloned() else {
+        state.plugins.bible.panneau = Some(panneau);
+        return Task::none();
+    };
+    let nouvelles = references_depuis_texte(&livre.osis, &panneau.chapitre, &panneau.versets);
     if nouvelles.is_empty() {
+        state.plugins.bible.panneau = Some(panneau);
         state.note = Some(crate::app::state::Note::info(
             "Indiquez un chapitre et des versets valides.",
         ));
@@ -454,19 +998,33 @@ fn enregistrer_edition(state: &mut State) -> Task<Message> {
             reference
         })
         .collect();
-    if edition.index >= cliquee.elements.len() {
-        state.plugins.bible.edition = None;
+    if edition.index >= edition.elements.len() {
         return Task::none();
     }
 
-    let mut elements = cliquee.elements.clone();
+    let (debut, fin) = edition.intervalle;
+    let contenu = state.editor.content();
+    if debut > fin
+        || fin > contenu.len()
+        || !contenu.is_char_boundary(debut)
+        || !contenu.is_char_boundary(fin)
+        || !contenu[debut..fin].starts_with("{{")
+        || !contenu[debut..fin].ends_with("}}")
+    {
+        state.note = Some(crate::app::state::Note::erreur(
+            "La référence a changé dans le document : rouvrez-la avant de modifier.",
+        ));
+        return crate::app::palette::redonner_le_clavier(state);
+    }
+
+    let mut elements = edition.elements;
     elements.splice(
         edition.index..edition.index + 1,
         nouvelles.iter().cloned().map(ElementCitation::Reference),
     );
     let mut corps =
         crate::langage::references::ecrire_elements(&elements, &state.reglages.references);
-    if let Some(forme) = cliquee.forme {
+    if let Some(forme) = edition.forme {
         corps.push_str(match forme {
             FormeLivre::FrancaiseLongue => "|long",
             FormeLivre::FrancaiseCourte => "|court",
@@ -476,7 +1034,6 @@ fn enregistrer_edition(state: &mut State) -> Task<Message> {
         });
     }
     let texte = format!("{{{{{corps}}}}}");
-    let (debut, fin) = cliquee.intervalle;
     let tache = state.editor.replace_span(debut, fin, &texte);
 
     let references: Vec<Reference> = elements
@@ -488,12 +1045,13 @@ fn enregistrer_edition(state: &mut State) -> Task<Message> {
         intervalle: (debut, debut + texte.len()),
         elements,
         references,
-        forme: cliquee.forme,
+        forme: edition.forme,
         extrait,
     });
-    state.plugins.bible.edition = None;
-    state.editor.editor.request_focus();
-    tache.map(Message::Editor)
+    Task::batch([
+        tache.map(Message::Editor),
+        crate::app::palette::redonner_le_clavier(state),
+    ])
 }
 
 /// Ajoute au panneau la référence décrite par le livre, le chapitre et les
@@ -518,7 +1076,11 @@ fn ajouter_au_panneau(state: &mut State) -> Task<Message> {
         return Task::none();
     }
 
-    panneau.references.extend(nouvelles);
+    for reference in nouvelles {
+        if !panneau.references.contains(&reference) {
+            panneau.references.push(reference);
+        }
+    }
     panneau.versets.clear();
     panneau.saisie_modifiee = false;
     Task::none()
@@ -574,6 +1136,16 @@ fn references_du_panneau(
 
 /// Pose la citation construite au curseur et referme le panneau.
 fn inserer_la_citation(state: &mut State) -> Task<Message> {
+    if state
+        .plugins
+        .bible
+        .panneau
+        .as_ref()
+        .is_some_and(|panneau| panneau.edition_entree.is_some())
+        && let Some(panneau) = state.plugins.bible.panneau.take()
+    {
+        return enregistrer_edition_entree(state, panneau);
+    }
     if let Some(panneau) = state.plugins.bible.panneau.as_ref()
         && !panneau.directe.is_empty()
         && panneau.accepte_directe()
@@ -586,6 +1158,8 @@ fn inserer_la_citation(state: &mut State) -> Task<Message> {
             .editor
             .insert_avec_curseur(&texte, 0)
             .map(Message::Editor);
+        state.rafraichir_statistiques_bibliques();
+        state.mots_a_recalculer();
         return Task::batch([insertion, crate::app::palette::redonner_le_clavier(state)]);
     }
     let tous = livres(state.plugins.bible.traduction);

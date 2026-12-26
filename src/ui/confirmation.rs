@@ -104,7 +104,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
     .spacing(14);
 
     let fenetre = container(corps)
-        .padding(20)
+        .padding(theme::jetons::PAD_DIALOGUE)
         .width(Length::Fill)
         .max_width(460.0)
         .style(theme::panneau(palette));

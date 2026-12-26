@@ -506,47 +506,50 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             state.style_dependant_en_attente = None;
 
             // Le consentement vient d'être donné par la question. Le
-            // téléchargement se dit, et un échec n'empêche rien d'autre.
+            // téléchargement s'exécute hors du fil d'interface.
             state.note = Some(crate::app::state::Note::info(format!(
                 "Téléchargement du style parent ({parent})…"
             )));
-
-            match crate::zotero::styles::telecharger_style(&parent) {
-                Ok(texte) => {
-                    match crate::project::importer_style_csl(
-                        &state.project.dir,
+            let projet_dir = state.project.dir.clone();
+            let zotero_styles = crate::zotero::data_dir().map(|dir| dir.join("styles"));
+            let parent_clone = parent.clone();
+            Task::perform(
+                smol::unblock(move || {
+                    let texte = crate::zotero::styles::telecharger_style(&parent_clone)?;
+                    crate::project::importer_style_csl(
+                        &projet_dir,
                         "parent.csl",
                         &texte,
-                        crate::zotero::data_dir()
-                            .map(|dir| dir.join("styles"))
-                            .as_deref(),
-                    ) {
-                        Ok(crate::project::ImportationStyle::Choisi {
-                            chemin,
-                            avertissement: _,
-                        }) => {
-                            if let Some(dialogue) = state.mise_en_page.as_mut() {
-                                dialogue.reglages.modifier(
-                                    crate::mise_en_page::modele::Champ::BibliographieStyle,
-                                    chemin.display().to_string(),
-                                );
-                                dialogue.modifie = true;
-                            }
+                        zotero_styles.as_deref(),
+                    )
+                }),
+                move |res| Message::StyleParentTelecharge(titre.clone(), parent.clone(), res),
+            )
+        }
 
-                            state.note = Some(crate::app::state::Note::info(format!(
-                                "Style dépendant « {titre} » : le moteur utilise son parent, importé ({}) — écart connu : la locale du style dépendant n'est pas appliquée, c'est celle du document qui sert.",
-                                chemin.display()
-                            )));
-                        }
-                        Ok(crate::project::ImportationStyle::ParentManquant { .. }) => {
-                            state.note = Some(crate::app::state::Note::erreur(
-                                "Le parent téléchargé est lui-même dépendant : importez son parent à la main.",
-                            ));
-                        }
-                        Err(probleme) => {
-                            state.note = Some(crate::app::state::Note::erreur(probleme));
-                        }
+        Message::StyleParentTelecharge(titre, parent, resultat) => {
+            match resultat {
+                Ok(crate::project::ImportationStyle::Choisi {
+                    chemin,
+                    avertissement: _,
+                }) => {
+                    if let Some(dialogue) = state.mise_en_page.as_mut() {
+                        dialogue.reglages.modifier(
+                            crate::mise_en_page::modele::Champ::BibliographieStyle,
+                            chemin.display().to_string(),
+                        );
+                        dialogue.modifie = true;
                     }
+
+                    state.note = Some(crate::app::state::Note::info(format!(
+                        "Style dépendant « {titre} » : le moteur utilise son parent, importé ({}) — écart connu : la locale du style dépendant n'est pas appliquée, c'est celle du document qui sert.",
+                        chemin.display()
+                    )));
+                }
+                Ok(crate::project::ImportationStyle::ParentManquant { .. }) => {
+                    state.note = Some(crate::app::state::Note::erreur(
+                        "Le parent téléchargé est lui-même dépendant : importez son parent à la main.",
+                    ));
                 }
                 Err(probleme) => {
                     state.note = Some(crate::app::state::Note::erreur(format!(
@@ -563,21 +566,14 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 return Task::none();
             };
 
-            // **L'image entre dans le projet.** Un document qui cite une
-            // image dehors se casse dès que l'ordinateur change : la copie
-            // vit sous `images/`, et le chemin est relatif (bug 9 du
-            // rapport 2). Une image déjà dans le projet ne se copie pas.
-            let relatif = match chemin.strip_prefix(&state.project.dir) {
-                Ok(reste) => reste.to_path_buf(),
-                Err(_) => match copier_image_dans_projet(&state.project.dir, &chemin) {
-                    Ok(relatif) => relatif,
-                    Err(erreur) => {
-                        state.note = Some(crate::app::state::Note::erreur(format!(
-                            "L'image n'a pas pu entrer dans le projet : {erreur}"
-                        )));
-                        return Task::none();
-                    }
-                },
+            let chemin_norm = match importer_image_dans_projet(&state.project.dir, None, &chemin) {
+                Ok(relatif) => relatif,
+                Err(erreur) => {
+                    state.note = Some(crate::app::state::Note::erreur(format!(
+                        "L'image n'a pas pu entrer dans le projet : {erreur}"
+                    )));
+                    return Task::none();
+                }
             };
 
             let legende = chemin
@@ -586,7 +582,6 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 .unwrap_or_default()
                 .replace(['_', '-'], " ");
 
-            let chemin_norm = relatif.to_string_lossy().replace('\\', "/");
             let image = format!("![{legende}]({chemin_norm})");
 
             state.editor.insert_at_cursor(&image).map(Message::Editor)
@@ -695,64 +690,6 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         // du tampon : le `.tw` écrit ses notes `^[…]`, un chapitre `.typ`
         // parle Typst.
         // Le composeur d'extension (bug-report-7, point 4) : les champs
-        // naissent de `parametres()`, et le code se pose au curseur —
-        // l'écrivain ne le tape jamais.
-        Message::ExtensionOuvrir => {
-            let mut valeurs = std::collections::BTreeMap::new();
-            if let Some(ext) = crate::extensions::extensions().into_iter().next() {
-                for (cle, defaut) in ext.parametres() {
-                    valeurs.insert((*cle).to_string(), (*defaut).to_string());
-                }
-            }
-            state.extension = Some(crate::app::state::ExtensionDialogue { choix: 0, valeurs });
-            state.editor.editor.lose_focus();
-            Task::none()
-        }
-
-        Message::ExtensionChoisir(choix) => {
-            if let Some(dialogue) = state.extension.as_mut() {
-                dialogue.choix = choix;
-                dialogue.valeurs.clear();
-                let exts = crate::extensions::extensions();
-                if let Some(ext) = exts.get(choix) {
-                    for (cle, defaut) in ext.parametres() {
-                        dialogue
-                            .valeurs
-                            .insert((*cle).to_string(), (*defaut).to_string());
-                    }
-                }
-            }
-            Task::none()
-        }
-
-        Message::ExtensionParam(cle, valeur) => {
-            if let Some(dialogue) = state.extension.as_mut() {
-                dialogue.valeurs.insert(cle, valeur);
-            }
-            Task::none()
-        }
-
-        Message::ExtensionInserer => {
-            let Some(dialogue) = state.extension.take() else {
-                return Task::none();
-            };
-            let exts = crate::extensions::extensions();
-            let Some(ext) = exts.get(dialogue.choix) else {
-                return Task::none();
-            };
-            let code = ext.inserer(&dialogue.valeurs);
-            let insertion = state
-                .editor
-                .insert_avec_curseur(&code, 0)
-                .map(Message::Editor);
-            Task::batch([insertion, crate::app::palette::redonner_le_clavier(state)])
-        }
-
-        Message::ExtensionAnnuler => {
-            state.extension = None;
-            crate::app::palette::redonner_le_clavier(state)
-        }
-
         // La note s'écrit dans son panneau, et la seule marque vient dans
         // la ligne — jamais le texte de renvoi sous les doigts
         // (bug-report-7, point 15).
@@ -770,6 +707,15 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         }
 
         Message::NoteValider => {
+            let Some(note) = state.note_dialogue.as_deref() else {
+                return Task::none();
+            };
+            if note.trim().is_empty() {
+                state.note = Some(crate::app::state::Note::erreur(
+                    "Une note de bas de page ne peut pas être vide.",
+                ));
+                return Task::none();
+            }
             let Some(note) = state.note_dialogue.take() else {
                 return Task::none();
             };
@@ -937,11 +883,14 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         Message::ExportPdf => {
             let dir = state.document_dir();
             let (entry, overrides) = state.compilation_unit();
+            let entrees =
+                crate::project::metadonnees::Metadonnees::charger(&state.project.dir).entrees();
 
             Task::perform(
                 async move {
-                    let Some(bytes) = crate::typst::render::render_pdf(&dir, &entry, &overrides)
-                    else {
+                    let Some(bytes) = crate::typst::render::render_pdf_avec_entrees(
+                        &dir, &entry, &overrides, &entrees,
+                    ) else {
                         return Err(
                             "La compilation a échoué : corrigez les erreurs signalées dans le panneau."
                                 .to_string(),
@@ -979,6 +928,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
         // format transportable — bug-report-7, point 3).
         Message::ProjetExportTw => {
             let dir = state.project.dir.clone();
+            let source = state.editor.content();
             let nom = dir
                 .file_name()
                 .map(|nom| nom.to_string_lossy().to_string())
@@ -995,8 +945,9 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                         return Err("Export annulé".to_string());
                     };
 
-                    let texte = crate::project::portable::exporter_tw(&dir)?;
-                    std::fs::write(file.path(), texte).map_err(|e| e.to_string())?;
+                    let texte = crate::project::portable::exporter_tw_avec_source(&dir, &source)?;
+                    crate::services::stockage::ecrire_atomique(file.path(), &texte)
+                        .map_err(|e| e.to_string())?;
                     Ok("Le projet voyage dans un seul fichier .tw.".to_string())
                 },
                 Message::ProjetTwExporte,
@@ -1314,6 +1265,10 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             let Some(cible) = cible else {
                 return Task::none();
             };
+            if let Err(erreur) = verifier_destination_export(state, &cible) {
+                state.note = Some(crate::app::state::Note::erreur(erreur));
+                return Task::none();
+            }
             let texte = crate::langage::export::vers_markdown_standard(&state.editor.content());
             match crate::services::stockage::ecrire_atomique(&cible, &texte) {
                 Ok(()) => {
@@ -1347,6 +1302,10 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             let Some(cible) = cible else {
                 return Task::none();
             };
+            if let Err(erreur) = verifier_destination_export(state, &cible) {
+                state.note = Some(crate::app::state::Note::erreur(erreur));
+                return Task::none();
+            }
             let texte = crate::langage::export::vers_markdown(&state.editor.content());
             match crate::services::stockage::ecrire_atomique(&cible, &texte) {
                 Ok(()) => {
@@ -1395,6 +1354,10 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 state.note = Some(crate::app::state::Note::info("Export annulé".to_string()));
                 return Task::none();
             };
+            if let Err(erreur) = verifier_destination_export(state, &cible) {
+                state.note = Some(crate::app::state::Note::erreur(erreur));
+                return Task::none();
+            }
             let source = state.editor.content();
             let dossier_projet = state.project.dir.clone();
             state.export_status = Some("Export DOCX en cours…".to_string());
@@ -1627,22 +1590,52 @@ fn ouvrir_le_projet_tw(
     Task::none()
 }
 
-/// Importe une image sans remplacer une image homonyme déjà présente.
-fn copier_image_dans_projet(
+/// Importe une image dans le projet (sous `images/` ou un sous-dossier) et
+/// renvoie son chemin relatif normalisé (`/`), sans copier si elle est déjà
+/// dans le projet.
+pub(crate) fn importer_image_dans_projet(
     projet: &std::path::Path,
+    sous_dossier: Option<&str>,
+    chemin: &std::path::Path,
+) -> Result<String, String> {
+    let relatif = match chemin.strip_prefix(projet) {
+        Ok(reste) => reste.to_path_buf(),
+        Err(_) => copier_image_dans_sous_dossier(projet, sous_dossier, chemin)
+            .map_err(|erreur| erreur.to_string())?,
+    };
+    Ok(relatif.to_string_lossy().replace('\\', "/"))
+}
+
+/// Importe une image sans remplacer une image homonyme déjà présente.
+fn copier_image_dans_sous_dossier(
+    projet: &std::path::Path,
+    sous_dossier: Option<&str>,
     chemin: &std::path::Path,
 ) -> std::io::Result<std::path::PathBuf> {
     use std::io::{Error, ErrorKind};
 
-    let dossier = projet.join("images");
+    let base_images = projet.join("images");
+    let dossier = match sous_dossier {
+        Some(sous) => base_images.join(sous),
+        None => base_images.clone(),
+    };
     std::fs::create_dir_all(&dossier)?;
     let racine = projet.canonicalize()?;
-    let images = dossier.canonicalize()?;
+    let images = base_images.canonicalize()?;
     if images.parent() != Some(racine.as_path()) {
         return Err(Error::new(
             ErrorKind::PermissionDenied,
             "Le dossier images se trouve hors du projet.",
         ));
+    }
+    if sous_dossier.is_some() {
+        let cible_canon = dossier.canonicalize()?;
+        if cible_canon.parent() != Some(images.as_path()) {
+            return Err(Error::new(
+                ErrorKind::PermissionDenied,
+                "Le sous-dossier d'images se trouve hors du projet.",
+            ));
+        }
     }
     let nom = chemin
         .file_name()
@@ -1680,7 +1673,11 @@ fn copier_image_dans_projet(
                             ),
                         )
                     })?;
-                return Ok(std::path::PathBuf::from("images").join(nom));
+                let relatif_base = match sous_dossier {
+                    Some(sous) => std::path::PathBuf::from("images").join(sous),
+                    None => std::path::PathBuf::from("images"),
+                };
+                return Ok(relatif_base.join(nom));
             }
             Err(erreur) if erreur.kind() == ErrorKind::AlreadyExists => continue,
             Err(erreur) => return Err(erreur),

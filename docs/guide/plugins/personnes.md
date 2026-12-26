@@ -20,6 +20,7 @@ naissance = "354"
 mort = "430"
 qualite = "évêque d'Hippone"
 variantes = ["saint Augustin"]
+image = "images/personnes/augustin.jpg"
 
 [[entrees]]
 cle = "aquin"
@@ -44,7 +45,12 @@ qualite = "théologien dominicain"
   texte libre de repli ;
 - `qualite` est facultative ;
 - `variantes` sert seulement à la recherche dans la fenêtre du registre ;
-  aucune variante n'est reconnue automatiquement dans le texte.
+  aucune variante n'est reconnue automatiquement dans le texte ;
+- `image` (facultative) associe un portrait à la fiche : chemin relatif dans
+  le projet (`images/personnes/…`, choisi par fichier) ou lien internet
+  (`https://…`). Le catalogue livré fournit des liens Wikipédia ; l'image
+  n'est téléchargée dans `images/personnes/` que lorsqu'elle est explicitement
+  appelée dans un document via `|image`.
 
 Le fichier est écrit de façon atomique. Un fichier illisible n'est jamais
 remplacé par un registre vide : l'application refuse la sauvegarde et le dit.
@@ -59,6 +65,8 @@ remplacé par un registre vide : l'application refuse la sauvegarde et le dit.
 {{p augustin|nom+dates}}               Augustin d'Hippone (354-430)
 {{p augustin|simple+naissance+mort}}   Augustin 354 430
 {{p augustin|auto}}                    règles du plugin
+{{p augustin|image}}                   insère l'image de la fiche
+{{p augustin|image largeur=5cm}}       image dimensionnée (ou legende=…)
 {{p aquin|Thomas}}                     forme libre
 ```
 
@@ -74,6 +82,11 @@ Une expression peut être :
 - une liste de champs séparés par `+`, `,` ou `;` : `nom`/`nom_complet`,
   `simple`/`nom_simple`, `alias`, `naissance`, `mort`, `dates`, `qualite` ;
 - `auto` : la même règle que la balise nue, écrite explicitement ;
+- `image` : insère le portrait associé à la fiche (avec options facultatives
+  `largeur=…`, `hauteur=…`, `legende="…"`) ; si la fiche pointe vers un lien
+  internet, l'image est automatiquement téléchargée et ajoutée sous
+  `images/personnes/` lors de cet appel explicite (sans consommer la première
+  mention nominative dans le texte) ;
 - tout autre texte : une forme libre, conservée telle quelle.
 
 Dans une liste de champs, `dates` ajoute les dates formatées entre parenthèses

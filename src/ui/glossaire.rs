@@ -89,7 +89,7 @@ fn fenetre<'a>(edition: &'a EditionGlossaire, palette: Palette) -> Element<'a, M
     } else {
         formulaire = formulaire.push(
             palette
-                .label(format!("Clé — citée : {{g {}}}", edition.cle))
+                .label(format!("Clé — citée : {{{{g {}}}}}", edition.cle))
                 .size(theme::jetons::DETAIL)
                 .color(palette.text_muted),
         );
@@ -99,7 +99,7 @@ fn fenetre<'a>(edition: &'a EditionGlossaire, palette: Palette) -> Element<'a, M
         "Forme courte (sigle)",
         &edition.court,
         "court",
-        false,
+        !edition.creation,
     ));
     formulaire = formulaire.push(champ("Forme longue", &edition.long, "long", false));
     formulaire = formulaire.push(champ(

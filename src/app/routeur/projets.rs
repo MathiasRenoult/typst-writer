@@ -74,17 +74,34 @@ fn source_du_projet(dir: &Path) -> Result<String, String> {
         .map_err(|erreur| format!("La source du projet ne se lit pas : {erreur}"))
 }
 
-/// L'assemblage Typst que le PDF compose — jamais la source Markdown.
-fn assemblage_du_projet(dir: &Path) -> Result<String, String> {
+/// Exporte un projet en PDF en passant par le pipeline complet et les métadonnées.
+fn exporter_pdf_projet(dir: &Path) -> Result<Vec<u8>, String> {
+    let entrees = crate::project::metadonnees::Metadonnees::charger(dir).entrees();
     let principal = std::fs::read_to_string(dir.join("main.typ")).unwrap_or_default();
-    if !principal.trim().is_empty() {
-        return Ok(principal);
-    }
-    let source = std::fs::read_to_string(dir.join("document.tw"))
-        .map_err(|erreur| format!("La source du projet ne se lit pas : {erreur}"))?;
-    Ok(crate::langage::generer::generer(&crate::langage::parse(
-        &source,
-    )))
+    let document_tw = dir.join("document.tw");
+
+    let octets = if document_tw.is_file() {
+        let source = std::fs::read_to_string(&document_tw)
+            .map_err(|erreur| format!("La source du projet ne se lit pas : {erreur}"))?;
+        let projet = crate::project::load(dir);
+        let assemblage = crate::project::assembly_without_chapters(&projet, &principal);
+        let (entree, overrides, _) =
+            crate::langage::pipeline::compilation_unit_avec_diagnostics_explicite(
+                dir,
+                &assemblage,
+                &source,
+            );
+        crate::typst::render::render_pdf_avec_entrees(dir, &entree, &overrides, &entrees).or_else(
+            || {
+                let genere = crate::langage::generer::generer(&crate::langage::parse(&source));
+                crate::typst::render::render_pdf_avec_entrees(dir, &genere, &[], &entrees)
+            },
+        )
+    } else {
+        crate::typst::render::render_pdf_avec_entrees(dir, &principal, &[], &entrees)
+    };
+
+    octets.ok_or_else(|| "la compilation a échoué".to_string())
 }
 
 /// Exporte les projets sélectionnés dans un dossier, un fichier par projet.
@@ -104,9 +121,7 @@ fn exporter_selection(
             .unwrap_or_else(|| "projet".to_string());
 
         let resultat = match format {
-            FormatExport::Pdf => assemblage_du_projet(dir).and_then(|source| {
-                let bytes = crate::typst::render::render_pdf(dir, &source, &[])
-                    .ok_or_else(|| "la compilation a échoué".to_string())?;
+            FormatExport::Pdf => exporter_pdf_projet(dir).and_then(|bytes| {
                 let chemin = chemin_libre(destination, &nom, "pdf");
                 crate::services::stockage::ecrire_atomique_octets(&chemin, &bytes)
                     .map(|_| ())
@@ -136,7 +151,7 @@ fn exporter_selection(
             }),
             FormatExport::Docx => source_du_projet(dir).and_then(|source| {
                 let chemin = chemin_libre(destination, &nom, "docx");
-                crate::langage::export::vers_docx(&source, &chemin)
+                crate::langage::export::vers_docx_projet(&source, Some(dir), &chemin)
             }),
         };
 
@@ -598,6 +613,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
 
         Message::NormesLotFermer => {
             state.normes_lot = None;
+            state.editor.editor.request_focus();
             Task::none()
         }
 
@@ -693,7 +709,10 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 else {
                     return Message::SelectionExportee(Ok("Export annulé".to_string()));
                 };
-                let resultat = exporter_selection(&dossiers, destination.path(), format);
+                let dossier_dest = destination.path().to_path_buf();
+                let resultat =
+                    smol::unblock(move || exporter_selection(&dossiers, &dossier_dest, format))
+                        .await;
                 Message::SelectionExportee(resultat)
             })
         }
@@ -719,10 +738,13 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             };
 
             let chemin = fichier.path().to_path_buf();
-            let resultat = std::fs::read(&chemin)
-                .map_err(|erreur| format!("Cette image ne peut pas être lue : {erreur}."))
-                .and_then(|octets| crate::project::preparer_couverture(&octets))
-                .map(Some);
+            let resultat = smol::unblock(move || {
+                std::fs::read(&chemin)
+                    .map_err(|erreur| format!("Cette image ne peut pas être lue : {erreur}."))
+                    .and_then(|octets| crate::project::preparer_couverture(&octets))
+                    .map(Some)
+            })
+            .await;
 
             Message::MiniaturePrete(dir, resultat)
         }),
@@ -908,6 +930,28 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 }
             }
 
+            Task::none()
+        }
+
+        Message::ProjetDupliquer(dir) => {
+            if state.project.dir == dir && state.verrou.is_some() && state.editor.is_modified() {
+                let _ = state.sauvegarder_avant_deplacer(&dir);
+            }
+            match crate::project::dupliquer_projet(&dir) {
+                Ok(copie) => {
+                    state.projects = crate::project::list_projects();
+                    let nom = copie
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "copie".to_string());
+                    state.note = Some(crate::app::state::Note::info(format!(
+                        "Projet dupliqué sous « {nom} »."
+                    )));
+                }
+                Err(probleme) => {
+                    state.note = Some(crate::app::state::Note::erreur(probleme));
+                }
+            }
             Task::none()
         }
 

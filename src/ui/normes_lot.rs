@@ -40,34 +40,23 @@ pub fn view(state: &State) -> Element<'_, Message> {
     }
 
     let choix = (!lot.norme.is_empty()).then(|| lot.norme.clone());
+    let peut_appliquer = !lot.norme.trim().is_empty();
+    let largeur = 520.0_f32.min(state.window_size.width - 32.0).max(320.0);
     let corps = column![
-        row![
-            theme::icon(
-                lucide_icons::iced::icon_file_cog::<Theme>(),
-                20.0,
-                palette.accent,
-            ),
-            column![
-                palette
-                    .label_gras("Changer les normes")
-                    .size(theme::jetons::TITRE),
-                palette
-                    .label(format!(
-                        "Appliquer une norme du catalogue à {nombre} document{} sélectionné{}.",
-                        if nombre > 1 { "s" } else { "" },
-                        if nombre > 1 { "s" } else { "" },
-                    ))
-                    .size(theme::jetons::DETAIL)
-                    .color(palette.text_muted),
-            ]
-            .spacing(2),
-        ]
-        .spacing(10)
-        .align_y(Alignment::Center),
+        theme::entete_dialogue_icone(
+            palette,
+            lucide_icons::iced::icon_file_cog::<Theme>(),
+            "Changer les normes",
+            Some(format!(
+                "Appliquer un modèle de normes à {nombre} document{} sélectionné{}.",
+                if nombre > 1 { "s" } else { "" },
+                if nombre > 1 { "s" } else { "" },
+            )),
+        ),
         theme::separateur_horizontal(palette),
         container(scrollable(documents).height(Length::Shrink))
             .padding(10)
-            .max_height(150.0)
+            .max_height((state.window_size.height - 260.0).clamp(80.0, 150.0))
             .width(Length::Fill)
             .style(theme::surface_douce(palette)),
         row![
@@ -89,12 +78,13 @@ pub fn view(state: &State) -> Element<'_, Message> {
             .on_toggle(Message::NormesLotAccrocher),
         theme::separateur_horizontal(palette),
         row![
+            theme::touche_clavier(palette, "Échap"),
             Space::new().width(Length::Fill),
             theme::action_secondaire(palette, "Annuler", Message::NormesLotFermer),
             theme::action_principale(
                 palette,
                 "Appliquer aux documents",
-                Some(Message::NormesLotAppliquer),
+                peut_appliquer.then_some(Message::NormesLotAppliquer),
             ),
         ]
         .spacing(theme::jetons::PAS)
@@ -102,9 +92,10 @@ pub fn view(state: &State) -> Element<'_, Message> {
     ]
     .spacing(14);
 
-    let fenetre = container(corps)
+    let fenetre = container(scrollable(corps).height(Length::Shrink))
         .padding(theme::jetons::PAD_DIALOGUE)
-        .width(Length::Fixed(520.0))
+        .width(Length::Fixed(largeur))
+        .max_height((state.window_size.height - 48.0).max(260.0))
         .style(theme::panneau(palette));
 
     crate::ui::voile(

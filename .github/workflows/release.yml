@@ -11,6 +11,7 @@ permissions:
 jobs:
   paquet-linux:
     name: Paquet Linux (x86_64)
+    if: "!contains(github.event.head_commit.message, '[sans-binaires]')"
     runs-on: ubuntu-latest
 
     steps:

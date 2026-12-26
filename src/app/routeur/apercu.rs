@@ -171,6 +171,9 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                     texte,
                     &state.render.recherche_apercu.motif,
                 );
+                if !state.render.recherche_apercu.resultats.is_empty() {
+                    return aller_au_resultat(state);
+                }
             } else {
                 state.render.recherche_apercu.resultats.clear();
             }
@@ -223,7 +226,9 @@ fn activer_lien(state: &mut State, page: usize, rang: usize) -> Task<Message> {
 
     match lien.destination {
         typst::model::Destination::Url(url) => {
-            ouvrir_url(&url.into_inner());
+            if let Err(erreur) = ouvrir_url(&url.into_inner()) {
+                state.note = Some(crate::app::state::Note::erreur(erreur));
+            }
             Task::none()
         }
         typst::model::Destination::Location(location) => {
@@ -265,19 +270,29 @@ fn aller_a_position(state: &State, page: usize, point: typst::layout::Point) -> 
     let dans_la_page = (point.y.to_pt() * ratio) as f32;
     let offset = crate::ui::preview::scroll_offset_for_page(&sizes, position) + dans_la_page;
 
-    iced::advanced::widget::operate(iced::advanced::widget::operation::scrollable::scroll_to::<
-        Message,
-    >(
-        super::super::id_du_scrollable(state),
-        iced::advanced::widget::operation::scrollable::AbsoluteOffset {
-            x: None,
-            y: Some(offset),
-        },
-    ))
+    let scroll = iced::advanced::widget::operate(
+        iced::advanced::widget::operation::scrollable::scroll_to::<Message>(
+            super::super::id_du_scrollable(state),
+            iced::advanced::widget::operation::scrollable::AbsoluteOffset {
+                x: None,
+                y: Some(offset),
+            },
+        ),
+    );
+    let sync = Task::done(super::super::apercu_defile(state, offset));
+    Task::batch([scroll, sync])
 }
 
-/// Ouvre une adresse avec l'outil du système.
-fn ouvrir_url(url: &str) {
+/// Ouvre une adresse web ou courriel sûre avec l'outil du système.
+pub(crate) fn ouvrir_url(url: &str) -> Result<(), String> {
+    let propre = url.trim();
+    if !(propre.starts_with("https://")
+        || propre.starts_with("http://")
+        || propre.starts_with("mailto:"))
+    {
+        return Err(format!("Lien non autorisé ou schéma inconnu : {propre}"));
+    }
+
     #[cfg(target_os = "macos")]
     let mut commande = std::process::Command::new("open");
     #[cfg(windows)]
@@ -285,5 +300,9 @@ fn ouvrir_url(url: &str) {
     #[cfg(all(not(windows), not(target_os = "macos")))]
     let mut commande = std::process::Command::new("xdg-open");
 
-    let _ = commande.arg(url).spawn();
+    commande
+        .arg(propre)
+        .spawn()
+        .map(|_| ())
+        .map_err(|erreur| format!("Impossible d'ouvrir le lien : {erreur}"))
 }

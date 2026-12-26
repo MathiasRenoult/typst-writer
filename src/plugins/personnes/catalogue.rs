@@ -25,9 +25,10 @@ pub fn toutes() -> &'static [EntreePersonne] {
 
 /// La lecture du fichier : une ligne par personne.
 ///
-/// Format complet à dix colonnes séparées par des tabulations :
+/// Format complet à onze colonnes séparées par des tabulations :
 /// `cle`, `nom`, `nom_simple`, `alias`, `tri`, `naissance`, `mort`,
-/// `dates`, `qualite`, `variantes` (séparées par `;`).
+/// `dates`, `qualite`, `variantes` (séparées par `;`), `image` (URL Wikipédia
+/// ou chemin relatif).
 ///
 /// L'ancien format à quatre colonnes (`cle`, `nom`, `dates`, `qualite`) reste
 /// accepté en compatibilité et découpe automatiquement les bornes `naissance`
@@ -83,6 +84,7 @@ fn lire(texte: &str) -> Vec<EntreePersonne> {
                 dates: champ(champs[7]),
                 qualite: champ(champs[8]),
                 variantes,
+                image: champs.get(10).copied().and_then(champ),
             }
         } else {
             let dates_brutes = champs.get(2).copied().unwrap_or("").trim();
@@ -222,6 +224,7 @@ thomas-aquin\tThomas d'Aquin\t1225-1274\tthéologien dominicain
         let mut avec_tri = 0usize;
         let mut avec_alias = 0usize;
         let mut avec_variantes = 0usize;
+        let mut avec_image = 0usize;
 
         for entree in toutes {
             assert!(EntreePersonne::cle_valide(&entree.cle), "{}", entree.cle);
@@ -247,6 +250,14 @@ thomas-aquin\tThomas d'Aquin\t1225-1274\tthéologien dominicain
             if !entree.variantes.is_empty() {
                 avec_variantes += 1;
             }
+            if let Some(url) = entree.image.as_deref() {
+                assert!(
+                    url.starts_with("https://"),
+                    "URL image attendue en https:// pour {} : {url}",
+                    entree.cle
+                );
+                avec_image += 1;
+            }
         }
 
         assert!(
@@ -257,6 +268,7 @@ thomas-aquin\tThomas d'Aquin\t1225-1274\tthéologien dominicain
         assert!(avec_tri >= 1200, "clés de tri : {avec_tri}");
         assert!(avec_alias >= 250, "alias : {avec_alias}");
         assert!(avec_variantes >= 300, "variantes : {avec_variantes}");
+        assert!(avec_image >= 1800, "images Wikipédia : {avec_image}");
 
         let augustin = toutes
             .iter()
@@ -267,6 +279,7 @@ thomas-aquin\tThomas d'Aquin\t1225-1274\tthéologien dominicain
         assert_eq!(augustin.naissance.as_deref(), Some("354"));
         assert_eq!(augustin.mort.as_deref(), Some("430"));
         assert_eq!(augustin.dates, None);
+        assert!(augustin.image.is_some(), "image attendue pour augustin");
 
         let barth = toutes
             .iter()

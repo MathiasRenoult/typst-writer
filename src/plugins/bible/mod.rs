@@ -2,8 +2,11 @@
 
 pub mod domaine;
 pub mod etat;
+pub mod navigateur;
+pub mod strongs;
 
 pub use domaine::*;
+pub use navigateur::{NavigateurBiblique, PorteeStatsBiblique};
 
 /// Lecture rapide d'un passage précis, sans basculer de vue ni toucher aux
 /// normes. Une plage de chapitres n'est pas un aperçu de quelques versets.
@@ -47,4 +50,4 @@ pub(super) fn proposer(
         )))),
     })
 }
-pub use etat::{BibleEtat, BiblePanneau, ReferenceCliquee, ReferenceEdition, TriReferences};
+pub use etat::{BibleEtat, BiblePanneau, EditionEntree, ReferenceCliquee, TriReferences};

@@ -19,41 +19,37 @@ pub fn view(state: &State) -> Element<'_, Message> {
     };
     let palette: Palette = state.resolved.palette;
 
+    let largeur = 500.0_f32.min(state.window_size.width - 32.0).max(320.0);
     let carte = container(
         column![
-            row![
-                theme::icon(
-                    lucide_icons::iced::icon_text_quote::<Theme>(),
-                    16.0,
-                    palette.accent,
-                ),
-                palette
-                    .label_gras("Note de bas de page")
-                    .size(theme::jetons::TITRE),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
+            theme::entete_dialogue_icone(
+                palette,
+                lucide_icons::iced::icon_message_square_plus::<Theme>(),
+                "Note de bas de page",
+                None::<&str>,
+            ),
             theme::champ(palette, "Écrivez le texte de la note…", note)
                 .id(iced::widget::Id::new(crate::app::state::ID_NOTE_CHAMP))
                 .on_input(Message::NoteTexte)
                 .on_submit(Message::NoteValider)
-                .width(Length::Fixed(480.0)),
+                .width(Length::Fill),
             row![
-                theme::touche_clavier(palette, "Entrée"),
-                palette
-                    .label("Insérer")
-                    .size(theme::jetons::CHAPEAU)
-                    .color(palette.text_muted),
+                theme::touche_clavier(palette, "Échap"),
                 Space::new().width(Length::Fill),
                 theme::action_secondaire(palette, "Annuler", Message::NoteAnnuler),
-                theme::action_principale(palette, "Insérer la note", Some(Message::NoteValider)),
+                theme::action_principale(
+                    palette,
+                    "Insérer la note",
+                    (!note.trim().is_empty()).then_some(Message::NoteValider),
+                ),
             ]
             .spacing(theme::jetons::PAS)
             .align_y(Alignment::Center),
         ]
         .spacing(12),
     )
-    .padding(20)
+    .width(Length::Fixed(largeur))
+    .padding(theme::jetons::PAD_DIALOGUE)
     .style(theme::panneau(palette));
 
     crate::ui::voile(

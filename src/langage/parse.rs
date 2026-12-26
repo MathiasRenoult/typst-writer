@@ -10,8 +10,7 @@
 //! @dupont2023, un [lien](https://exemple.fr) et du texte {{c rouge|...}}.
 //!
 //! Chaque ligne est un paragraphe ; une ligne vide entre deux paragraphes
-//! est une respiration, et deux lignes vides (trois sauts de ligne) sont un
-//! saut de page. `===` seul produit le même saut.
+//! est une respiration, et `===` seul sur une ligne produit un saut de page.
 //!
 //! > Une citation de bloc.
 //!
@@ -702,6 +701,27 @@ pub fn lire_proprietes_ligne(ligne: &str) -> Option<crate::langage::schema::Prop
             let fin = reste.find('}')?;
             valeur = reste[1..fin].to_string();
             reste = reste[fin + 1..].trim_start();
+        } else if reste.starts_with('"') {
+            let mut lu = String::new();
+            let mut chars = reste[1..].char_indices();
+            let mut fin = None;
+            while let Some((idx, ch)) = chars.next() {
+                if ch == '\\' {
+                    if let Some((_, echappe)) = chars.next() {
+                        lu.push(echappe);
+                    } else {
+                        lu.push('\\');
+                    }
+                } else if ch == '"' {
+                    fin = Some(1 + idx + 1);
+                    break;
+                } else {
+                    lu.push(ch);
+                }
+            }
+            let fin = fin?;
+            valeur = lu;
+            reste = reste[fin..].trim_start();
         } else {
             let fin = reste.find(' ').unwrap_or(reste.len());
             valeur = reste[..fin].to_string();
@@ -921,11 +941,7 @@ pub fn lire_chart(lignes: &[&str], index: usize) -> Option<(crate::langage::sche
     let corps = corps.strip_suffix("}}").unwrap_or(corps).trim();
 
     let mut chart = crate::langage::schema::Chart::default();
-    let attributs = if debut_compact(corps) {
-        Vec::new()
-    } else {
-        attributs(corps)
-    };
+    let attributs = attributs(corps);
     let mut type_vu = false;
     for (cle, valeur) in attributs.iter() {
         match cle.as_str() {
@@ -949,14 +965,23 @@ pub fn lire_chart(lignes: &[&str], index: usize) -> Option<(crate::langage::sche
             "points" => chart.points = oui(valeur),
             "aire" | "area" => chart.aire = oui(valeur),
             "courbe" | "curve" => chart.courbe = valeur.clone(),
-            "donut" | "anneau" => chart.donut = oui(valeur),
+            "donut" => chart.donut = oui(valeur),
+            "anneau" => {
+                let v = valeur.trim();
+                if v.ends_with('%') || v.parse::<f32>().is_ok() {
+                    chart.donut = true;
+                    chart.anneau = v.to_string();
+                } else {
+                    chart.donut = oui(v);
+                }
+            }
             "horizontal" | "barres-horizontales" => chart.horizontal = oui(valeur),
             _ => {}
         }
     }
 
-    // La forme concise : `{{ch pie "Titre" 10cm×6cm gauche}}`.
-    if attributs.is_empty() {
+    // La forme concise : `{{ch pie "Titre" 10cm×6cm gauche}}` (mixable avec `clé=valeur`).
+    if debut_compact(corps) || attributs.is_empty() {
         for mot in positionnels(corps) {
             let minuscule = mot.texte.to_lowercase();
             if !type_vu && crate::langage::chart::type_connu(&minuscule) {
@@ -1858,6 +1883,30 @@ fn fin_de_balise_canonique(texte: &str) -> Option<usize> {
     None
 }
 
+/// Trouve la première occurrence non échappée de `marque` (2 octets ASCII).
+fn trouver_fermeture_non_echappee(texte: &str, marque: &str) -> Option<usize> {
+    let mut i = 0;
+    while i < texte.len() {
+        let restant = &texte[i..];
+        if restant.starts_with('\\') {
+            let mut chars = restant.chars();
+            chars.next();
+            if let Some(suivant) = chars.next() {
+                i += 1 + suivant.len_utf8();
+                continue;
+            }
+            i += 1;
+            continue;
+        }
+        if restant.starts_with(marque) {
+            return Some(i);
+        }
+        let ch = restant.chars().next()?;
+        i += ch.len_utf8();
+    }
+    None
+}
+
 /// Une référence biblique entre doubles accolades : `{{Jean 3:16}}`, et un
 /// groupe : `{{Jn 3:16 ; Gn 1:1}}`. Une accolade jamais fermée n'ouvre rien.
 fn reference_bible(texte: &str) -> Option<(&str, &str)> {
@@ -1870,7 +1919,7 @@ fn reference_bible(texte: &str) -> Option<(&str, &str)> {
     {
         return None;
     }
-    let fin = apres.find("}}")?;
+    let fin = trouver_fermeture_non_echappee(apres, "}}")?;
     Some((&apres[..fin], &apres[fin + 2..]))
 }
 
@@ -2108,7 +2157,7 @@ fn lire_page(texte: &str) -> Option<(String, &str)> {
 /// Un lien interne : `[[référence|texte]]`.
 fn lien_interne(texte: &str) -> Option<(String, String, bool, &str)> {
     let apres_ouvert = texte.strip_prefix("[[")?;
-    let fin = apres_ouvert.find("]]")?;
+    let fin = trouver_fermeture_non_echappee(apres_ouvert, "]]")?;
     let interieur = &apres_ouvert[..fin];
     let (partie_reference, texte_lien) =
         interieur.split_once('|').unwrap_or((interieur, interieur));
@@ -3631,6 +3680,22 @@ mod une_balise_de_tableau_seule {
                     if matches!(interne.as_ref(), Bloc::Tableau { .. })
             )),
             "aucun tableau sans grille : {document:?}"
+        );
+    }
+
+    #[test]
+    fn proprietes_acceptent_guillemets_et_fermetures_echappees() {
+        let props = super::lire_proprietes_ligne("{{titre=\"Mon \\\"titre\\\"\" fond=#112233}}")
+            .expect("propriétés lues");
+        assert_eq!(props.obtenir("titre"), Some("Mon \"titre\""));
+        assert_eq!(props.obtenir("fond"), Some("#112233"));
+        assert_eq!(
+            super::trouver_fermeture_non_echappee("abc\\}}def}}", "}}"),
+            Some(9)
+        );
+        assert_eq!(
+            super::trouver_fermeture_non_echappee("abc\\]]def]]", "]]"),
+            Some(9)
         );
     }
 }

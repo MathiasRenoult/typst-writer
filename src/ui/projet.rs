@@ -5,7 +5,7 @@
 
 use crate::app::Message;
 use crate::ui::theme;
-use iced::widget::{Space, button, column, container, row, scrollable};
+use iced::widget::{Space, column, container, row, scrollable};
 use iced::{Alignment, Element, Length, Theme};
 
 /// L'identifiant du champ du nom : la fenêtre s'ouvre dessus.
@@ -139,77 +139,65 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
             .width(Length::Fill)
             .style(theme::surface_douce(palette)),
         );
-    }
-
-    champs = champs.push(Space::new().height(4));
-    champs = champs.push(
-        container(
-            column![
-                palette
-                    .label_gras("En-tête, métadonnées et normes")
-                    .size(theme::jetons::DETAIL),
-                theme::champ(palette, "Titre du document (facultatif)", &dialogue.titre)
-                    .on_input(|v| Message::ProjetMeta("titre".to_string(), v))
-                    .on_submit(Message::ProjetValider)
-                    .size(theme::jetons::DETAIL)
-                    .width(Length::Fill),
-                theme::champ(palette, "Votre nom (facultatif)", &dialogue.auteur)
-                    .on_input(|v| Message::ProjetMeta("auteur".to_string(), v))
-                    .on_submit(Message::ProjetValider)
-                    .size(theme::jetons::DETAIL)
-                    .width(Length::Fill),
-                row![
+        champs = champs.push(Space::new().height(4));
+        champs = champs.push(
+            container(
+                column![
                     palette
-                        .label("Norme :")
+                        .label_gras("En-tête, métadonnées et normes")
+                        .size(theme::jetons::DETAIL),
+                    theme::champ(palette, "Titre du document (facultatif)", &dialogue.titre)
+                        .on_input(|v| Message::ProjetMeta("titre".to_string(), v))
+                        .on_submit(Message::ProjetValider)
                         .size(theme::jetons::DETAIL)
+                        .width(Length::Fill),
+                    theme::champ(palette, "Votre nom (facultatif)", &dialogue.auteur)
+                        .on_input(|v| Message::ProjetMeta("auteur".to_string(), v))
+                        .on_submit(Message::ProjetValider)
+                        .size(theme::jetons::DETAIL)
+                        .width(Length::Fill),
+                    row![
+                        palette
+                            .label("Norme :")
+                            .size(theme::jetons::DETAIL)
+                            .color(palette.text_muted),
+                        theme::selecteur(
+                            palette,
+                            crate::project::noms_de_normes(),
+                            Some(dialogue.norme.clone()),
+                            Message::ProjetNorme,
+                        )
+                        .text_size(theme::jetons::DETAIL)
+                        .width(Length::Fill),
+                    ]
+                    .spacing(10)
+                    .align_y(Alignment::Center),
+                    palette
+                        .label("Vide : reprend les normes de la base choisie.")
+                        .size(theme::jetons::CHAPEAU)
                         .color(palette.text_muted),
-                    theme::selecteur(
-                        palette,
-                        crate::project::noms_de_normes(),
-                        Some(dialogue.norme.clone()),
-                        Message::ProjetNorme,
-                    )
-                    .text_size(theme::jetons::DETAIL)
-                    .width(Length::Fill),
                 ]
-                .spacing(10)
-                .align_y(Alignment::Center),
-                palette
-                    .label("Vide : reprend les normes de la base choisie.")
-                    .size(theme::jetons::CHAPEAU)
-                    .color(palette.text_muted),
-            ]
-            .spacing(8),
-        )
-        .padding(12)
-        .width(Length::Fill)
-        .style(theme::surface_douce(palette)),
-    );
+                .spacing(8),
+            )
+            .padding(12)
+            .width(Length::Fill)
+            .style(theme::surface_douce(palette)),
+        );
+    }
 
     let pied = row![
         theme::touche_clavier(palette, "Échap"),
-        palette
-            .label("Annuler")
-            .size(theme::jetons::CHAPEAU)
-            .color(palette.text_muted),
         Space::new().width(Length::Fill),
-        button(palette.label("Annuler").size(theme::jetons::CORPS))
-            .on_press(Message::ProjetAnnuler)
-            .padding(theme::jetons::PAD_BOUTON)
-            .style(move |_, s| theme::bouton_secondaire(s, palette)),
-        button(
-            palette
-                .label_gras(if creation {
-                    "Créer le projet"
-                } else {
-                    "Renommer"
-                })
-                .size(theme::jetons::CORPS)
-                .color(theme::lisible_sur(palette.accent)),
-        )
-        .on_press(Message::ProjetValider)
-        .padding(theme::jetons::PAD_BOUTON)
-        .style(move |_, s| theme::bouton_principal(s, palette)),
+        theme::action_secondaire(palette, "Annuler", Message::ProjetAnnuler),
+        theme::action_principale(
+            palette,
+            if creation {
+                "Créer le projet"
+            } else {
+                "Renommer"
+            },
+            Some(Message::ProjetValider),
+        ),
     ]
     .spacing(theme::jetons::PAS)
     .align_y(Alignment::Center);
@@ -225,7 +213,7 @@ pub fn view(state: &crate::app::State) -> Element<'_, Message> {
 
     let hauteur_max = (state.window_size.height - 48.0).max(240.0);
     let fenetre = container(corps)
-        .padding(22)
+        .padding(theme::jetons::PAD_DIALOGUE)
         .width(Length::Fill)
         .max_width(480.0)
         .max_height(hauteur_max)

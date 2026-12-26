@@ -58,6 +58,18 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 return Task::none();
             };
 
+            if !state.geste_confirme {
+                state.confirmation = Some(crate::app::state::Confirmation {
+                    question: format!(
+                        "Écraser le modèle de normes partagé « {nom} » ? Cette modification affectera les documents qui rechargent ce modèle."
+                    ),
+                    action: Message::NormesEcraser,
+                });
+                return Task::none();
+            }
+            state.geste_confirme = false;
+            state.confirmation = None;
+
             match crate::project::enregistrer_norme(&nom, &reglages) {
                 Ok(()) => {
                     if let Some(dialogue) = state.mise_en_page.as_mut() {

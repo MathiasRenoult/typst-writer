@@ -225,6 +225,16 @@ impl Espace {
         if origine == cible && bord.is_none() {
             return;
         }
+        // Glisser un onglet seul pour scinder son propre panneau est un non-geste.
+        if origine == cible
+            && bord.is_some()
+            && self
+                .grille
+                .get(origine)
+                .is_some_and(|p| p.onglets.len() <= 1)
+        {
+            return;
+        }
         let destination = if let Some(bord) = bord {
             let axe = match bord {
                 Edge::Left | Edge::Right => Axis::Vertical,

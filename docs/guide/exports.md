@@ -36,8 +36,10 @@ un traitement de bibliographie par Pandoc.
 ## DOCX
 
 **Exporter en DOCX…** s'exécute en arrière-plan via LibreOffice (sans figer
-l'interface). Titres, tableaux, citations et images relatives du projet y
-survivent, et **les notes de bas de page restent des notes de bas de page** :
+l'interface). Titres 1 à 6, listes, citations, mise en forme en ligne (gras,
+italique, souligné, barré, code, liens), balises courantes, tableaux et images
+relatives du projet (avec leurs légendes `| légende`) y survivent, et **les
+notes de bas de page restent des notes de bas de page** :
 LibreOffice ne les lit pas dans le HTML intermédiaire, alors l'export les
 marque puis les remet à leur place dans le `.docx` produit. Une structure de
 fichier imprévue ne casse rien : les notes redeviennent alors du texte lisible
@@ -49,12 +51,14 @@ exporter en Markdown.
 
 ## Projet `.tw` unique
 
-**Exporter le projet en `.tw` unique** rassemble la source et ses dépendances
-dans un seul fichier transportable : normes, styles CSL, bibliographie,
-glossaire, registre Zotero et ressources (en base64) — le même fichier que
-l'instantané écrit à chaque sauvegarde. L'ouvrir dans l'application (menu, ou
-double-clic depuis le système) le décompresse en projet ; le projet retient
-alors son origine et réécrit ce fichier à chaque sauvegarde.
+**Exporter le projet en `.tw` unique** rassemble le contenu courant de
+l'éditeur (même non encore enregistré) et ses dépendances dans un seul fichier
+transportable : normes, styles CSL, bibliographie locale, bibliographie Zotero
+(`references-zotero.bib`), glossaire, registre Zotero et ressources (en
+base64). Les lignes commençant par `~~~~` dans le document sont protégées de
+manière réversible. L'ouvrir dans l'application (menu, ou double-clic depuis le
+système) le décompresse en projet ; le projet retient alors son origine et
+réécrit ce fichier à chaque sauvegarde.
 
 ## Archive de projet
 

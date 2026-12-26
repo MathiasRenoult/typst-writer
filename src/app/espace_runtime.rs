@@ -745,6 +745,11 @@ fn transaction(state: &mut State, message: Message) -> Task<Message> {
         && let Some(cle) = &cle
     {
         state.espace.compilations.insert(cle.clone());
+    } else if etait_en_cours
+        && !state.render.pending
+        && let Some(cle) = &cle
+    {
+        state.espace.compilations.remove(cle);
     }
     if let (Some(cle), Some(mut document)) = (cle, document) {
         let editor = if state.espace.active == id {
@@ -760,12 +765,21 @@ fn transaction(state: &mut State, message: Message) -> Task<Message> {
                 state.actualiser_typst();
             }
             for vue in state.espace.vues.values_mut() {
-                if vue.project.dir == cle.0 && vue.editor.path.as_ref() == Some(&cle.1) {
-                    document.source.projeter(&mut vue.editor.editor);
-                    vue.editor.synchroniser_source();
-                    vue.render.mots_a_recalculer();
-                    if state.espace.active == id {
-                        vue.typst.clone_from(&state.typst_genere);
+                if vue.project.dir == cle.0 {
+                    if vue.editor.path.as_ref() == Some(&cle.1) {
+                        vue.render.source_modifiee = true;
+                        document.source.projeter(&mut vue.editor.editor);
+                        vue.editor.synchroniser_source();
+                        vue.render.mots_a_recalculer();
+                        if state.espace.active == id {
+                            vue.typst.clone_from(&state.typst_genere);
+                        }
+                    } else {
+                        // Une modification d'un autre fichier du projet (chapitre,
+                        // bibliographie, assemblage…) n'altère pas l'empreinte
+                        // propre de cette vue si elle lit sur disque : forcer
+                        // la recompilation.
+                        vue.render.marquer_recompilation();
                     }
                 }
             }
@@ -890,11 +904,17 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             if state.espace.active != id {
                 return Task::none();
             }
-            update(state, *message)
+            let tache = update(state, *message);
+            let rendu = if state.mode == crate::app::state::ModeVue::Rendu {
+                crate::app::assurer_rendu_a_jour(state, false)
+            } else {
+                Task::none()
+            };
+            Task::batch([tache, rendu])
         }
         Message::VueChoisir(id) => {
             state.choisir_vue(id);
-            Task::none()
+            crate::app::assurer_rendu_a_jour(state, false)
         }
         Message::PanneauChoisir(p) => {
             if let Some(id) = state
@@ -913,10 +933,11 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                     if state.mode == crate::app::state::ModeVue::Edition {
                         state.editor.editor.request_focus();
                     }
-                    return Task::none();
+                    return crate::app::assurer_rendu_a_jour(state, false);
                 }
 
                 state.choisir_vue(id);
+                return crate::app::assurer_rendu_a_jour(state, false);
             }
             Task::none()
         }
@@ -933,6 +954,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                     .copied()
                 {
                     state.choisir_vue(id);
+                    return crate::app::assurer_rendu_a_jour(state, false);
                 }
             }
             Task::none()
@@ -1001,7 +1023,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 state.choisir_vue(id);
             }
             state.save_session();
-            Task::none()
+            crate::app::assurer_rendu_a_jour(state, false)
         }
         Message::VueDupliquer => {
             if let Some(path) = state.editor.path.clone() {
@@ -1014,6 +1036,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 );
                 state.mode = mode;
                 state.save_session();
+                return crate::app::assurer_rendu_a_jour(state, false);
             }
             Task::none()
         }
@@ -1032,6 +1055,7 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 state.espace.deplacer(id, focus, Some(bord));
                 state.choisir_vue(id);
                 state.save_session();
+                return crate::app::assurer_rendu_a_jour(state, false);
             }
             Task::none()
         }
@@ -1041,10 +1065,12 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
             {
                 let id = p.onglets[(p.actif + 1) % p.onglets.len()];
                 state.choisir_vue(id);
+                return crate::app::assurer_rendu_a_jour(state, false);
             }
             Task::none()
         }
         Message::VueFermer(id) => {
+            let id = if id == 0 { state.espace.active } else { id };
             if state.espace.vues.is_empty() {
                 // Dernier onglet : enregistrer proprement et ouvrir la bibliothèque
                 // pour que l'utilisateur retrouve ses projets sans bouton muet.
@@ -1065,12 +1091,19 @@ pub(super) fn update(state: &mut State, message: Message) -> Task<Message> {
                 state.changer_contexte(ancien, Bascule::Activation);
                 return task;
             }
-            let suivant = state
-                .espace
-                .vues
-                .keys()
-                .copied()
-                .find(|v| *v != id)
+            let voisin_meme_panneau = state.espace.grille.iter().find_map(|(_, c)| {
+                let pos = c.onglets.iter().position(|v| *v == id)?;
+                if c.onglets.len() <= 1 {
+                    return None;
+                }
+                if pos + 1 < c.onglets.len() {
+                    Some(c.onglets[pos + 1])
+                } else {
+                    Some(c.onglets[pos - 1])
+                }
+            });
+            let suivant = voisin_meme_panneau
+                .or_else(|| state.espace.vues.keys().copied().find(|v| *v != id))
                 .unwrap();
             state.changer_contexte(suivant, Bascule::Activation);
             if let Some(fermee) = state.espace.vues.remove(&id)

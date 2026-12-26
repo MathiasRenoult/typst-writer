@@ -3,8 +3,10 @@ use crate::typst::render::Diagnostic;
 use crate::ui::apercu::CoucheApercu;
 use crate::ui::theme::{self, Palette};
 use iced::widget::text::Wrapping;
-use iced::widget::{button, canvas, column, container, image, row, scrollable, space, stack};
-use iced::{ContentFit, Element, Fill, Length};
+use iced::widget::{
+    Space, button, canvas, column, container, image, row, scrollable, space, stack, tooltip,
+};
+use iced::{Alignment, ContentFit, Element, Fill, Length};
 use std::path::Path;
 
 /// Identifiant du champ de recherche de l'aperçu.
@@ -465,10 +467,13 @@ pub fn vue<'a>(
     // là où notre compilation attend le repos de la frappe. Le fichier ouvert
     // est le seul qu'on puisse rejoindre depuis l'éditeur.
 
+    let indicateur = indicateur_page(render, palette, &sizes, &pages);
+
     if sizes.is_empty() {
-        // Progrès silencieux : aucun texte de statut ne vient s'ajouter
-        // au-dessus du document. Les erreurs, elles, restent visibles.
-        return column![entete, space::vertical().height(Fill)]
+        // Aucun texte de statut dans la zone centrale tant qu'aucune page
+        // n'est prête, tout en gardant les diagnostics en haut et le marqueur
+        // de fraîcheur dans le pied de panneau.
+        return column![entete, space::vertical().height(Fill), indicateur]
             .spacing(0)
             .width(Fill)
             .height(Fill)
@@ -574,10 +579,8 @@ pub fn vue<'a>(
     // la molette simple laisse défiler verticalement.
     let defilable: Element<'_, Message> = defilable.into();
 
-    // Le pied de page dit où l'on est dans le document. Il ne défile pas :
-    // sans lui, un lecteur de thèse ne sait pas sur quelle page il se trouve.
-    let indicateur = indicateur_page(render, palette, &sizes, &pages);
-
+    // Le pied de page dit où l'on est dans le document et indique en direct si
+    // l'aperçu correspond à la dernière version compilée.
     let mut colonne = column![].spacing(0).width(Fill).height(Fill);
 
     // La barre de recherche reste au-dessus du document : elle ne défile
@@ -617,25 +620,118 @@ pub(crate) fn page_au_defilement(sizes: &[(f32, f32)], y: f32) -> Option<usize> 
     Some(sizes.len() - 1)
 }
 
-/// La petite barre « Page n / N » du panneau de rendu.
+/// Marqueur « en live » indiquant si la version affichée est la dernière ou non.
+fn marqueur_version_live<'a>(
+    render: &crate::app::state::RenderState,
+    palette: Palette,
+) -> Element<'a, Message> {
+    use crate::app::state::StatutRenduLive;
+
+    let (libelle, couleur, detail) = match render.statut_live() {
+        StatutRenduLive::AJour => (
+            "À jour",
+            palette.success,
+            "La version affichée correspond à la dernière compilation du document.",
+        ),
+        StatutRenduLive::EnAttenteCompilation => (
+            "Non à jour",
+            palette.warning,
+            "Le document a changé depuis le dernier rendu ; une compilation est en attente.",
+        ),
+        StatutRenduLive::CompilationEnCours => (
+            "Compilation…",
+            palette.warning,
+            "Compilation de la dernière version du document en cours.",
+        ),
+        StatutRenduLive::RenduPagesEnCours => (
+            "Actualisation…",
+            palette.warning,
+            "Génération du PDF et des pages visibles pour la dernière compilation.",
+        ),
+        StatutRenduLive::ErreurVersionPrecedente => (
+            "Version précédente (erreurs)",
+            palette.danger,
+            "La compilation a échoué : l'aperçu affiché date de la dernière version valide.",
+        ),
+        StatutRenduLive::ErreurSansApercu => (
+            "Erreur",
+            palette.danger,
+            "La compilation a échoué et aucun aperçu précédent n'est disponible.",
+        ),
+        StatutRenduLive::Initialisation => (
+            "En attente…",
+            palette.text_muted,
+            "Aucune version compilée n'est encore prête pour cette vue.",
+        ),
+    };
+
+    let point = container(Space::new().width(7.0).height(7.0)).style(move |_| container::Style {
+        background: Some(couleur.into()),
+        border: iced::Border {
+            radius: theme::jetons::RAYON_PILULE.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+
+    let pastille = container(
+        row![
+            point,
+            palette
+                .label(libelle)
+                .size(theme::jetons::DETAIL)
+                .color(couleur),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+    )
+    .padding([2, 8])
+    .style(move |_| container::Style {
+        background: Some(theme::teinte(palette.surface, couleur, 0.14).into()),
+        border: iced::Border {
+            color: iced::Color { a: 0.35, ..couleur },
+            width: 1.0,
+            radius: theme::jetons::RAYON_PILULE.into(),
+        },
+        ..Default::default()
+    });
+
+    theme::infobulle(palette, pastille, detail, tooltip::Position::Top).into()
+}
+
+/// La petite barre « Page n / N » et le marqueur de version du panneau de rendu.
 fn indicateur_page<'a>(
     render: &crate::app::state::RenderState,
     palette: Palette,
     sizes: &[(f32, f32)],
     pages: &[usize],
 ) -> Element<'a, Message> {
-    let total = render
-        .document
-        .as_deref()
-        .map_or(sizes.len(), crate::typst::render::page_count);
-    let position = page_au_defilement(sizes, render.scroll.1).unwrap_or(0);
-    let page = pages.get(position).copied().unwrap_or(position) + 1;
-
-    container(
+    let gauche = if sizes.is_empty() {
+        palette
+            .label("Aperçu")
+            .size(theme::jetons::DETAIL)
+            .color(palette.text_muted)
+    } else {
+        let total = render
+            .document
+            .as_deref()
+            .map_or(sizes.len(), crate::typst::render::page_count);
+        let position = page_au_defilement(sizes, render.scroll.1).unwrap_or(0);
+        let page = pages.get(position).copied().unwrap_or(position) + 1;
         palette
             .label(format!("Page {page} / {total}"))
             .size(theme::jetons::DETAIL)
-            .color(palette.text_muted),
+            .color(palette.text_muted)
+    };
+
+    container(
+        row![
+            gauche,
+            space::horizontal().width(Fill),
+            marqueur_version_live(render, palette),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
     )
     .padding([4, 10])
     .width(Fill)
@@ -668,20 +764,47 @@ fn barre_recherche<'a>(
         .size(theme::jetons::CORPS)
         .color(palette.text_muted);
 
-    let precedent = button(palette.label("↑").size(theme::jetons::CORPS))
+    let precedent = theme::infobulle(
+        palette,
+        button(theme::icon(
+            lucide_icons::iced::icon_chevron_up::<iced::Theme>(),
+            14.0,
+            palette.text,
+        ))
         .on_press(Message::RechercheApercuPrecedent)
         .padding(theme::jetons::PAD_BOUTON_COMPACT)
-        .style(move |_, s| theme::bouton_secondaire(s, palette));
+        .style(move |_, s| theme::bouton_secondaire(s, palette)),
+        "Occurrence précédente (Maj+F3)",
+        tooltip::Position::Bottom,
+    );
 
-    let suivant = button(palette.label("↓").size(theme::jetons::CORPS))
+    let suivant = theme::infobulle(
+        palette,
+        button(theme::icon(
+            lucide_icons::iced::icon_chevron_down::<iced::Theme>(),
+            14.0,
+            palette.text,
+        ))
         .on_press(Message::RechercheApercuSuivant)
         .padding(theme::jetons::PAD_BOUTON_COMPACT)
-        .style(move |_, s| theme::bouton_secondaire(s, palette));
+        .style(move |_, s| theme::bouton_secondaire(s, palette)),
+        "Occurrence suivante (Entrée / F3)",
+        tooltip::Position::Bottom,
+    );
 
-    let fermer = button(palette.label("×").size(theme::jetons::SOUS_TITRE))
+    let fermer = theme::infobulle(
+        palette,
+        button(theme::icon(
+            lucide_icons::iced::icon_x::<iced::Theme>(),
+            14.0,
+            palette.text_muted,
+        ))
         .on_press(Message::RechercheApercuFermer)
         .padding(theme::jetons::PAD_BOUTON_COMPACT)
-        .style(move |_, s| theme::bouton_discret(s, palette));
+        .style(move |_, s| theme::bouton_discret(s, palette)),
+        "Fermer la recherche (Échap)",
+        tooltip::Position::Bottom,
+    );
 
     container(
         row![champ, compteur, precedent, suivant, fermer]
@@ -1011,8 +1134,7 @@ fn diagnostics_panel<'a>(
         let jump = if here {
             diagnostic
                 .line
-                .zip(diagnostic.column)
-                .map(|(line, column)| Message::GotoError(line, column))
+                .map(|line| Message::GotoError(line, diagnostic.column.unwrap_or(1)))
         } else {
             None
         };

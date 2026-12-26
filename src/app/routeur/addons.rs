@@ -16,6 +16,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 dialogue.modifie = true;
             } else {
                 state.reglages.fonctionnalites.basculer(&nom, actif);
+                state.configurer_les_plugins_selon_les_normes();
             }
 
             Task::none()
@@ -28,11 +29,17 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
             let actif = state.reglages.fonctionnalites.actif(&nom);
             let nouveau = !actif;
 
+            let libelle = crate::base::valeurs::PLUGINS
+                .iter()
+                .find(|d| d.cle == nom)
+                .map(|d| d.nom)
+                .unwrap_or(nom.as_str());
+
             if let Some(dialogue) = state.mise_en_page.as_mut() {
                 dialogue.reglages.fonctionnalites.basculer(&nom, nouveau);
                 dialogue.modifie = true;
                 state.note = Some(crate::app::state::Note::info(format!(
-                    "Le plugin « {nom} » est {} dans les normes — « Appliquer » pour l'écrire.",
+                    "Le plugin « {libelle} » est {} dans les normes — « Appliquer » pour l'écrire.",
                     if nouveau { "activé" } else { "désactivé" }
                 )));
                 return Task::none();
@@ -55,7 +62,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                     }
                     state.configurer_les_plugins_selon_les_normes();
                     state.note = Some(crate::app::state::Note::info(format!(
-                        "Le plugin « {nom} » est {}.",
+                        "Le plugin « {libelle} » est {}.",
                         if nouveau { "activé" } else { "désactivé" }
                     )));
                     return crate::app::relancer_compilation(state);
@@ -63,7 +70,7 @@ pub fn traiter(state: &mut State, message: Message) -> Task<Message> {
                 Err(erreur) => {
                     state.reglages.fonctionnalites.basculer(&nom, actif);
                     state.note = Some(crate::app::state::Note::erreur(format!(
-                        "Le plugin « {nom} » n'a pas pu être modifié : {erreur}"
+                        "Le plugin « {libelle} » n'a pas pu être modifié : {erreur}"
                     )));
                 }
             }

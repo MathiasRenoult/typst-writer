@@ -59,7 +59,7 @@ pub fn balise_au(source: &str, offset: usize) -> Option<BaliseSous> {
     })
 }
 
-fn dans_un_bloc_de_code(source: &str, offset: usize) -> bool {
+pub(crate) fn dans_un_bloc_de_code(source: &str, offset: usize) -> bool {
     let mut dans_code = false;
     let mut debut = 0;
     for ligne in source.split_inclusive('\n') {
